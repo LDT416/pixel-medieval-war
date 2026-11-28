@@ -1,0 +1,287 @@
+{
+  "url": "http://127.0.0.1:65263/",
+  "checks": {
+    "menu1920": {
+      "btns": [
+        "指挥会战统筹步骑炮营阵线，即时定鼎胜负",
+        "沙盒演兵全屏真 3D 地形自由排兵，零秒开战",
+        "观战押注AI 统帅正面对决，沙盘推演胜率",
+        "战场设置音效、弹道显示、画质与镜头偏好"
+      ],
+      "hasReturn": false,
+      "cardWidthRatio": 0.19895833333333332
+    },
+    "briefing": {
+      "scales": [
+        "1200",
+        "2400",
+        "3600",
+        "4800"
+      ],
+      "weathers": [
+        "随机",
+        "晴朗",
+        "雨战",
+        "晨雾"
+      ],
+      "times": [
+        "清晨斜阳",
+        "正午炽日",
+        "暮色黄昏"
+      ],
+      "hasHistorical": true
+    },
+    "sandbox1920": {
+      "hasDialog": false,
+      "topbarHeight": 48,
+      "drawerWidth": 236,
+      "drawerSelects": 0,
+      "ctrl0": "法:玩家",
+      "ctrl1": "联:AI",
+      "initialPlacements": 6,
+      "afterPlace": 7,
+      "afterErase": 6,
+      "finalSandboxCount": 7
+    },
+    "battle1920": {
+      "tick": 101,
+      "deployEnd": 0,
+      "mode": "sandbox",
+      "intelOpen": false,
+      "skipHidden": true,
+      "topbarHeight": 50,
+      "topbarCenterOffset": 0,
+      "cardCount": 4,
+      "cardWidth": 76,
+      "cardHeight": 94,
+      "truncatedCards": [],
+      "moraleLeaks": 0
+    },
+    "singleSelect": {
+      "detailText": "法兰西帝国 战列步兵营 1 横队 驻守 兵力128 / 128 士气76 / 76 弹药40 轮 疲劳0% 开火姿态自由射击 歼敌战果0",
+      "detailAndNewsOverlap": false,
+      "detailAndPaletteOverlap": false,
+      "lineActive": "true",
+      "fireActive": "true",
+      "runActive": "true"
+    },
+    "multiSelect": {
+      "detailText": "法兰西帝国 · 联合编队 已选 3 支 · 合计 270 人 总编制270 / 270 平均士气83 合计歼敌0 单位数3 支 战列步兵营 ×1近卫步兵营 ×1胸甲骑兵连 ×1 提示：右键点击敌军进攻，或按住右键在地面拖线展开阵形",
+      "groupBadge": "1"
+    },
+    "pauseAndNews": {
+      "pausePressed": "true",
+      "anySpeedActive": false,
+      "statusPill": "⏸ 战术暂停 · 可下达指令",
+      "newsAndDetailOverlap": false
+    },
+    "sandboxResetRestored": 7
+  },
+  "viewports": {
+    "1920x1080": {
+      "availablePercent": 91.46,
+      "rects": [
+        {
+          "selector": ".hud-mast",
+          "left": 14,
+          "top": 10,
+          "right": 184.859375,
+          "bottom": 44.890625,
+          "width": 170.859375,
+          "height": 34.890625
+        },
+        {
+          "selector": ".hud-topbar",
+          "left": 705,
+          "top": 10,
+          "right": 1215,
+          "bottom": 60,
+          "width": 510,
+          "height": 50
+        },
+        {
+          "selector": ".hud-controls",
+          "left": 1385.78125,
+          "top": 10,
+          "right": 1906,
+          "bottom": 50,
+          "width": 520.21875,
+          "height": 40
+        },
+        {
+          "selector": ".news-toggle",
+          "left": 14,
+          "top": 56,
+          "right": 121.90625,
+          "bottom": 86,
+          "width": 107.90625,
+          "height": 30
+        },
+        {
+          "selector": ".tactical-map",
+          "left": 1824,
+          "top": 1040,
+          "right": 1906,
+          "bottom": 1066,
+          "width": 82,
+          "height": 26
+        },
+        {
+          "selector": ".zoom-panel",
+          "left": 1874,
+          "top": 974,
+          "right": 1906,
+          "bottom": 1032,
+          "width": 32,
+          "height": 58
+        },
+        {
+          "selector": ".unit-dock-wrap",
+          "left": 768,
+          "top": 959,
+          "right": 1152,
+          "bottom": 1072,
+          "width": 384,
+          "height": 113
+        },
+        {
+          "selector": ".ud-detail",
+          "left": 14,
+          "top": 793.9375,
+          "right": 278,
+          "bottom": 948,
+          "width": 264,
+          "height": 154.0625
+        },
+        {
+          "selector": ".cmd-palette",
+          "left": 689,
+          "top": 886,
+          "right": 1231,
+          "bottom": 948,
+          "width": 542,
+          "height": 62
+        }
+      ]
+    },
+    "1366x768": {
+      "availablePercent": 83.53,
+      "rects": [
+        {
+          "selector": ".hud-mast",
+          "left": 14,
+          "top": 10,
+          "right": 168.65625,
+          "bottom": 36,
+          "width": 154.65625,
+          "height": 26
+        },
+        {
+          "selector": ".hud-topbar",
+          "left": 473,
+          "top": 10,
+          "right": 893,
+          "bottom": 60,
+          "width": 420,
+          "height": 50
+        },
+        {
+          "selector": ".hud-controls",
+          "left": 970.28125,
+          "top": 10,
+          "right": 1352,
+          "bottom": 50,
+          "width": 381.71875,
+          "height": 40
+        },
+        {
+          "selector": ".news-toggle",
+          "left": 14,
+          "top": 44,
+          "right": 101.65625,
+          "bottom": 72,
+          "width": 87.65625,
+          "height": 28
+        },
+        {
+          "selector": ".news-drawer",
+          "left": 14,
+          "top": 76,
+          "right": 290,
+          "bottom": 166.71875,
+          "width": 276,
+          "height": 90.71875
+        },
+        {
+          "selector": ".tactical-map",
+          "left": 1270,
+          "top": 728,
+          "right": 1352,
+          "bottom": 754,
+          "width": 82,
+          "height": 26
+        },
+        {
+          "selector": ".zoom-panel",
+          "left": 1320,
+          "top": 662,
+          "right": 1352,
+          "bottom": 720,
+          "width": 32,
+          "height": 58
+        },
+        {
+          "selector": ".unit-dock-wrap",
+          "left": 501,
+          "top": 657,
+          "right": 865,
+          "bottom": 762,
+          "width": 364,
+          "height": 105
+        },
+        {
+          "selector": ".ud-detail",
+          "left": 14,
+          "top": 497.9375,
+          "right": 250,
+          "bottom": 648,
+          "width": 236,
+          "height": 150.0625
+        },
+        {
+          "selector": ".cmd-palette",
+          "left": 439,
+          "top": 592,
+          "right": 927,
+          "bottom": 648,
+          "width": 488,
+          "height": 56
+        }
+      ]
+    },
+    "mobile-portrait": {
+      "availablePercent": 71.3,
+      "width": 390,
+      "height": 844
+    },
+    "mobile-landscape": {
+      "availablePercent": 76.78,
+      "width": 844,
+      "height": 390
+    }
+  },
+  "errors": [],
+  "shots": [
+    "01-main-menu-1920.png",
+    "03-command-briefing-1920.png",
+    "04-sandbox-3d-drag-1920.png",
+    "06-sandbox-battle-active.png",
+    "07-hud-single-select-1920.png",
+    "09-hud-multi-select-1920.png",
+    "10-hud-paused-news-1920.png",
+    "05-sandbox-3d-1366.png",
+    "08-hud-single-select-1366.png",
+    "11-mobile-portrait-390x844.png",
+    "12-mobile-landscape-844x390.png"
+  ]
+}
