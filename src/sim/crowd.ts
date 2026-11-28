@@ -239,6 +239,12 @@ export class Crowd {
         // 只在首次入场时为每个精灵分配空位，正常行进始终从上帧实位出发。
         for(let i=0;i<500;i++){
             u.x=x+anchorX[i];u.y=y+anchorY[i];
+            // A spawn collision can only push an arriving sprite farther out if the
+            // proposed free slot would cross the edge before its first marching tick.
+            if(w.tick===0){
+                if(x<0 && u.x>-u.body.a)u.x=x-Math.abs(anchorX[i]);
+                if(x>w.layout.width && u.x<w.layout.width+u.body.a)u.x=x+Math.abs(anchorX[i]);
+            }
             this.walls(u,w.companies[u.company]);
             if(this.clearance(w,u,u.x,u.y,true)>=0)break;
         }

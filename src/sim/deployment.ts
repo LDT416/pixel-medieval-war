@@ -177,12 +177,14 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
     return plan;
 }
 
-type MarchTraffic=Pick<Company,'id'|'faction'|'alive'|'status'|'x'|'y'>;
+type MarchTraffic=Pick<Company,'id'|'faction'|'alive'|'status'|'x'|'y'> & {wave:number};
 function openingStart(w:DeploymentWorld,d:Destination,i:number,count:number):MarchTraffic {
     const c=w.companies[d.company];
     // Give each column a separate gate, in the same lateral order as its destination.
-    const y=160+(w.layout.height-320)*(i+.5)/count;
-    return {x:c.faction?w.layout.width-80:80,y,id:c.id,faction:c.faction,alive:c.alive,status:c.status};
+    const gates=Math.min(count,Math.max(1,Math.floor((w.layout.height-320)/120)));
+    const gate=Math.floor(i*gates/count),wave=i-Math.ceil(gate*count/gates);
+    const y=160+(w.layout.height-320)*(gate+.5)/gates;
+    return {wave,x:c.faction?w.layout.width-80:80,y,id:c.id,faction:c.faction,alive:c.alive,status:c.status};
 }
 function setupRoute(w:DeploymentWorld,d:Destination,i:number,legacy:boolean,start:MarchTraffic,traffic:MarchTraffic[]):Route{
     const c=w.companies[d.company],f=c.faction,face=f?-1:1;
@@ -199,7 +201,8 @@ function setupRoute(w:DeploymentWorld,d:Destination,i:number,legacy:boolean,star
         const end=path.at(-1)??start;
         d.x=end.x;d.y=end.y;
     }
-    const points=[{x:f?w.layout.width+24:-24,y:start.y},start,...path];
+    const setback=24+start.wave*96;
+    const points=[{x:f?w.layout.width+setback:-setback,y:start.y},start,...path];
     const cumulative=[0];for(let j=1;j<points.length;j++)cumulative[j]=cumulative[j-1]+dist(points[j],points[j-1]);
     const stop=delay+Math.ceil(30*cumulative[cumulative.length-1]/c.speed);
     c.homeX=c.x=d.x;c.homeY=c.y=d.y;c.hx=face;c.hy=0;c.sector=d.sector;c.initialFront=c.homeX+face*170;

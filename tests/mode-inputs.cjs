@@ -17,6 +17,24 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     const snapshot=()=>page.evaluate(()=>{const d=window.__arenaDebug;return {cam:d.getState().camera,p:d.project(5900,4200)};});
     const step=()=>page.evaluate(()=>window.__arenaDebug.stepFrames(6));
     if(!touch){
+        // Put both formations inside the same unobstructed viewport, then select on the canvas.
+        await page.evaluate(()=>{const d=window.__arenaDebug;d.panTo(-80,0);d.zoomTo(325);});await page.waitForTimeout(900);
+        const positions=await page.evaluate(()=>window.__arenaDebug.world.formations.filter(u=>u.faction===0).map(u=>{
+            const p=window.__arenaDebug.project(u.x,u.y);return {x:(1+p.x)*innerWidth/2,y:(1-p.y)*innerHeight/2};
+        }));
+        const [a,b]=positions;
+        await page.mouse.click(a.x,a.y);assert.equal(await chosen.count(),1);
+        await page.mouse.dblclick(a.x,a.y);assert.equal(await chosen.count(),2);
+        await page.mouse.move(Math.min(a.x,b.x)-15,Math.min(a.y,b.y)-15);await page.mouse.down();
+        await page.mouse.move(Math.max(a.x,b.x)+15,Math.max(a.y,b.y)+15,{steps:12});await page.mouse.up();assert.equal(await chosen.count(),2);
+        await page.mouse.click(width*.48,height*.48,{button:'right'});await step();
+        await page.mouse.dblclick(width*.47,height*.47,{button:'right'});await step();
+        const moves=await page.evaluate(()=>window.__arenaDebug.commandLog().filter(c=>c.kind==='move'&&c.source==='player'));
+        assert.ok(moves.length>=4 && moves.some(c=>c.run));
+        await page.locator('#hud nav.controls').getByText('模式',{exact:true}).click();
+        await page.locator('dialog').getByText('设置',{exact:true}).click();await page.locator('#edge').check();await page.locator('#close').click();
+        const edgeBefore=await snapshot();await page.mouse.move(2,height*.47);await page.waitForTimeout(500);await page.mouse.move(width*.45,height*.47);
+        assert.ok(Math.abs((await snapshot()).cam.x-edgeBefore.cam.x)>5);
         await cards.first().click();await cards.nth(1).click({modifiers:['Shift']});assert.equal(await chosen.count(),2);
         await cards.nth(1).click({modifiers:['Control']});assert.equal(await chosen.count(),1);
         await page.keyboard.press('Control+a');assert.equal(await chosen.count(),2);await page.keyboard.press('Control+2');await page.keyboard.press('Tab');assert.equal(await chosen.count(),1);await page.keyboard.press('2');assert.equal(await chosen.count(),2);
@@ -30,7 +48,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
         await page.keyboard.down('q');await page.waitForTimeout(360);await page.keyboard.up('q');const turn=await snapshot();assert.ok(Math.abs(turn.p.x-pan.p.x)>.01);
         await page.mouse.move(width/2,height/2);await page.mouse.wheel(0,350);await page.waitForTimeout(350);assert.ok((await snapshot()).cam.desired>turn.cam.desired);
         const tick=await page.evaluate(()=>window.__arenaDebug.world.tick);await page.keyboard.press('Space');await page.waitForFunction(t=>window.__arenaDebug.world.tick>t,tick);await page.keyboard.press('Space');
-        rows.push({platform:'desktop',selection:true,groups:true,formations:4,fire:true,withdraw:true,pan:true,turn:true,zoom:true,pause:true});
+        rows.push({platform:'desktop',selection:true,mapClick:true,doubleClickType:true,box:true,groundMove:true,doubleRightRun:true,edgePan:true,groups:true,formations:4,fire:true,withdraw:true,pan:true,turn:true,zoom:true,pause:true});
     }else{
         const cdp=await page.context().newCDPSession(page),send=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
         const before=await snapshot();await send('touchStart',[{x:160,y:450}]);await send('touchMove',[{x:190,y:460}]);await send('touchEnd',[]);await page.waitForTimeout(350);const pan=await snapshot();

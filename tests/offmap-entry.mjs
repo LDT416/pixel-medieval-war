@@ -6,6 +6,21 @@ import {writeFileSync} from 'node:fs';
 const code=(await build({stdin:{contents:"export * from './src/sim/world';export * from './src/sim/scenario'",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false})).outputFiles[0].text;
 const {SimWorld,freshScenario}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const w=new SimWorld(),rows=[];
+if(process.argv.includes('--scales')){
+    const cases=[];
+    for(const scale of [1200,2400,3600,6000,10000,20000]){
+        const seeds=scale<=3600?24:1;
+        for(let k=1;k<=seeds;k++){
+            w.reset(scale,7919*k);
+            const intruders=w.units.filter(u=>u.faction?u.x<=w.layout.width:u.x>=0).length;
+            cases.push({scale,seed:w.seed,units:w.units.length,intruders});
+        }
+    }
+    writeFileSync('docs/shots/T21/entry-scales.json',JSON.stringify(cases,null,2));
+    const failed=cases.filter(c=>c.intruders);
+    assert.deepEqual(failed,[]);console.log(cases.length+' scale/seed setups passed');process.exit(0);
+}
+
 for(let seed=1;seed<=24;seed++){
  for(const mode of ['spectator','command','sandbox']){
     const s=freshScenario(mode);
