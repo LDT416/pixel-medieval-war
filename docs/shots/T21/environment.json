@@ -1,0 +1,14 @@
+{
+  "gpu": [
+    "AMD Radeon(TM) 610M",
+    "NVIDIA GeForce RTX 4080 Laptop GPU",
+    "MuMu Virtual Display Adapter"
+  ],
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics        ",
+  "rendererFlags": [
+    "--enable-unsafe-swiftshader"
+  ],
+  "platform": "Windows",
+  "chrome": "158.0.8127.88",
+  "node": "v24.19.0"
+}

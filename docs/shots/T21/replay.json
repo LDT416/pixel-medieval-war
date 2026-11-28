@@ -1,0 +1,170 @@
+[
+  {
+    "seed": 7919,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "acecbe19"
+  },
+  {
+    "seed": 15838,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "07377252"
+  },
+  {
+    "seed": 23757,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 1,
+    "hash": "aff97abb"
+  },
+  {
+    "seed": 31676,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "3f3b5bb3"
+  },
+  {
+    "seed": 39595,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "5eec9ce0"
+  },
+  {
+    "seed": 47514,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "e98bc7b6"
+  },
+  {
+    "seed": 55433,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 1,
+    "hash": "04c09e63"
+  },
+  {
+    "seed": 63352,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "6184fa86"
+  },
+  {
+    "seed": 71271,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "0021ffed"
+  },
+  {
+    "seed": 79190,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 1,
+    "hash": "e183410e"
+  },
+  {
+    "seed": 87109,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "bddcced7"
+  },
+  {
+    "seed": 95028,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "9c0f5f33"
+  },
+  {
+    "seed": 102947,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "dfb42f9b"
+  },
+  {
+    "seed": 110866,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "c75046bd"
+  },
+  {
+    "seed": 118785,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "93e1bec8"
+  },
+  {
+    "seed": 126704,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 1,
+    "hash": "1d92ea7c"
+  },
+  {
+    "seed": 134623,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "d26c100a"
+  },
+  {
+    "seed": 142542,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 1,
+    "hash": "1c0e976d"
+  },
+  {
+    "seed": 150461,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 1,
+    "hash": "61fc4b7b"
+  },
+  {
+    "seed": 158380,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "700067dc"
+  },
+  {
+    "seed": 166299,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "3a9722ea"
+  },
+  {
+    "seed": 174218,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 1,
+    "hash": "1de4458d"
+  },
+  {
+    "seed": 182137,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 0,
+    "hash": "d80b2687"
+  },
+  {
+    "seed": 190056,
+    "commands": 200,
+    "ticks": 36210,
+    "winner": 1,
+    "hash": "d8ee0b66"
+  }
+]

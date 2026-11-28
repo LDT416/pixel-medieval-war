@@ -1,0 +1,1130 @@
+{
+  "commands": 100,
+  "maxCenterError": 0.41809723802218834,
+  "maxAngleError": 2.5444437451708134e-14,
+  "maxFrontageError": 0.009041410796371534,
+  "seeds": [
+    {
+      "seed": 1,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 2,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 3,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 4,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 5,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 6,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 7,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 8,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 9,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 10,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 11,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 12,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 13,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 14,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 15,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 16,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 17,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 18,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 19,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 20,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 21,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 22,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 23,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    },
+    {
+      "seed": 24,
+      "stationarySideDrift": 0,
+      "aiOrdersForPlayer": 0
+    }
+  ],
+  "results": [
+    {
+      "seed": 1,
+      "x": 3970,
+      "y": 4074,
+      "width": 634,
+      "centerError": 0,
+      "angleError": 0,
+      "frontage": 633.4088782290837,
+      "frontageError": 0.0009323687238427261
+    },
+    {
+      "seed": 1,
+      "x": 3894,
+      "y": 3975,
+      "width": 626,
+      "centerError": 0.032301888578523195,
+      "angleError": 0,
+      "frontage": 627.7514814067267,
+      "frontageError": 0.0027978936209692097
+    },
+    {
+      "seed": 1,
+      "x": 3958,
+      "y": 3897,
+      "width": 642,
+      "centerError": 0.023078176895618346,
+      "angleError": 0,
+      "frontage": 643.9678755332184,
+      "frontageError": 0.0030652266872560367
+    },
+    {
+      "seed": 1,
+      "x": 3963,
+      "y": 4007,
+      "width": 597,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 598.7280511879981,
+      "frontageError": 0.0028945581038493503
+    },
+    {
+      "seed": 1,
+      "x": 3968,
+      "y": 3883,
+      "width": 596,
+      "centerError": 0.21706436821516678,
+      "angleError": 0,
+      "frontage": 598.2598463451832,
+      "frontageError": 0.003791688498629493
+    },
+    {
+      "seed": 2,
+      "x": 3963,
+      "y": 4047,
+      "width": 661,
+      "centerError": 1.016845989170083e-12,
+      "angleError": 0,
+      "frontage": 659.0168626692421,
+      "frontageError": 0.003000207762114867
+    },
+    {
+      "seed": 2,
+      "x": 3952,
+      "y": 3899,
+      "width": 547,
+      "centerError": 1.2862197421537486e-12,
+      "angleError": 0,
+      "frontage": 547.1981407051853,
+      "frontageError": 0.0003622316365362411
+    },
+    {
+      "seed": 2,
+      "x": 3962,
+      "y": 3965,
+      "width": 609,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 3.1805546814635168e-15,
+      "frontage": 613.329814608104,
+      "frontageError": 0.007109712000170798
+    },
+    {
+      "seed": 2,
+      "x": 3907,
+      "y": 3980,
+      "width": 558,
+      "centerError": 0,
+      "angleError": 1.2722218725854067e-14,
+      "frontage": 559.1315489636054,
+      "frontageError": 0.002027865526174521
+    },
+    {
+      "seed": 2,
+      "x": 4030,
+      "y": 3971,
+      "width": 576,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 579.2779238154012,
+      "frontageError": 0.005690839957293766
+    },
+    {
+      "seed": 3,
+      "x": 4013,
+      "y": 4015,
+      "width": 552,
+      "centerError": 0.1555318594833471,
+      "angleError": 0,
+      "frontage": 555.1662820069687,
+      "frontageError": 0.00573601812856646
+    },
+    {
+      "seed": 3,
+      "x": 4089,
+      "y": 3881,
+      "width": 641,
+      "centerError": 0.3876177478350896,
+      "angleError": 0,
+      "frontage": 643.3367009990079,
+      "frontageError": 0.0036453993744273274
+    },
+    {
+      "seed": 3,
+      "x": 4077,
+      "y": 3984,
+      "width": 631,
+      "centerError": 0.04605421484116677,
+      "angleError": 0,
+      "frontage": 633.5596532358741,
+      "frontageError": 0.0040565027509890115
+    },
+    {
+      "seed": 3,
+      "x": 3981,
+      "y": 4037,
+      "width": 586,
+      "centerError": 1.4380373887290168e-12,
+      "angleError": 0,
+      "frontage": 589.7997132676237,
+      "frontageError": 0.006484152333828842
+    },
+    {
+      "seed": 3,
+      "x": 3995,
+      "y": 3973,
+      "width": 618,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 621.0888503960086,
+      "frontageError": 0.004998139799366729
+    },
+    {
+      "seed": 4,
+      "x": 4111,
+      "y": 4114,
+      "width": 630,
+      "centerError": 0,
+      "angleError": 0,
+      "frontage": 630.8909716941971,
+      "frontageError": 0.00141424078443985
+    },
+    {
+      "seed": 4,
+      "x": 4080,
+      "y": 3992,
+      "width": 636,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 637.8504149505698,
+      "frontageError": 0.0029094574694493035
+    },
+    {
+      "seed": 4,
+      "x": 4013,
+      "y": 4099,
+      "width": 582,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 587.2621010834882,
+      "frontageError": 0.009041410796371534
+    },
+    {
+      "seed": 4,
+      "x": 3992,
+      "y": 3947,
+      "width": 668,
+      "centerError": 1.2862197421537486e-12,
+      "angleError": 0,
+      "frontage": 670.9774668611635,
+      "frontageError": 0.004457285720304672
+    },
+    {
+      "seed": 4,
+      "x": 3880,
+      "y": 4010,
+      "width": 575,
+      "centerError": 0.08859618237893835,
+      "angleError": 0,
+      "frontage": 579.850479099764,
+      "frontageError": 0.008435615825676548
+    },
+    {
+      "seed": 5,
+      "x": 3946,
+      "y": 3930,
+      "width": 655,
+      "centerError": 1.2862197421537486e-12,
+      "angleError": 0,
+      "frontage": 656.3459792232516,
+      "frontageError": 0.0020549301118344444
+    },
+    {
+      "seed": 5,
+      "x": 3990,
+      "y": 3911,
+      "width": 556,
+      "centerError": 0.12184663044199413,
+      "angleError": 0,
+      "frontage": 557.6654875119411,
+      "frontageError": 0.002995481136584779
+    },
+    {
+      "seed": 5,
+      "x": 3883,
+      "y": 3896,
+      "width": 625,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 626.0268865938797,
+      "frontageError": 0.0016430185502074892
+    },
+    {
+      "seed": 5,
+      "x": 4009,
+      "y": 3962,
+      "width": 533,
+      "centerError": 0.11273294811259649,
+      "angleError": 0,
+      "frontage": 533.384037832735,
+      "frontageError": 0.0007205212621669331
+    },
+    {
+      "seed": 6,
+      "x": 4084,
+      "y": 4086,
+      "width": 600,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 601.7100003176893,
+      "frontageError": 0.002850000529482107
+    },
+    {
+      "seed": 6,
+      "x": 3896,
+      "y": 4082,
+      "width": 648,
+      "centerError": 0.2758275195371756,
+      "angleError": 0,
+      "frontage": 651.0561594978603,
+      "frontageError": 0.004716295521389406
+    },
+    {
+      "seed": 6,
+      "x": 3997,
+      "y": 3936,
+      "width": 623,
+      "centerError": 0.03238219459461599,
+      "angleError": 0,
+      "frontage": 624.0694018849017,
+      "frontageError": 0.0017165359308213618
+    },
+    {
+      "seed": 6,
+      "x": 4068,
+      "y": 4104,
+      "width": 596,
+      "centerError": 2.033691978340166e-12,
+      "angleError": 0,
+      "frontage": 595.2487204662921,
+      "frontageError": 0.0012605361303824323
+    },
+    {
+      "seed": 7,
+      "x": 4090,
+      "y": 3961,
+      "width": 577,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 577.1603000784926,
+      "frontageError": 0.00027781642719685017
+    },
+    {
+      "seed": 7,
+      "x": 4034,
+      "y": 4053,
+      "width": 552,
+      "centerError": 1.2862197421537486e-12,
+      "angleError": 0,
+      "frontage": 554.0525179558294,
+      "frontageError": 0.0037183296301258042
+    },
+    {
+      "seed": 7,
+      "x": 3943,
+      "y": 3948,
+      "width": 667,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 669.2504880705128,
+      "frontageError": 0.003374045083227589
+    },
+    {
+      "seed": 7,
+      "x": 3908,
+      "y": 3994,
+      "width": 635,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 637.2480028362224,
+      "frontageError": 0.0035401619468069926
+    },
+    {
+      "seed": 8,
+      "x": 3938,
+      "y": 3949,
+      "width": 580,
+      "centerError": 0.18778799288708953,
+      "angleError": 6.3611093629270335e-15,
+      "frontage": 582.2514899571493,
+      "frontageError": 0.0038818792364642423
+    },
+    {
+      "seed": 8,
+      "x": 3930,
+      "y": 4099,
+      "width": 630,
+      "centerError": 1.016845989170083e-12,
+      "angleError": 0,
+      "frontage": 634.7781164823646,
+      "frontageError": 0.007584311876769154
+    },
+    {
+      "seed": 8,
+      "x": 3952,
+      "y": 3997,
+      "width": 545,
+      "centerError": 0.14637610622578584,
+      "angleError": 0,
+      "frontage": 545.4166987083722,
+      "frontageError": 0.0007645847860040795
+    },
+    {
+      "seed": 8,
+      "x": 4112,
+      "y": 4017,
+      "width": 615,
+      "centerError": 1.2862197421537486e-12,
+      "angleError": 1.5902773407317584e-15,
+      "frontage": 617.3654468746436,
+      "frontageError": 0.0038462550807212468
+    },
+    {
+      "seed": 9,
+      "x": 4073,
+      "y": 3919,
+      "width": 655,
+      "centerError": 0.054998187396359303,
+      "angleError": 0,
+      "frontage": 656.4326270787374,
+      "frontageError": 0.002187216914102853
+    },
+    {
+      "seed": 9,
+      "x": 4106,
+      "y": 4086,
+      "width": 559,
+      "centerError": 0,
+      "angleError": 0,
+      "frontage": 559.3519945133157,
+      "frontageError": 0.0006296860703322553
+    },
+    {
+      "seed": 9,
+      "x": 4002,
+      "y": 4043,
+      "width": 629,
+      "centerError": 0.16983400446697425,
+      "angleError": 0,
+      "frontage": 629.0334644818522,
+      "frontageError": 0.00005320267385088477
+    },
+    {
+      "seed": 9,
+      "x": 4065,
+      "y": 4011,
+      "width": 644,
+      "centerError": 1.016845989170083e-12,
+      "angleError": 0,
+      "frontage": 644.4220104499873,
+      "frontageError": 0.0006552957297939181
+    },
+    {
+      "seed": 10,
+      "x": 4026,
+      "y": 4109,
+      "width": 609,
+      "centerError": 0.2722665480566693,
+      "angleError": 0,
+      "frontage": 609.1429960712967,
+      "frontageError": 0.0002348047147728951
+    },
+    {
+      "seed": 10,
+      "x": 3897,
+      "y": 3889,
+      "width": 543,
+      "centerError": 1.016845989170083e-12,
+      "angleError": 0,
+      "frontage": 545.5827019086628,
+      "frontageError": 0.004756357106192973
+    },
+    {
+      "seed": 10,
+      "x": 4026,
+      "y": 4078,
+      "width": 606,
+      "centerError": 1.016845989170083e-12,
+      "angleError": 0,
+      "frontage": 605.782004252791,
+      "frontageError": 0.0003597289557904095
+    },
+    {
+      "seed": 10,
+      "x": 4084,
+      "y": 4049,
+      "width": 539,
+      "centerError": 0.11982249950283769,
+      "angleError": 0,
+      "frontage": 539.4272104083796,
+      "frontageError": 0.0007925981602589075
+    },
+    {
+      "seed": 11,
+      "x": 3978,
+      "y": 3909,
+      "width": 553,
+      "centerError": 0.0981076538757463,
+      "angleError": 0,
+      "frontage": 552.8550914025,
+      "frontageError": 0.00026204086347203325
+    },
+    {
+      "seed": 11,
+      "x": 4072,
+      "y": 3945,
+      "width": 638,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 638.4720909692533,
+      "frontageError": 0.0007399544972621609
+    },
+    {
+      "seed": 11,
+      "x": 4001,
+      "y": 3994,
+      "width": 625,
+      "centerError": 0.23869913202585122,
+      "angleError": 0,
+      "frontage": 624.1292164511783,
+      "frontageError": 0.0013932536781147064
+    },
+    {
+      "seed": 11,
+      "x": 4100,
+      "y": 3931,
+      "width": 637,
+      "centerError": 0,
+      "angleError": 0,
+      "frontage": 638.6896757152854,
+      "frontageError": 0.0026525521433051415
+    },
+    {
+      "seed": 12,
+      "x": 3999,
+      "y": 3904,
+      "width": 596,
+      "centerError": 0.06943188276435251,
+      "angleError": 0,
+      "frontage": 595.0806535770389,
+      "frontageError": 0.001542527555303856
+    },
+    {
+      "seed": 12,
+      "x": 3932,
+      "y": 4010,
+      "width": 568,
+      "centerError": 0.16755928963956945,
+      "angleError": 0,
+      "frontage": 568.6388114238762,
+      "frontageError": 0.0011246679997820022
+    },
+    {
+      "seed": 12,
+      "x": 3902,
+      "y": 4043,
+      "width": 573,
+      "centerError": 1.016845989170083e-12,
+      "angleError": 0,
+      "frontage": 570.4992317385932,
+      "frontageError": 0.004364342515544236
+    },
+    {
+      "seed": 12,
+      "x": 4031,
+      "y": 3886,
+      "width": 573,
+      "centerError": 0,
+      "angleError": 0,
+      "frontage": 572.4852721348043,
+      "frontageError": 0.000898303429660924
+    },
+    {
+      "seed": 13,
+      "x": 4000,
+      "y": 4051,
+      "width": 648,
+      "centerError": 0,
+      "angleError": 0,
+      "frontage": 647.4088822229028,
+      "frontageError": 0.0009122187918167044
+    },
+    {
+      "seed": 13,
+      "x": 4061,
+      "y": 3942,
+      "width": 626,
+      "centerError": 1.016845989170083e-12,
+      "angleError": 0,
+      "frontage": 626.9023635411959,
+      "frontageError": 0.001441475305424732
+    },
+    {
+      "seed": 13,
+      "x": 3882,
+      "y": 4073,
+      "width": 610,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 612.5730562287599,
+      "frontageError": 0.004218124965180203
+    },
+    {
+      "seed": 13,
+      "x": 4055,
+      "y": 4095,
+      "width": 657,
+      "centerError": 0.011459421155967294,
+      "angleError": 0,
+      "frontage": 659.827289994395,
+      "frontageError": 0.004303333324802069
+    },
+    {
+      "seed": 14,
+      "x": 3907,
+      "y": 4106,
+      "width": 562,
+      "centerError": 1.2862197421537486e-12,
+      "angleError": 0,
+      "frontage": 565.5928894100971,
+      "frontageError": 0.006393041654977023
+    },
+    {
+      "seed": 14,
+      "x": 3933,
+      "y": 3982,
+      "width": 627,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 629.2687647471867,
+      "frontageError": 0.0036184445728654722
+    },
+    {
+      "seed": 14,
+      "x": 4063,
+      "y": 4020,
+      "width": 645,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 646.1812255953059,
+      "frontageError": 0.0018313575121022203
+    },
+    {
+      "seed": 14,
+      "x": 4061,
+      "y": 3927,
+      "width": 663,
+      "centerError": 0.10440281799172492,
+      "angleError": 0,
+      "frontage": 665.2507281672279,
+      "frontageError": 0.0033947634498157804
+    },
+    {
+      "seed": 15,
+      "x": 3953,
+      "y": 4043,
+      "width": 610,
+      "centerError": 1.2862197421537486e-12,
+      "angleError": 0,
+      "frontage": 611.0171302452909,
+      "frontageError": 0.0016674266316244269
+    },
+    {
+      "seed": 15,
+      "x": 3992,
+      "y": 3965,
+      "width": 558,
+      "centerError": 1.4380373887290168e-12,
+      "angleError": 0,
+      "frontage": 561.1900562070564,
+      "frontageError": 0.005716946607627933
+    },
+    {
+      "seed": 15,
+      "x": 3997,
+      "y": 4028,
+      "width": 550,
+      "centerError": 0.13591935836871571,
+      "angleError": 0,
+      "frontage": 552.3623117756442,
+      "frontageError": 0.004295112319353145
+    },
+    {
+      "seed": 15,
+      "x": 4069,
+      "y": 4024,
+      "width": 570,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 571.0419862274989,
+      "frontageError": 0.0018280460131559824
+    },
+    {
+      "seed": 16,
+      "x": 3923,
+      "y": 3927,
+      "width": 539,
+      "centerError": 6.431098710768743e-13,
+      "angleError": 0,
+      "frontage": 540.1882551323831,
+      "frontageError": 0.002204554976592058
+    },
+    {
+      "seed": 16,
+      "x": 3894,
+      "y": 4072,
+      "width": 583,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 583.5760159759302,
+      "frontageError": 0.0009880205419042954
+    },
+    {
+      "seed": 16,
+      "x": 3968,
+      "y": 3931,
+      "width": 608,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 610.0475238624467,
+      "frontageError": 0.0033676379316557956
+    },
+    {
+      "seed": 16,
+      "x": 3909,
+      "y": 3961,
+      "width": 555,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 6.3611093629270335e-15,
+      "frontage": 556.3958971134944,
+      "frontageError": 0.0025151299342240662
+    },
+    {
+      "seed": 17,
+      "x": 4045,
+      "y": 3892,
+      "width": 562,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 564.7695639431722,
+      "frontageError": 0.004928049720947003
+    },
+    {
+      "seed": 17,
+      "x": 4021,
+      "y": 4027,
+      "width": 621,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 619.609476861192,
+      "frontageError": 0.002239167695343029
+    },
+    {
+      "seed": 17,
+      "x": 4115,
+      "y": 3911,
+      "width": 642,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 642.2929785940423,
+      "frontageError": 0.0004563529502216891
+    },
+    {
+      "seed": 17,
+      "x": 4004,
+      "y": 3967,
+      "width": 563,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 566.0682193422981,
+      "frontageError": 0.005449767925929143
+    },
+    {
+      "seed": 18,
+      "x": 4105,
+      "y": 4078,
+      "width": 648,
+      "centerError": 0.32653773049033513,
+      "angleError": 0,
+      "frontage": 650.2120389963256,
+      "frontageError": 0.003413640426428466
+    },
+    {
+      "seed": 18,
+      "x": 4086,
+      "y": 4034,
+      "width": 582,
+      "centerError": 6.431098710768743e-13,
+      "angleError": 0,
+      "frontage": 584.0822233817225,
+      "frontageError": 0.0035777034050215504
+    },
+    {
+      "seed": 18,
+      "x": 3903,
+      "y": 3934,
+      "width": 624,
+      "centerError": 0.41809723802218834,
+      "angleError": 0,
+      "frontage": 626.6208975472136,
+      "frontageError": 0.004200156325662892
+    },
+    {
+      "seed": 18,
+      "x": 4108,
+      "y": 4089,
+      "width": 575,
+      "centerError": 1.6396148910025611e-12,
+      "angleError": 0,
+      "frontage": 577.7205684695982,
+      "frontageError": 0.004731423425388208
+    },
+    {
+      "seed": 19,
+      "x": 4095,
+      "y": 3884,
+      "width": 583,
+      "centerError": 6.431098710768743e-13,
+      "angleError": 0,
+      "frontage": 584.8342022568322,
+      "frontageError": 0.003146144522868291
+    },
+    {
+      "seed": 19,
+      "x": 4016,
+      "y": 4008,
+      "width": 534,
+      "centerError": 0.12392538229383575,
+      "angleError": 0,
+      "frontage": 534.3306154411353,
+      "frontageError": 0.0006191300395791215
+    },
+    {
+      "seed": 19,
+      "x": 4041,
+      "y": 3881,
+      "width": 618,
+      "centerError": 0.19065945988070304,
+      "angleError": 0,
+      "frontage": 619.4073326526432,
+      "frontageError": 0.0022772373020115903
+    },
+    {
+      "seed": 19,
+      "x": 4110,
+      "y": 4082,
+      "width": 557,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 557.488398437024,
+      "frontageError": 0.0008768374093787947
+    },
+    {
+      "seed": 20,
+      "x": 4097,
+      "y": 3942,
+      "width": 663,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 664.5985278690123,
+      "frontageError": 0.002411052592778713
+    },
+    {
+      "seed": 20,
+      "x": 3999,
+      "y": 3951,
+      "width": 588,
+      "centerError": 1.016845989170083e-12,
+      "angleError": 0,
+      "frontage": 590.7809726646647,
+      "frontageError": 0.004729545348069149
+    },
+    {
+      "seed": 20,
+      "x": 4029,
+      "y": 3979,
+      "width": 571,
+      "centerError": 1.016845989170083e-12,
+      "angleError": 0,
+      "frontage": 571.1511068662685,
+      "frontageError": 0.000264635492589303
+    },
+    {
+      "seed": 20,
+      "x": 4051,
+      "y": 3926,
+      "width": 612,
+      "centerError": 0.0381867372123679,
+      "angleError": 0,
+      "frontage": 614.512335760568,
+      "frontageError": 0.004105123791777812
+    },
+    {
+      "seed": 21,
+      "x": 3935,
+      "y": 3901,
+      "width": 569,
+      "centerError": 0.02916275910126328,
+      "angleError": 0,
+      "frontage": 570.1248396097235,
+      "frontageError": 0.0019768710188462118
+    },
+    {
+      "seed": 21,
+      "x": 3919,
+      "y": 4002,
+      "width": 617,
+      "centerError": 0,
+      "angleError": 0,
+      "frontage": 618.1876387485509,
+      "frontageError": 0.0019248602083482222
+    },
+    {
+      "seed": 21,
+      "x": 3972,
+      "y": 4118,
+      "width": 588,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 1.5902773407317584e-15,
+      "frontage": 590.2858028723722,
+      "frontageError": 0.0038874198509731075
+    },
+    {
+      "seed": 21,
+      "x": 4089,
+      "y": 3977,
+      "width": 659,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 662.195596888133,
+      "frontageError": 0.0048491606800196785
+    },
+    {
+      "seed": 22,
+      "x": 3994,
+      "y": 3972,
+      "width": 553,
+      "centerError": 1.3642420526593924e-12,
+      "angleError": 0,
+      "frontage": 556.2288479642712,
+      "frontageError": 0.0058387847455174564
+    },
+    {
+      "seed": 22,
+      "x": 3928,
+      "y": 4024,
+      "width": 556,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 558.2505802254118,
+      "frontageError": 0.004047806160812581
+    },
+    {
+      "seed": 22,
+      "x": 4015,
+      "y": 4061,
+      "width": 659,
+      "centerError": 0.2076600107648468,
+      "angleError": 0,
+      "frontage": 661.8261656465857,
+      "frontageError": 0.00428856699026654
+    },
+    {
+      "seed": 22,
+      "x": 4030,
+      "y": 4065,
+      "width": 639,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 639.0872810819849,
+      "frontageError": 0.00013659011265240018
+    },
+    {
+      "seed": 23,
+      "x": 3905,
+      "y": 3895,
+      "width": 645,
+      "centerError": 4.547473508864641e-13,
+      "angleError": 0,
+      "frontage": 647.2972283642948,
+      "frontageError": 0.0035615943632477894
+    },
+    {
+      "seed": 23,
+      "x": 3946,
+      "y": 4103,
+      "width": 622,
+      "centerError": 0.19865896961324933,
+      "angleError": 0,
+      "frontage": 623.3487470292193,
+      "frontageError": 0.002168403583953922
+    },
+    {
+      "seed": 23,
+      "x": 3938,
+      "y": 3971,
+      "width": 582,
+      "centerError": 0.05540669255169796,
+      "angleError": 6.3611093629270335e-15,
+      "frontage": 583.4168903563004,
+      "frontageError": 0.0024345195125436902
+    },
+    {
+      "seed": 23,
+      "x": 4099,
+      "y": 3918,
+      "width": 574,
+      "centerError": 1.8749713606747085e-12,
+      "angleError": 0,
+      "frontage": 576.6471849376874,
+      "frontageError": 0.004611820448932702
+    },
+    {
+      "seed": 24,
+      "x": 4081,
+      "y": 4025,
+      "width": 583,
+      "centerError": 0.15760242351423703,
+      "angleError": 0,
+      "frontage": 585.0508180905258,
+      "frontageError": 0.0035176982684833767
+    },
+    {
+      "seed": 24,
+      "x": 3933,
+      "y": 4084,
+      "width": 636,
+      "centerError": 0.19774514332038542,
+      "angleError": 0,
+      "frontage": 637.7327995062406,
+      "frontageError": 0.0027245275255354615
+    },
+    {
+      "seed": 24,
+      "x": 4095,
+      "y": 3931,
+      "width": 641,
+      "centerError": 9.094947017729282e-13,
+      "angleError": 0,
+      "frontage": 641.325802504231,
+      "frontageError": 0.0005082722374898256
+    },
+    {
+      "seed": 24,
+      "x": 3974,
+      "y": 3968,
+      "width": 655,
+      "centerError": 0,
+      "angleError": 2.5444437451708134e-14,
+      "frontage": 656.3126142793435,
+      "frontageError": 0.0020039912661732923
+    }
+  ]
+}

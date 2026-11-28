@@ -1,0 +1,44 @@
+{
+  "seed": 42,
+  "scale": 2400,
+  "ticks": 32835,
+  "p99": 11.184999999997672,
+  "avg": 5.354601687224023,
+  "limit": 8,
+  "passed": false,
+  "row": {
+    "seed": 42,
+    "weather": "rain",
+    "scale": 2400,
+    "winner": 1,
+    "endSeconds": 1087.5,
+    "reason": "法兰西帝国失守两个战区，有序撤退",
+    "dead": [
+      613,
+      287
+    ],
+    "fled": [
+      29,
+      245
+    ],
+    "initial": [
+      1200,
+      1200
+    ],
+    "reinforced": [
+      0,
+      192
+    ],
+    "loserRouting": 6,
+    "loserLossFraction": 0.54,
+    "failedGenerals": [],
+    "deaths": 900,
+    "cannonDeaths": 296,
+    "cannonShare": 0.3288888888888889,
+    "sectorNews": [
+      69,
+      75,
+      44
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+tests/pace-probe.mjs 1
+tests/crowd-probe.mjs 0
+tests/scenarios/crowd.mjs 0
+tests/tracer-geometry.mjs 0
+tests/ballistics-probe.mjs 0
+tests/scenarios/roster-support.mjs 0
+tests/logistics.mjs 0
+tests/scenarios/visibility.mjs 1
+tests/scenarios/handover.mjs 0
+tests/scenarios/visibility.mjs 0 (after first post-deployment sight scan fix)

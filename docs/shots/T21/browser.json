@@ -1,0 +1,100 @@
+[
+  {
+    "name": "sandbox",
+    "tick": 11,
+    "deployEnd": 2806,
+    "mode": "sandbox",
+    "controls": [
+      "player",
+      "none"
+    ],
+    "units": 278,
+    "errors": [],
+    "video": "sandbox.mp4",
+    "duration": 33.0
+  },
+  {
+    "name": "command",
+    "tick": 16,
+    "deployEnd": 3288,
+    "mode": "command",
+    "controls": [
+      "player",
+      "ai"
+    ],
+    "units": 2400,
+    "errors": [],
+    "video": "command.mp4",
+    "duration": 33.125
+  },
+  {
+    "name": "iphone-portrait",
+    "tick": 23,
+    "deployEnd": 2806,
+    "mode": "sandbox",
+    "controls": [
+      "player",
+      "none"
+    ],
+    "units": 278,
+    "errors": [],
+    "video": "iphone-portrait.mp4",
+    "duration": 33.125
+  },
+  {
+    "name": "iphone-landscape",
+    "tick": 11,
+    "deployEnd": 2806,
+    "mode": "sandbox",
+    "controls": [
+      "player",
+      "none"
+    ],
+    "units": 278,
+    "errors": [],
+    "video": "iphone-landscape.mp4",
+    "duration": 33.0
+  },
+  {
+    "name": "pixel-portrait",
+    "tick": 26,
+    "deployEnd": 2806,
+    "mode": "sandbox",
+    "controls": [
+      "player",
+      "none"
+    ],
+    "units": 278,
+    "errors": [],
+    "video": "pixel-portrait.mp4",
+    "duration": 32.875
+  },
+  {
+    "name": "pixel-landscape",
+    "tick": 27,
+    "deployEnd": 2806,
+    "mode": "sandbox",
+    "controls": [
+      "player",
+      "none"
+    ],
+    "units": 278,
+    "errors": [],
+    "video": "pixel-landscape.mp4",
+    "duration": 32.875
+  },
+  {
+    "name": "spectator",
+    "tick": 16,
+    "deployEnd": 3288,
+    "mode": "spectator",
+    "controls": [
+      "ai",
+      "ai"
+    ],
+    "units": 2400,
+    "errors": [],
+    "video": "spectator.mp4",
+    "duration": 33.0
+  }
+]
