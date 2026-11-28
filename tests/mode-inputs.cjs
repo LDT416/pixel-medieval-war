@@ -5,10 +5,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  const {preview}=await import('vite'),server=await preview({preview:{host:'127.0.0.1',port:0}});
  const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--no-proxy-server']});
  const rows=[];
- try{for(const touch of [false,true]){
-    const width=touch?412:1200,height=touch?915:780,page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch});
+ try{for(const [width,height] of [[1200,780],[390,844],[844,390],[412,915],[915,412]]){
+    const touch=width!==1200,page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch});
     await page.goto(server.resolvedUrls.local[0]+'?seed=7919');await page.waitForFunction(()=>!!window.__arenaDebug);
-    await page.locator('[data-mode=sandbox]').click();await page.selectOption('#c0','player');
+    await page.locator('[data-mode=sandbox]').click();await page.selectOption('#c0','player');await page.locator('#board').scrollIntoViewIfNeeded();
     const r=await page.locator('#board').boundingBox();
     for(const y of [.45,.54])await page.mouse.click(r.x+.40*r.width,r.y+y*r.height);
     await page.selectOption('#side','1');await page.mouse.click(r.x+.6*r.width,r.y+.5*r.height);await page.locator('#begin').click();
@@ -51,13 +51,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
         rows.push({platform:'desktop',selection:true,mapClick:true,doubleClickType:true,box:true,groundMove:true,doubleRightRun:true,edgePan:true,groups:true,formations:4,fire:true,withdraw:true,pan:true,turn:true,zoom:true,pause:true});
     }else{
         const cdp=await page.context().newCDPSession(page),send=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
-        const before=await snapshot();await send('touchStart',[{x:160,y:450}]);await send('touchMove',[{x:190,y:460}]);await send('touchEnd',[]);await page.waitForTimeout(350);const pan=await snapshot();
+        const before=await snapshot();await send('touchStart',[{x:width*.4,y:height*.45}]);await send('touchMove',[{x:width*.48,y:height*.48}]);await send('touchEnd',[]);await page.waitForTimeout(350);const pan=await snapshot();
         assert.ok(Math.hypot(before.cam.x-pan.cam.x,before.cam.y-pan.cam.y)>1);
-        await send('touchStart',[{id:1,x:140,y:400},{id:2,x:250,y:400}]);
-        await send('touchMove',[{id:1,x:100,y:375},{id:2,x:290,y:425}]);await send('touchEnd',[]);await page.waitForTimeout(350);
+        await send('touchStart',[{id:1,x:width*.35,y:height*.45},{id:2,x:width*.65,y:height*.45}]);
+        await send('touchMove',[{id:1,x:width*.25,y:height*.42},{id:2,x:width*.75,y:height*.48}]);await send('touchEnd',[]);await page.waitForTimeout(350);
         const pinch=await snapshot();assert.ok(pinch.cam.desired<pan.cam.desired);
         await cards.first().tap();const buttons=page.locator(' .command-bar nav button:visible');for(const b of await buttons.all()){const box=await b.boundingBox();assert.ok(box.width>=44&&box.height>=44);}
-        rows.push({platform:'touch',pan:true,pinch:true,actionButtons44:true});
+        await send('touchStart',[{x:width*.35,y:height*.42}]);await page.waitForTimeout(400);await send('touchMove',[{x:width*.65,y:height*.42}]);await send('touchEnd',[]);await step();
+        assert.ok(await page.evaluate(()=>window.__arenaDebug.commandLog().some(o=>o.source==='player'&&o.kind==='move'&&o.width>0)),'long press drag');
+        rows.push({platform:'touch',width,height,pan:true,pinch:true,longPressOrder:true,actionButtons44:true});
     }
     await page.close();fs.writeFileSync('docs/tests/R4/inputs.json',JSON.stringify(rows,null,2));console.log(rows.at(-1));
  }}finally{await browser.close();await server.close();}

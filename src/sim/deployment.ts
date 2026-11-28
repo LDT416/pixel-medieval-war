@@ -295,7 +295,7 @@ export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
             const start=openingStart(w,d,i,sorted.length);
             if(!w.scenario.historicalEntry)return start;
             const lane=i%3,c=w.companies[d.company],horse=isMounted(c),setback=queueDepth[lane];
-            queueDepth[lane]+=(Math.ceil(c.members.length/(horse?2:3))-1)*(horse?16:10)+25;
+            queueDepth[lane]+=(Math.ceil(c.members.length/(horse?2:3))-1)*(horse?16:10)+32;
             return {...start,wave:Math.floor(i/3),setback,y:w.layout.height/2+(lane-1)*38};
         });
         return sorted.map((d,i)=>setupRoute(w,d,i,p.legacy,traffic[i],traffic));
@@ -313,7 +313,7 @@ export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
 export function marchDeployment(w:DeploymentWorld){
     const active=routes.get(w);if(!active)return;
     for(const route of active){
-        if(route.finished)continue;
+        if(route.finished && !route.c.members.some(u=>u.x<0||u.x>w.layout.width))continue;
         const {c,d,points,march,station}=route;
         const t=route.length===0?1:clamp((w.tick-route.delay)/(route.stop-route.delay),0,1);
         const travel=clamp((w.tick-route.delay)/Math.max(1,route.arrival-route.delay),0,1);
