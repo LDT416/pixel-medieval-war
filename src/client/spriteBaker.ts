@@ -310,6 +310,11 @@ function crew(p:Pixels,f:Faction,x:number,y:number,role:number,frame:number,push
         p.oval('#3a4044',gx+5,gy-10+beat,2,2);
         p.box(glint,gx+4,gy-11+beat,1,1);
         hand(gx+2,gy-9+beat);
+    }else if(role===3){
+        hand(gx+6,gy-9+beat);
+        p.box(skin,gx+5,gy-10+beat,3,2);
+    }else if(role===4){
+        hand(gx+2,gy-15);p.box(skin,gx+2,gy-16,2,2);
     }else{
         // 炮手 3：举起闪耀火星的点火绳
         p.line(ink,gx+2,gy-7,gx+9,gy-13-beat);
@@ -318,6 +323,24 @@ function crew(p:Pixels,f:Faction,x:number,y:number,role:number,frame:number,push
         p.box('#fff09a',gx+9,gy-15-beat,1,1);
         hand(gx+3,gy-9);
     }
+}
+
+export const crewMotions=['stand','crewLoad','crewLay','crewFire','crewPush'] as const;
+export function makeCrewSheet(){
+    const size=32,frames=4,columns=crewMotions.length*frames,rows=2*3;
+    const sheet=document.createElement('canvas');sheet.width=columns*size;sheet.height=rows*size;
+    const ctx=sheet.getContext('2d')!;ctx.imageSmoothingEnabled=false;
+    for(const f of [0,1] as const)for(let station=0;station<3;station++){
+        crewMotions.forEach((motion,m)=>{
+            for(let frame=0;frame<frames;frame++){
+                const pushing=motion==='crewPush';
+                const role=pushing?3:motion==='crewFire'?(station===2?2:4):motion==='crewLay'?3:motion==='stand'?3:station%2;
+                const x=(m*frames+frame)*size+15,y=(f*3+station)*size+30;
+                crew(new Pixels(ctx),f,x,y,role,frame,pushing);
+            }
+        });
+    }
+    return {sheet,columns,rows};
 }
 
 function cannon(p:Pixels,f:Faction,a:Action,frame:number,dx:number,dy:number,crewCount:number){

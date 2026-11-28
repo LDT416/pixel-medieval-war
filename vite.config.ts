@@ -20,7 +20,7 @@ export default defineConfig({
             html = html.replace(tag, () => '<script type="module">' + asset.code.replace(/<\/script/gi, '<\\/script') + '</script>')
           } else if (asset.type === 'asset' && file.endsWith('.css')) {
             const tag = new RegExp('<link[^>]+href="(?:\\./)?' + escaped + '"[^>]*>')
-            html = html.replace(tag, () => '<style>' + asset.source + '</style>')
+            html = html.replace(tag, () => '<style>' + String(asset.source).replace(/url\(\.\.\/art\//g,'url(./art/') + '</style>')
           }
         }
         page.source = html

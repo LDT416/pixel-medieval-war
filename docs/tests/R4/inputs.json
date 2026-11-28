@@ -1,0 +1,56 @@
+[
+  {
+    "platform": "desktop",
+    "selection": true,
+    "mapClick": true,
+    "doubleClickType": true,
+    "box": true,
+    "groundMove": true,
+    "doubleRightRun": true,
+    "edgePan": true,
+    "groups": true,
+    "formations": 4,
+    "fire": true,
+    "withdraw": true,
+    "pan": true,
+    "turn": true,
+    "zoom": true,
+    "pause": true
+  },
+  {
+    "platform": "touch",
+    "width": 390,
+    "height": 844,
+    "pan": true,
+    "pinch": true,
+    "longPressOrder": true,
+    "actionButtons44": true
+  },
+  {
+    "platform": "touch",
+    "width": 844,
+    "height": 390,
+    "pan": true,
+    "pinch": true,
+    "longPressOrder": true,
+    "actionButtons44": true
+  },
+  {
+    "platform": "touch",
+    "width": 412,
+    "height": 915,
+    "pan": true,
+    "pinch": true,
+    "longPressOrder": true,
+    "actionButtons44": true
+  },
+  {
+    "platform": "touch",
+    "width": 915,
+    "height": 412,
+    "pan": true,
+    "pinch": true,
+    "longPressOrder": true,
+    "actionButtons44": true
+  }
+]

@@ -1,8 +1,10 @@
+import {WIDTH} from '../../sim/maps';
 import * as T from 'three';
 import {PACE} from '../../sim/scale';
 import type {Company,Soldier} from '../../sim/arenaTypes';
 import {toX,toZ,terrainHeight} from './terrain3d';
-import {loadSoldiers,groupKey,type Sheet,type Motion} from './soldierSheets';
+import {loadSoldiers,groupKey,type Sheet} from './soldierSheets';
+import {motionFor} from './motionFor';
 export {atlasPreview} from './soldierSheets';
 export function attribute(g:T.BufferGeometry,name:string,count:number,size:number){
     const a=new T.InstancedBufferAttribute(new Float32Array(count*size),size).setUsage(T.DynamicDrawUsage);
@@ -59,24 +61,23 @@ export class Standees {
         const sheet=this.sheet;if(!sheet)return;
         let n=0;const o=this.o,cap=this.mesh.instanceMatrix.count;
         for(const u of units)if((u.hp>0 || tick-u.diedAt<12) && n<cap){
+            if(u.kind==='field_cannon')continue;
             const c=companies[u.company];
-            const offset=u.officer && u.hp>0 && !c.engaged && c.status!=='rout' && (c.formation==='line'||c.formation==='column');
+            const offset=u.downUntil===undefined && u.officer && u.hp>0 && !c.engaged && c.status!=='rout' && (c.formation==='line'||c.formation==='column');
             const ox=offset?c.hx*6+c.hy*13:0,oy=offset?c.hy*6-c.hx*13:0;
+            const entryX=u.px+(u.x-u.px)*alpha;
+            if(entryX<0 || entryX>WIDTH)continue;
             const x=toX(ox+u.px+(u.x-u.px)*alpha),z=toZ(oy+u.py+(u.y-u.py)*alpha),h=terrainHeight(x,z);
             let state=this.unitGroups.get(u);
             if(!state){
-                const count=u.kind==='guard_grenadier'||u.kind==='field_cannon'?2:3;
+                const count=u.kind==='guard_grenadier'?2:3;
                 // 制服按连队固定，旗鼓分工、帽穗与脚步相位再区分个人。
                 const role=u.general?4:u.kind==='cuirassier' && u.staff?5:u.officer?3:
                     u.kind==='bannerman'?(u.id%3===0?1:u.faction && u.id%2?2:0):(sheet.fallback?u.id:c.id)%count;
                 state={group:sheet.groups.get(groupKey(u.faction,u.kind,role))!,kneelAt:-1};
                 this.unitGroups.set(u,state);
             }
-            const motion:Motion=u.hp<=0?'die':c.status==='rout'?'flee':u.pose as Motion;
-            if(motion==='kneel'){if(state.kneelAt<0)state.kneelAt=tick;}else state.kneelAt=-1;
-            const phase=motion==='kneel'?Math.min(3,(tick-state.kneelAt)/2):motion==='die'?(tick-u.diedAt)/2:(motion==='march'||motion==='run'||motion==='flee')?u.stride*sheet.counts[motion]/PACE.strideLength:motion==='load'||motion==='kneelLoad'?(tick-u.firedAt)/8:
-                motion==='recoil'?(tick-u.firedAt)/2:(tick+u.id)/5;
-            const fr=Math.max(0,Math.floor(phase))%sheet.counts[motion];
+            const {motion,fr,lift,roll}=motionFor(u,c,tick,sheet);
             // 相机北向固定，溃逃与白刃用运动朝向；阵列其余时候保持团朝向。
             const free=c.status==='rout'||c.engaged;
             const dx=free?u.face*Math.max(8,Math.abs(u.vx)):c.hx, dz=free?u.vy:c.hy;
@@ -90,11 +91,11 @@ export class Standees {
             this.flip.setXY(n,Number(flip),Math.max(0,1-(tick-u.hitAt)/4));
             const px=(sheet.fallback?.055:.074)*(u.general?(sheet.fallback?1.3:1.22):1);
             const rise=(fy-hp/2)*px;
-            o.position.set(x+(flip?-1:1)*(w/2-fx)*px,h+.045+rise*.99027,z-rise*.13917);
-            const stagger=u.hp>0?Math.max(0,1-(tick-u.hitAt)/4)*u.face*.15:0;
-            o.rotation.set(-.139626,0,stagger);o.scale.set(w*px,hp*px,1);o.updateMatrix();this.mesh.setMatrixAt(n,o.matrix);
+            o.position.set(x+(flip?-1:1)*(w/2-fx)*px,h+.045+rise*.99027+lift,z-rise*.13917);
+            const stagger=u.downUntil===undefined && u.hp>0?Math.max(0,1-(tick-u.hitAt)/4)*u.face*.15:0;
+            o.rotation.set(-.139626,0,stagger+roll);o.scale.set(w*px,hp*px,1);o.updateMatrix();this.mesh.setMatrixAt(n,o.matrix);
             o.rotation.set(0,0,0);o.position.set(x,h+.045,z);
-            const big=u.kind==='cuirassier'||u.kind==='field_cannon';
+            const big=u.kind==='cuirassier';
             o.scale.set(big?3.7:1.7,1,big?1.5:.91);o.updateMatrix();this.ao.setMatrixAt(n,o.matrix);n++;
         }
         this.mesh.count=this.ao.count=n;

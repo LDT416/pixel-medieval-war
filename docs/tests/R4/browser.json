@@ -1,0 +1,163 @@
+{
+  "viewport": [
+    1920,
+    1080
+  ],
+  "shots": [
+    {
+      "name": "01-main-menu",
+      "tick": 0,
+      "mode": "spectator",
+      "end": 3288,
+      "formation": {
+        "column": 80,
+        "battery": 2,
+        "staff": 2
+      },
+      "inside": 0,
+      "units": 2400,
+      "speed": "1×",
+      "commander": [
+        "ai",
+        "ai"
+      ]
+    },
+    {
+      "name": "02-left-road-entry-early",
+      "tick": 60,
+      "mode": "command",
+      "end": 1062,
+      "formation": {
+        "column": 39,
+        "battery": 2,
+        "staff": 2
+      },
+      "inside": 121,
+      "units": 1200,
+      "speed": "1×",
+      "commander": [
+        "player",
+        "ai"
+      ]
+    },
+    {
+      "name": "03-left-road-entry-unfold",
+      "tick": 450,
+      "mode": "command",
+      "end": 1062,
+      "formation": {
+        "column": 32,
+        "diamond": 7,
+        "battery": 2,
+        "staff": 2
+      },
+      "inside": 938,
+      "units": 1200,
+      "speed": "1×",
+      "commander": [
+        "player",
+        "ai"
+      ]
+    },
+    {
+      "name": "04-click-select-and-bottom-dock",
+      "tick": 450,
+      "mode": "command",
+      "end": 1062,
+      "formation": {
+        "column": 32,
+        "diamond": 7,
+        "battery": 2,
+        "staff": 2
+      },
+      "inside": 938,
+      "units": 1200,
+      "speed": "1×",
+      "commander": [
+        "player",
+        "ai"
+      ]
+    },
+    {
+      "name": "05-right-drag-ghost-formation",
+      "tick": 450,
+      "mode": "command",
+      "end": 1062,
+      "formation": {
+        "column": 32,
+        "diamond": 7,
+        "battery": 2,
+        "staff": 2
+      },
+      "inside": 938,
+      "units": 1200,
+      "speed": "1×",
+      "commander": [
+        "player",
+        "ai"
+      ]
+    },
+    {
+      "name": "07-sandbox-deploy",
+      "tick": 451,
+      "mode": "command",
+      "end": 1062,
+      "formation": {
+        "column": 32,
+        "diamond": 7,
+        "battery": 2,
+        "staff": 2
+      },
+      "inside": 939,
+      "units": 1200,
+      "speed": "1×",
+      "commander": [
+        "player",
+        "ai"
+      ]
+    },
+    {
+      "name": "08-sandbox-battle",
+      "tick": 3939,
+      "mode": "sandbox",
+      "end": 3938,
+      "formation": {
+        "line": 8,
+        "diamond": 2,
+        "battery": 2
+      },
+      "inside": 310,
+      "units": 310,
+      "speed": "1×",
+      "commander": [
+        "player",
+        "none"
+      ]
+    },
+    {
+      "name": "06-right-click-attack-and-group",
+      "tick": 3939,
+      "mode": "sandbox",
+      "end": 3938,
+      "formation": {
+        "line": 8,
+        "diamond": 2,
+        "battery": 2
+      },
+      "inside": 310,
+      "units": 310,
+      "speed": "1×",
+      "commander": [
+        "player",
+        "none"
+      ]
+    }
+  ],
+  "errors": [],
+  "resetVerified": true,
+  "coalitionOrientation": {
+    "edge": -0.9274520859039173,
+    "inside": -0.24423030563881618
+  },
+  "spectatorAndDualControlSwitch": true
+}

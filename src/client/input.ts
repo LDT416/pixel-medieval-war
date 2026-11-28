@@ -27,7 +27,7 @@ export class Input {
             if (this.points.size === 1) {
                 this.origin = p;
                 this.drag = this.multi = false;
-                this.pan = e.pointerType !== 'mouse' || e.button === 2;
+                this.pan = e.pointerType !== 'mouse' || e.button === 1;
             }
             else {
                 this.multi = true;

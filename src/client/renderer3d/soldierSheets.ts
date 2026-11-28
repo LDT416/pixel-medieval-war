@@ -2,7 +2,8 @@ import * as T from 'three';
 import {bake} from '../spriteBaker';
 import {kinds,type Faction,type Kind} from '../../sim/arenaTypes';
 
-export type Motion='stand'|'march'|'run'|'aim'|'load'|'thrust'|'recoil'|'die'|'flee'|'kneel'|'kneelLoad';
+import type {Motion,LegacyMotion} from '../../sim/poses';
+export type {Motion};
 export type Tile=[number,number,number,number,number,number];
 interface Group {f:Faction;kind:Kind;role:number;label:string;frames:number[]}
 interface Manifest {version:number;width:number;height:number;motions:Motion[];counts:number[];tiles:Tile[];groups:Group[]}
@@ -23,9 +24,9 @@ function sheet(tex:T.Texture,data:Manifest,fallback:boolean):Sheet{
 }
 const roles:Record<Kind,number[]>={line_infantry:[0,1,2,3],guard_grenadier:[0,1,3],cuirassier:[0,1,2,3,4,5],field_cannon:[0,1,3],bannerman:[0,1,2]};
 function fallbackSheet(){
-    const moves:Motion[]=['stand','march','run','aim','load','thrust','recoil','die','flee','kneel','kneelLoad'];
+    const moves:LegacyMotion[]=['stand','march','run','aim','load','thrust','recoil','die','flee','kneel','kneelLoad'];
     const counts=[6,8,8,6,8,6,8,6,8,4,4],cols=44,cw=92,ch=78,foot=56;
-    const countFor=(k:Kind,a:Motion,n:number)=>(a==='stand'||a==='aim') && k!=='bannerman'?2:n;
+    const countFor=(k:Kind,a:LegacyMotion,n:number)=>(a==='stand'||a==='aim') && k!=='bannerman'?2:n;
     const footGroup=(k:Kind)=>k==='line_infantry'||k==='guard_grenadier';
     const total=2*(Object.keys(roles) as Kind[]).reduce((n,k)=>n+roles[k].length*moves.reduce((sum,a,i)=>
         sum+((a==='kneel'||a==='kneelLoad')&&!footGroup(k)?0:countFor(k,a,counts[i])),0),0);
@@ -37,7 +38,7 @@ function fallbackSheet(){
     const tiles:Tile[]=[],groups:Group[]=[];
     const key=(f:Faction,k:Kind,role:number,m:Motion,fr:number)=>[f,k,role,m,fr].join('/');
     const cells=new Map<string,number>();
-    function draw(f:Faction,k:Kind,role:number,motion:Motion,fr:number){
+    function draw(f:Faction,k:Kind,role:number,motion:LegacyMotion,fr:number){
         const kneeling=motion==='kneel'||motion==='kneelLoad';
         const a=motion==='kneel'?'stand':motion==='kneelLoad'?'load':motion;
         const b=bake(k,f,a==='die'?'stand':a==='flee'?'run':a,0,fr,role,3,false,a==='flee');
@@ -63,7 +64,7 @@ function fallbackSheet(){
         tiles.push([x,y,cw,ch,cw/2,foot]);
     }
     // Preserve original atlas coordinates, including fractional scaling at each tile.
-    const original:Motion[]=['stand','march','aim','load','thrust','recoil','run','die','flee'];
+    const original:LegacyMotion[]=['stand','march','aim','load','thrust','recoil','run','die','flee'];
     for(const f of [0,1] as const)for(const k of kinds)for(const a of original)
         for(const role of roles[k])for(let fr=0;fr<countFor(k,a,counts[moves.indexOf(a)]);fr++)draw(f,k,role,a,fr);
     c=canvas.getContext('2d')!;c.imageSmoothingEnabled=false;c.drawImage(legacy,0,0);
@@ -105,9 +106,9 @@ export function atlasPreview(){
     const w=current.fallback?92:65,h=current.fallback?78:57,label=140;
     const canvas=document.createElement('canvas');canvas.width=label+data.motions.length*4*w;canvas.height=78+data.groups.length*h;
     const c=canvas.getContext('2d')!;c.imageSmoothingEnabled=false;c.fillStyle='#272e33';c.fillRect(0,0,canvas.width,canvas.height);
-    const names:Record<Motion,string>={stand:'站立',march:'行军',run:'奔跑',aim:'瞄准',load:'装填',thrust:'突刺',recoil:'后坐',die:'倒地',flee:'溃逃',kneel:'跪姿',kneelLoad:'跪姿装填'};
+    const names:Partial<Record<Motion,string>>={stand:'站立',march:'行军',run:'奔跑',aim:'瞄准',load:'装填',thrust:'突刺',recoil:'后坐',die:'倒地',flee:'溃逃',kneel:'跪姿',kneelLoad:'跪姿装填'};
     c.fillStyle='#f4e9cd';c.font='bold 17px sans-serif';c.fillText('1815 · 角色图鉴',10,24);
-    data.motions.forEach((a,i)=>{const x=label+i*4*w;c.fillStyle='#d5bc80';c.fillText(names[a],x+6,28);
+    data.motions.forEach((a,i)=>{const x=label+i*4*w;c.fillStyle='#d5bc80';c.fillText(names[a]??a,x+6,28);
         c.font='13px sans-serif';['侧右','侧左','斜前','斜后'].forEach((t,d)=>c.fillText(t,x+d*w+16,56));});
     data.groups.forEach((g,j)=>{
         const y=78+j*h;c.fillStyle=j%2?'#303a3d':'#343d40';c.fillRect(0,y,canvas.width,h-1);

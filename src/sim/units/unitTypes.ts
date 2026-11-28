@@ -3,7 +3,7 @@ import type {Formation} from '../arenaTypes';
 import {PACE} from '../scale';
 
 export const footprints={
-    foot:{a:4.5,b:4.5,mass:1},horse:{a:11,b:5.5,mass:6},gun:{a:14,b:14,mass:10}
+    foot:{a:4.5,b:4.5,mass:1},horse:{a:11,b:5.5,mass:8},gun:{a:14,b:14,mass:10}
 } as const;
 type Frame=keyof typeof footprints;
 type Group='line'|'guard'|'mounted'|'standard'|'artillery';
@@ -12,9 +12,9 @@ interface FormationProfile {
     changeTicks: number;
     squareTicks: number;
 }
-const infantry:FormationProfile={allowed:['line','column','square'],changeTicks:55,squareTicks:58};
+const infantry:FormationProfile={allowed:['line','column','square','skirmish'],changeTicks:55,squareTicks:58};
 const guard:FormationProfile={...infantry,squareTicks:36};
-const cavalry:FormationProfile={allowed:['wedge','column','staff'],changeTicks:55,squareTicks:0};
+const cavalry:FormationProfile={allowed:['diamond','wedge','column','staff'],changeTicks:55,squareTicks:0};
 const battery:FormationProfile={allowed:['battery','column'],changeTicks:55,squareTicks:0};
 interface UnitType {formation:FormationProfile;group:Group;frame:Frame;hp:number;morale:number;speed:number;value:number;capacity:number}
 export const unitTypes:Record<Kind,UnitType>={

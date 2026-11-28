@@ -95,7 +95,7 @@ export class Tracers3d{
         const live=new Set(w.rounds);
         for(const r of this.previous.keys())if(!live.has(r)){
             const raw=roundPosition(r),p=position(raw.x,raw.y,.2);
-            this.stored.push({p,end:now+120});this.previous.delete(r);
+            if(!r.shell)this.stored.push({p,end:now+120});this.previous.delete(r);
         }
         for(const r of w.rounds){
             const p=roundPosition(r),next=position(p.x,p.y,p.h),prev=this.previous.get(r);

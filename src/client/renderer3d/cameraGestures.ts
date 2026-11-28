@@ -5,6 +5,7 @@ interface GestureCamera {
     zoom:(d:number)=>void;
     move:(x:number,z:number)=>void;
     touch:()=>void;
+    rotate:(angle:number)=>void;
 }
 export function viewElevation(distance:number){
     const t=Math.min(1,Math.max(0,(distance-300)/600));return (39+32*t*t*(3-2*t))*Math.PI/180;
@@ -48,7 +49,7 @@ export class CameraGestures{
         return b?{p:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},span:Math.hypot(a.x-b.x,a.y-b.y)}:{p:a,span:0};
     }
     private down=(e:PointerEvent)=>{
-        if(e.button!==0 && e.button!==2)return;
+        if(e.pointerType==='mouse' && e.button!==1)return;
         this.camera.touch();const p={x:e.clientX,y:e.clientY};
         this.fingers.set(e.pointerId,p);this.canvas.setPointerCapture(e.pointerId);
         this.initial=this.fingers.size===1?p:null;this.multi=this.fingers.size>1;
@@ -56,7 +57,10 @@ export class CameraGestures{
     };
     private move=(e:PointerEvent)=>{
         if(!this.fingers.has(e.pointerId))return;
+        const angle=()=>{const [a,b]=this.fingers.values();return b?Math.atan2(b.y-a.y,b.x-a.x):0;};
+        const before=angle();
         const prev=this.pair();this.fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});const next=this.pair();
+        if(this.fingers.size===2)this.camera.rotate(angle()-before);
         const d=this.camera.distance(),zoom=next.span>2&&prev.span>2?this.camera.clampZoom(d*prev.span/next.span):d;
         const from=this.offset(prev.p,d),to=this.offset(next.p,zoom);
         const dx=from.x-to.x,dz=from.z-to.z;
@@ -69,7 +73,7 @@ export class CameraGestures{
         if(this.fingers.size){this.initial=null;this.velocity={x:0,z:0};return;}
         this.canvas.classList.remove('dragging');
         const p={x:e.clientX,y:e.clientY};
-        if(!cancel && !this.multi && this.initial && Math.hypot(p.x-this.initial.x,p.y-this.initial.y)<7){
+        if(e.pointerType!=='mouse' && !cancel && !this.multi && this.initial && Math.hypot(p.x-this.initial.x,p.y-this.initial.y)<7){
             if(this.lastTap && e.timeStamp-this.lastTap.time<340 && Math.hypot(p.x-this.lastTap.p.x,p.y-this.lastTap.p.y)<32){
                 const delta=this.offset(p,this.camera.distance());this.camera.move(delta.x,delta.z);
                 this.camera.zoom(this.camera.clampZoom(this.camera.distance()*.58));this.lastTap=null;

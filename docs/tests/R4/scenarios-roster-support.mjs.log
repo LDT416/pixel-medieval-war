@@ -1,0 +1,2 @@
+{"variants":["voltigeur","hussar","lancer","horse_battery","rifles","howitzer"],"actions":[{"action":"continue","label":"维持当前命令","score":0.55},{"action":"rotate","label":"申请换班","score":0},{"action":"recover","label":"原地恢复","score":0}]}
+exit=0

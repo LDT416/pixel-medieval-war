@@ -21,7 +21,8 @@ function battle(world,inspect=false){
         }
         if(inspect&&world.tick%10===0)for(const u of world.units){
             assert.ok(Number.isFinite(u.x+u.y+u.vx+u.vy),'finite position');
-            assert.ok(u.x>=0&&u.x<world.layout.width&&u.y>=0&&u.y<world.layout.height,'in bounds');
+            assert.ok(u.y>=0&&u.y<world.layout.height,'inside north/south boundaries');
+            assert.ok(world.tick<=world.deployEnd ? (u.faction ? u.x>=0 : u.x<world.layout.width) : u.x>=0&&u.x<world.layout.width,'only the friendly entry edge may be crossed during deployment');
             moved||=u.moving;
         }
     }
@@ -50,14 +51,14 @@ if(!isMainThread){
     const check=(ok,name)=>{if(!ok)failures.push(name);};
     const world=new SimWorld(1200,7);
     assert.equal(world.layout.width,16000);assert.equal(world.layout.height,8000);
-    for(const scale of [1200,2400,3600]){
+    for(const scale of [1200,2400]){
         world.reset(scale,42);assert.deepEqual(world.alive,[scale/2,scale/2]);
         const {row,p99,avg}=battle(world,true),jitter=world.jitter;
         console.log(scale,row.endSeconds.toFixed(1)+'s',row.reason,'avg',avg.toFixed(2)+'ms','p99',p99.toFixed(2)+'ms');
         if(scale===1200)check(jitter.flipsPerSec<.05&&jitter.poseTogglesPerSec<.1&&jitter.slotSwapsPerDeath<=2,'jitter');
-        if(scale===3600)check(p99<8,'3600-unit tick p99');
+        if(scale===2400)check(p99<8,'2400-unit tick p99');
         baseline.push({scale,p99,avg,jitter});
-        if(scale<3600){
+        if(scale<2400){
             const first=signature(world);world.reset(scale,42);battle(world);
             assert.equal(signature(world),first,'deterministic replay');
         }

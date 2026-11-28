@@ -1,0 +1,452 @@
+[
+  {
+    "scale": 1200,
+    "seed": 7919,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 15838,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 23757,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 31676,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 39595,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 47514,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 55433,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 63352,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 71271,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 79190,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 87109,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 95028,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 102947,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 110866,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 118785,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 126704,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 134623,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 142542,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 150461,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 158380,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 166299,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 174218,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 182137,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 1200,
+    "seed": 190056,
+    "units": 1200,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 7919,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 15838,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 23757,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 31676,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 39595,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 47514,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 55433,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 63352,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 71271,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 79190,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 87109,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 95028,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 102947,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 110866,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 118785,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 126704,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 134623,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 142542,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 150461,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 158380,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 166299,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 174218,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 182137,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 2400,
+    "seed": 190056,
+    "units": 2400,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 7919,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 15838,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 23757,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 31676,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 39595,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 47514,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 55433,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 63352,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 71271,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 79190,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 87109,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 95028,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 102947,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 110866,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 118785,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 126704,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 134623,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 142542,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 150461,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 158380,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 166299,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 174218,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 182137,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 3600,
+    "seed": 190056,
+    "units": 3600,
+    "intruders": 0
+  },
+  {
+    "scale": 6000,
+    "seed": 7919,
+    "units": 6000,
+    "intruders": 0
+  },
+  {
+    "scale": 10000,
+    "seed": 7919,
+    "units": 10000,
+    "intruders": 0
+  },
+  {
+    "scale": 20000,
+    "seed": 7919,
+    "units": 20000,
+    "intruders": 0
+  }
+]

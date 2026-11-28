@@ -1,0 +1,1154 @@
+[
+  {
+    "seed": 7919,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      61,
+      56
+    ],
+    "deployEnd": 3279,
+    "maxJump": 5.438946733771455,
+    "maxSpeedRatio": 1.0500000000004872
+  },
+  {
+    "seed": 7919,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      714,
+      692
+    ],
+    "deployEnd": 1062,
+    "maxJump": 5.440463195850606,
+    "maxSpeedRatio": 1.050000000000925
+  },
+  {
+    "seed": 7919,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.045787460497999,
+    "maxSpeedRatio": 1.0500000000004366
+  },
+  {
+    "seed": 15838,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3328,
+    "maxJump": 5.439357736046236,
+    "maxSpeedRatio": 1.0500000000004601
+  },
+  {
+    "seed": 15838,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      662,
+      580
+    ],
+    "deployEnd": 1025,
+    "maxJump": 5.439357736045978,
+    "maxSpeedRatio": 1.0500000000009335
+  },
+  {
+    "seed": 15838,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.046040186191331,
+    "maxSpeedRatio": 1.0500000000004326
+  },
+  {
+    "seed": 23757,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3453,
+    "maxJump": 5.428506783567119,
+    "maxSpeedRatio": 1.050000000000484
+  },
+  {
+    "seed": 23757,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      695,
+      680
+    ],
+    "deployEnd": 1053,
+    "maxJump": 5.428506783566512,
+    "maxSpeedRatio": 1.0500000000009486
+  },
+  {
+    "seed": 23757,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.045557873498983,
+    "maxSpeedRatio": 1.0500000000004417
+  },
+  {
+    "seed": 31676,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      11
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3642,
+    "maxJump": 5.444129601334183,
+    "maxSpeedRatio": 1.0500000000004839
+  },
+  {
+    "seed": 31676,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      549,
+      666
+    ],
+    "deployEnd": 1153,
+    "maxJump": 5.444129601333606,
+    "maxSpeedRatio": 1.050000000000953
+  },
+  {
+    "seed": 31676,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.031279005715009,
+    "maxSpeedRatio": 1.0500000000004361
+  },
+  {
+    "seed": 39595,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      56,
+      55
+    ],
+    "deployEnd": 3424,
+    "maxJump": 5.449384506637877,
+    "maxSpeedRatio": 1.0500000000004843
+  },
+  {
+    "seed": 39595,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      685,
+      701
+    ],
+    "deployEnd": 1050,
+    "maxJump": 5.4432151520735985,
+    "maxSpeedRatio": 1.0500000000009744
+  },
+  {
+    "seed": 39595,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.0399531263986965,
+    "maxSpeedRatio": 1.0500000000004395
+  },
+  {
+    "seed": 47514,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3175,
+    "maxJump": 5.448772097047739,
+    "maxSpeedRatio": 1.0500000000004852
+  },
+  {
+    "seed": 47514,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      741,
+      593
+    ],
+    "deployEnd": 1039,
+    "maxJump": 5.448772097046881,
+    "maxSpeedRatio": 1.0500000000009477
+  },
+  {
+    "seed": 47514,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.045141708915214,
+    "maxSpeedRatio": 1.0500000000004366
+  },
+  {
+    "seed": 55433,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      11,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3160,
+    "maxJump": 5.4494730674470375,
+    "maxSpeedRatio": 1.0500000000004508
+  },
+  {
+    "seed": 55433,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      621,
+      705
+    ],
+    "deployEnd": 1005,
+    "maxJump": 5.449473067446807,
+    "maxSpeedRatio": 1.0500000000009537
+  },
+  {
+    "seed": 55433,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      54
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.041909509978575,
+    "maxSpeedRatio": 1.0500000000004368
+  },
+  {
+    "seed": 63352,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      11,
+      5
+    ],
+    "last": [
+      55,
+      56
+    ],
+    "deployEnd": 3271,
+    "maxJump": 5.430048498917827,
+    "maxSpeedRatio": 1.050000000000459
+  },
+  {
+    "seed": 63352,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      663,
+      860
+    ],
+    "deployEnd": 1110,
+    "maxJump": 5.430048498917115,
+    "maxSpeedRatio": 1.0500000000009746
+  },
+  {
+    "seed": 63352,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.045122381502094,
+    "maxSpeedRatio": 1.0500000000004344
+  },
+  {
+    "seed": 71271,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      11
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3592,
+    "maxJump": 5.447220413045313,
+    "maxSpeedRatio": 1.0500000000004843
+  },
+  {
+    "seed": 71271,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      569,
+      633
+    ],
+    "deployEnd": 1049,
+    "maxJump": 5.44645665837242,
+    "maxSpeedRatio": 1.0500000000009706
+  },
+  {
+    "seed": 71271,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.040225120703888,
+    "maxSpeedRatio": 1.0500000000004384
+  },
+  {
+    "seed": 79190,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      11
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3310,
+    "maxJump": 5.4483222116213055,
+    "maxSpeedRatio": 1.0500000000004752
+  },
+  {
+    "seed": 79190,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      697,
+      717
+    ],
+    "deployEnd": 1125,
+    "maxJump": 5.448322211621164,
+    "maxSpeedRatio": 1.0500000000009575
+  },
+  {
+    "seed": 79190,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.025510872226529,
+    "maxSpeedRatio": 1.0500000000004355
+  },
+  {
+    "seed": 87109,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      11,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 2933,
+    "maxJump": 5.442692144746591,
+    "maxSpeedRatio": 1.0500000000004681
+  },
+  {
+    "seed": 87109,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      554,
+      711
+    ],
+    "deployEnd": 1055,
+    "maxJump": 5.442692144745602,
+    "maxSpeedRatio": 1.0500000000009284
+  },
+  {
+    "seed": 87109,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.043515188864838,
+    "maxSpeedRatio": 1.0500000000004355
+  },
+  {
+    "seed": 95028,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 2926,
+    "maxJump": 5.443793986422521,
+    "maxSpeedRatio": 1.050000000000479
+  },
+  {
+    "seed": 95028,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      695,
+      755
+    ],
+    "deployEnd": 1151,
+    "maxJump": 5.443793986421966,
+    "maxSpeedRatio": 1.0500000000007643
+  },
+  {
+    "seed": 95028,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      54
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.046840958753918,
+    "maxSpeedRatio": 1.0500000000004361
+  },
+  {
+    "seed": 102947,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3324,
+    "maxJump": 5.448411050326936,
+    "maxSpeedRatio": 1.0500000000004956
+  },
+  {
+    "seed": 102947,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      530,
+      632
+    ],
+    "deployEnd": 1096,
+    "maxJump": 5.448411050326831,
+    "maxSpeedRatio": 1.050000000000967
+  },
+  {
+    "seed": 102947,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.03825433881759,
+    "maxSpeedRatio": 1.0500000000004364
+  },
+  {
+    "seed": 110866,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3511,
+    "maxJump": 5.448521471761003,
+    "maxSpeedRatio": 1.0500000000004759
+  },
+  {
+    "seed": 110866,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      554,
+      651
+    ],
+    "deployEnd": 1051,
+    "maxJump": 5.4485214717609285,
+    "maxSpeedRatio": 1.050000000000945
+  },
+  {
+    "seed": 110866,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.0446105671407295,
+    "maxSpeedRatio": 1.0500000000004357
+  },
+  {
+    "seed": 118785,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3902,
+    "maxJump": 5.4483912724144945,
+    "maxSpeedRatio": 1.0500000000004739
+  },
+  {
+    "seed": 118785,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      562,
+      600
+    ],
+    "deployEnd": 1098,
+    "maxJump": 5.4483912724139305,
+    "maxSpeedRatio": 1.0500000000009062
+  },
+  {
+    "seed": 118785,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.0454963717904775,
+    "maxSpeedRatio": 1.0500000000004377
+  },
+  {
+    "seed": 126704,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      11,
+      5
+    ],
+    "last": [
+      55,
+      56
+    ],
+    "deployEnd": 3458,
+    "maxJump": 5.430731756741189,
+    "maxSpeedRatio": 1.0500000000004834
+  },
+  {
+    "seed": 126704,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      630,
+      702
+    ],
+    "deployEnd": 1053,
+    "maxJump": 5.430731756740863,
+    "maxSpeedRatio": 1.0500000000008487
+  },
+  {
+    "seed": 126704,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      54,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.045595531317997,
+    "maxSpeedRatio": 1.050000000000439
+  },
+  {
+    "seed": 134623,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      11,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3714,
+    "maxJump": 5.449062266775897,
+    "maxSpeedRatio": 1.0500000000004817
+  },
+  {
+    "seed": 134623,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      607,
+      726
+    ],
+    "deployEnd": 1053,
+    "maxJump": 5.44906226677586,
+    "maxSpeedRatio": 1.0500000000009626
+  },
+  {
+    "seed": 134623,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      54
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.043635898243474,
+    "maxSpeedRatio": 1.050000000000436
+  },
+  {
+    "seed": 142542,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      11
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3192,
+    "maxJump": 5.44589803671043,
+    "maxSpeedRatio": 1.050000000000468
+  },
+  {
+    "seed": 142542,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      555,
+      689
+    ],
+    "deployEnd": 1031,
+    "maxJump": 5.445898036709892,
+    "maxSpeedRatio": 1.050000000000954
+  },
+  {
+    "seed": 142542,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.0307496878493305,
+    "maxSpeedRatio": 1.0500000000004348
+  },
+  {
+    "seed": 150461,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      11
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3283,
+    "maxJump": 5.447176785169242,
+    "maxSpeedRatio": 1.0500000000004526
+  },
+  {
+    "seed": 150461,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      723,
+      683
+    ],
+    "deployEnd": 1097,
+    "maxJump": 5.447176785168835,
+    "maxSpeedRatio": 1.0500000000007907
+  },
+  {
+    "seed": 150461,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      54
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.045836302175382,
+    "maxSpeedRatio": 1.050000000000436
+  },
+  {
+    "seed": 158380,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      11
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3298,
+    "maxJump": 5.447929240923457,
+    "maxSpeedRatio": 1.0500000000004643
+  },
+  {
+    "seed": 158380,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      669,
+      583
+    ],
+    "deployEnd": 1020,
+    "maxJump": 5.447929240923172,
+    "maxSpeedRatio": 1.050000000000945
+  },
+  {
+    "seed": 158380,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      54
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.033986425372489,
+    "maxSpeedRatio": 1.0500000000004377
+  },
+  {
+    "seed": 166299,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      50,
+      56
+    ],
+    "deployEnd": 3431,
+    "maxJump": 5.447960208267985,
+    "maxSpeedRatio": 1.050000000000466
+  },
+  {
+    "seed": 166299,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      703,
+      770
+    ],
+    "deployEnd": 1044,
+    "maxJump": 5.44796020826776,
+    "maxSpeedRatio": 1.050000000000855
+  },
+  {
+    "seed": 166299,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.039957659714284,
+    "maxSpeedRatio": 1.0500000000004368
+  },
+  {
+    "seed": 174218,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      7,
+      11
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3128,
+    "maxJump": 5.444275060608567,
+    "maxSpeedRatio": 1.0500000000004888
+  },
+  {
+    "seed": 174218,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      621,
+      643
+    ],
+    "deployEnd": 1028,
+    "maxJump": 5.444275060607974,
+    "maxSpeedRatio": 1.0500000000009848
+  },
+  {
+    "seed": 174218,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      55
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.045016097331489,
+    "maxSpeedRatio": 1.0500000000004306
+  },
+  {
+    "seed": 182137,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3142,
+    "maxJump": 5.431064345986276,
+    "maxSpeedRatio": 1.050000000000493
+  },
+  {
+    "seed": 182137,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      654,
+      753
+    ],
+    "deployEnd": 1126,
+    "maxJump": 5.431064345986239,
+    "maxSpeedRatio": 1.0500000000009237
+  },
+  {
+    "seed": 182137,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      54,
+      54
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.038465511144859,
+    "maxSpeedRatio": 1.0500000000004361
+  },
+  {
+    "seed": 190056,
+    "mode": "spectator",
+    "soldiers": 1200,
+    "first": [
+      5,
+      5
+    ],
+    "last": [
+      56,
+      56
+    ],
+    "deployEnd": 3522,
+    "maxJump": 5.449354001049993,
+    "maxSpeedRatio": 1.0500000000004832
+  },
+  {
+    "seed": 190056,
+    "mode": "command",
+    "soldiers": 1200,
+    "first": [
+      12,
+      12
+    ],
+    "last": [
+      661,
+      642
+    ],
+    "deployEnd": 1040,
+    "maxJump": 5.449354001049596,
+    "maxSpeedRatio": 1.0500000000009464
+  },
+  {
+    "seed": 190056,
+    "mode": "sandbox",
+    "soldiers": 552,
+    "first": [
+      11,
+      11
+    ],
+    "last": [
+      55,
+      54
+    ],
+    "deployEnd": 1587,
+    "maxJump": 5.043684534222329,
+    "maxSpeedRatio": 1.0500000000004384
+  }
+]

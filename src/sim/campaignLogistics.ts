@@ -1,4 +1,6 @@
+import {applyIntent} from './commands';
 import {travelFatigue,restRecovery} from './units/roster';
+import {reserveObjectiveStop} from './objectivePassage';
 import {supportOptions} from './units/support';
 import {guard as isGuard, lineTroop as isLineTroop, mounted as isMounted, standard as isStandard} from './units/abilities';
 import type {Company,Faction,Order} from './arenaTypes';
@@ -15,7 +17,7 @@ const present=(c:Company)=>c.alive>0&&c.status!=='rout'&&c.status!=='gone';
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 interface Corps {id:number;faction:Faction;sector:Sector;commanderId:number}
 interface Brigade extends Corps {corps:number;companies:number[]}
-interface Wagon extends Point {id:number;faction:Faction;sector:Sector;stock:number;destroyed:boolean}
+interface Wagon extends Point {id:number;faction:Faction;sector:Sector;stock:number;destroyed:boolean;deliveryUntil?:number}
 interface Courier extends Point {
     id:number;faction:Faction;dx:number;dy:number;company:number;order:Order;
     target:number;point?:Point; relief?:{front:number;reserve:number}; returning?:boolean;
@@ -94,6 +96,16 @@ export class CampaignLogistics{
             }
         }
     }
+    releaseControl(w:SimWorld, faction:Faction){
+        this.couriers=this.couriers.filter(c=>c.faction!==faction);
+        for(const c of w.companies){
+            if(c.faction!==faction)continue;
+            this.relieving.delete(c.id);
+            this.returningVia.delete(c.id);
+            this.resting.delete(c.id);
+            this.reliefCooldown.delete(c.id);
+        }
+    }
     isResting(c:Company){return this.resting.has(c.id);}
     isRelieving(c:Company){return this.relieving.get(c.id)?.active===true;}
     isCommitted(c:Company){
@@ -102,6 +114,7 @@ export class CampaignLogistics{
         return false;
     }
     dispatch(w:SimWorld,c:Company,order:Order,target=-1,point?:Point){
+        if(w.controller[c.faction] !== 'ai') return -1;
         const general=w.generals[c.faction].unit;
         if(!general||general.hp<=0||!present(c)||w.winner!==null||w.broken[c.faction]||w.lostSectors[c.faction][c.sector])return -1;
         const previous=this.couriers.find(m=>m.company===c.id);
@@ -148,8 +161,15 @@ export class CampaignLogistics{
             if(!pending || !present(c) || !present(w.companies[pending[0]]))return;
             if(distance(c,w.companies[pending[0]])>105){pending[1].retireSent=-1;return;}
         }
-        c.order=m.order;c.forced=m.target;
-        if(m.point){c.homeX=m.point.x;c.homeY=m.point.y;}
+        w.applyAiIntent(c,{order:m.order,forced:m.target});
+        const point=m.point;
+        const site=point && m.order==='hold' && m.target<0 && !m.relief && !m.returning && rifle(c)
+            ? w.layout.objectives.find(p=>p.x===point.x && p.y===point.y) : undefined;
+        if(!site || c.objectiveParking?.site!==site.id)c.objectiveParking=undefined;
+        if(point){
+            const home=site ? reserveObjectiveStop(w,c,site,c)??c : point;
+            w.applyAiIntent(c,{homeX:home.x,homeY:home.y});
+        }
         if(m.order==='assault'||m.order==='charge')c.chargeAt=w.tick;
         if(m.returning){
             c.line=1;this.resting.set(c.id,w.tick);
@@ -175,7 +195,7 @@ export class CampaignLogistics{
             if(!task.active)continue;
             // 一线两侧各留通道；二线必须实际到达，前一线才收到撤出通知。
             const offset=id%2?1:-1;
-            reserve.order='reserve';reserve.forced=-1;reserve.homeX=front.x;reserve.homeY=front.y+offset*34;
+            applyIntent(reserve, {order:'reserve',forced:-1,homeX:front.x,homeY:front.y+offset*34});
             if(distance(reserve,front)>95)continue;
             if(task.retireSent>=0&&(this.couriers.some(m=>m.returning&&m.company===front.id)||w.tick-task.retireSent<120))continue;
             const wagon=this.wagonFor(front);if(!wagon){this.relieving.delete(id);continue;}
@@ -208,7 +228,7 @@ export class CampaignLogistics{
             if(rest!==undefined&&wagon){
                 const via=this.returningVia.get(c.id);
                 if(via&&distance(c,via)<46)this.returningVia.delete(c.id);
-                const target=this.returningVia.get(c.id)??wagon;c.order='rally';c.homeX=target.x;c.homeY=target.y;
+                const target=this.returningVia.get(c.id)??wagon;applyIntent(c, {order:'rally',homeX:target.x,homeY:target.y});
             }
             if(!moving&&!c.engaged&&wagon&&distance(c,wagon)<170){
                 for(const u of c.members){
@@ -228,7 +248,7 @@ export class CampaignLogistics{
         if(w.winner!==null){this.couriers.length=0;return;}
         for(let i=this.couriers.length-1;i>=0;i--){
             const m=this.couriers[i],c=w.companies[m.company];
-            if(!present(c)||w.broken[c.faction]||w.lostSectors[c.faction][c.sector]){
+            if(w.controller[c.faction] !== 'ai'||!present(c)||w.broken[c.faction]||w.lostSectors[c.faction][c.sector]){
                 this.couriers.splice(i,1);continue;
             }
             const dx=c.x-m.x,dy=c.y-m.y,d=Math.hypot(dx,dy),step=Math.min(d,COURIER_SPEED/30);
@@ -245,7 +265,7 @@ export class CampaignLogistics{
             const c=w.companies[i];if(!present(c)||c.line===5)continue;
             const canRotate=!this.isCommitted(c)&&w.tick>=(this.reliefCooldown.get(c.id)??0);
             const choices=supportOptions(c,canRotate);this.support.set(c.id,choices);
-            if(choices[0].action==='rotate'&&w.tick%30<6)this.requestRelief(w,c);
+            if(w.controller[c.faction]==='ai' && choices[0].action==='rotate'&&w.tick%30<6)this.requestRelief(w,c);
         }
         if(w.tick%6===0)this.advanceReliefs(w);
         if(w.tick%30===0)this.supply(w);

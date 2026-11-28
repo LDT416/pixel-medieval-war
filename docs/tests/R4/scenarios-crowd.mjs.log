@@ -1,0 +1,5 @@
+S9 controlled passage {"crossed":3,"peak":0,"final":[[760,555],[760,565],[760,575],[760,625],[760,635],[760,645],[885,588],[885,600],[885,612]]}
+{"gate":867.9999999999984,"wall":800.6,"limberedX":503.99}
+Square layout: 1–64 members, minimum spacing 13px.
+Turned and adjacent-bin footprints resolved.
+exit=0

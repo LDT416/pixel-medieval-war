@@ -1,0 +1,4 @@
+seed 7919: 640s winner=1 dead=172,183 fled=0,37 parapet={"musket":1,"scatter":0,"round":0}
+seed 15838: 428s winner=0 dead=120,120 fled=29,0 parapet={"musket":0,"scatter":0,"round":0}
+{"musketHitRate":"6.7%","musketFriendly":"1.6%","roundShots":59,"roundKills":45,"killsPerBall":"0.76","roundFriendly":"2.1%","canisterHits":47,"canisterFriendly":"4.3%","why":"{\"sameCompany\":0,\"otherCompany\":7,\"nearSum\":1364.1604554937433,\"victimKneeling\":0,\"shooterInMelee\":0}","avgShotRange":"669","cannonShare":"11.6%","heldFire":77491,"ignored":14,"laneChecks":73431,"generalsDead":0,"parapetAbsorbed":{"musket":1,"scatter":0,"round":0},"avgSec":534,"p99":["1.31","1.18"]}
+exit=0

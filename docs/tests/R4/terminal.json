@@ -1,0 +1,44 @@
+[
+  {
+    "mode": "sandbox",
+    "done": true,
+    "tick": 36210,
+    "winner": 0,
+    "hash": "26252370",
+    "deaths": [
+      0,
+      26
+    ],
+    "log": 9,
+    "replay": true,
+    "errors": []
+  },
+  {
+    "mode": "command",
+    "done": true,
+    "tick": 36210,
+    "winner": 0,
+    "hash": "350d3d56",
+    "deaths": [
+      0,
+      75
+    ],
+    "log": 3979,
+    "replay": true,
+    "errors": []
+  },
+  {
+    "mode": "spectator",
+    "done": true,
+    "tick": 19500,
+    "winner": 0,
+    "hash": "d9621790",
+    "deaths": [
+      199,
+      270
+    ],
+    "log": 6040,
+    "replay": true,
+    "errors": []
+  }
+]

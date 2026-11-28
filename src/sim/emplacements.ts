@@ -28,7 +28,7 @@ export class Earthworks {
             if (!artillery(c) || c.alive <= 0 || (only !== undefined && c.id !== only)) continue;
             const len = Math.hypot(c.hx, c.hy) || 1, nx = c.hx / len, ny = c.hy / len;
             for (const g of c.members) {
-                if (g.hp <= 0 || this.list.some(e => e.gun === g.id && Math.hypot(e.gx - g.x, e.gy - g.y) < 30)) continue;
+                if (g.gunId !== undefined || g.hp <= 0 || this.list.some(e => e.gun === g.id && Math.hypot(e.gx - g.x, e.gy - g.y) < 30)) continue;
                 this.list.push({x: g.x + nx * PARAPET.offset, y: g.y + ny * PARAPET.offset, nx, ny, gx: g.x, gy: g.y,
                     faction: c.faction, company: c.id, gun: g.id, built: w.tick});
             }

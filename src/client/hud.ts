@@ -58,7 +58,7 @@ export class Hud{
         <nav class="controls glass" aria-label="战场控制">
         <div class="controlrow"><div class="segments" aria-label="总兵力">${scales.map(n=>`<button data-scale="${n}" title="总兵力 ${n}">${n}</button>`).join('')}</div>
         <button id="light" class="labeled"></button></div>
-        <div class="controlrow playback"><button id="pause" class="square" aria-label="暂停"></button><div class="speeds">${[.25,1,2,4,8,16].map(n=>`<button data-speed="${n}">${n}×</button>`).join('')}</div><button id="restart" class="labeled" title="随机新战局 (R)">${icon('restart')}新战局</button></div>
+        <div class="controlrow playback"><button id="pause" class="square" aria-label="暂停"></button><div class="speeds">${[.5,1,2,4].map(n=>`<button data-speed="${n}">${n}×</button>`).join('')}</div><button id="restart" class="labeled" title="随机新战局 (R)">${icon('restart')}新战局</button></div>
         <div class="controlrow"><button id="next-event" class="labeled">跳至大事 »</button><button id="auto" class="labeled" title="自动导播：镜头跟随冲锋、溃败等关键时刻">${icon('camera')}<span></span></button><span id="purse" class="purse"></span></div></nav>
         <div id="headline" class="headline" hidden></div>
         <button id="major" class="major glass" aria-pressed="false">只看大事</button><div id="labels"></div><ol id="ticker" class="ticker" aria-live="polite"></ol>
@@ -146,7 +146,7 @@ export class Hud{
                 if(n.weight<1)continue;
                 const sector=['左翼','中央','右翼'][sectorOf(n.y,w.layout)];
                 const category=sector+n.text.replace(/^.*?(?=拔出马刀|上刺刀|掉转马头|丢下火枪|在.*喝令下重整)/,'').split('，')[0];
-                const prior=Array.from(list.children).find(el=>(el as HTMLElement).dataset.key===category && Number((el as HTMLElement).dataset.tick)>=n.tick-150 && el.classList.contains('f'+n.faction)) as HTMLElement|undefined;
+                const prior=Array.from(list.children).find(el=>(el as HTMLElement).dataset.key===category && Number((el as HTMLElement).dataset.tick)>=n.tick-90 && el.classList.contains('f'+n.faction)) as HTMLElement|undefined;
                 const li=prior??document.createElement('li');li.dataset.key=category;li.dataset.tick=String(n.tick);li.dataset.count=String(Number(li.dataset.count||0)+1);li.className='f'+n.faction+' w'+n.weight;
                 li.innerHTML=`<time>${formatTime(n.tick)}</time><small class="sector-name">${sector}</small>${esc(n.text)}${Number(li.dataset.count)>1?" ×"+li.dataset.count:""}`;li.tabIndex=0;li.onclick=()=>this.cb.jump(n.x,n.y);li.onkeydown=e=>{if(e.key==="Enter")li.click()};list.prepend(li);
                 if(n.weight>=3){const h=this.get('headline');h.textContent=n.text;h.className='headline f'+n.faction;h.hidden=false;this.headlineUntil=now+4200;}

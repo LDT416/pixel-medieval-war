@@ -3,7 +3,6 @@ import type {SimWorld} from '../../sim/world';
 import type {Company} from '../../sim/arenaTypes';
 import {toX,toZ,terrainHeight,SCALE} from './terrain3d';
 import {LogisticsView} from './logisticsView';
-import {plansFor,deploymentActive} from '../battlePlansView';
 import {armyInk,frontLine,paintMap} from './campaignMap';
 
 const cap=512,columns=10;
@@ -83,7 +82,7 @@ export class StrategicLayer{
     private gather(w:SimWorld){
         const out:Marker[]=[],corps=new Map<string,Marker>();
         for(const c of w.companies){
-            if(!c.alive||c.status==='gone')continue;
+            if(!c.alive||c.status==='gone'||c.x<0||c.x>w.layout.width)continue;
             const m=marker(c);
             if(this.paper<.995)out.push({...m,alpha:1-this.paper});
             if(this.paper<.005)continue;
@@ -93,16 +92,9 @@ export class StrategicLayer{
             else{group.x+=m.x*m.alive;group.y+=m.y*m.alive;group.morale+=m.morale*m.alive;group.alive+=m.alive;group.peak+=m.peak;}
         }
         const log=w.logistics;
-        if(this.gain>.005 && this.paper<.995){
+        if(w.tick>w.deployEnd && this.gain>.005 && this.paper<.995){
             for(const [symbol,list] of [[8,log.couriers],[9,log.wagons.filter(v=>!v.destroyed)]] as const)for(const v of list){
                 out.push({x:v.x,y:v.y,gx:v.x,gy:v.y,f:v.faction,symbol,alive:1,peak:1,morale:100,status:0,alpha:this.gain*(1-this.paper),intent:false});
-            }
-        }
-        if(deploymentActive(w)){
-            for(const p of plansFor(w))for(const dest of p.destinations){
-                const c=w.companies[dest.company];
-                if(!c||Math.hypot(c.x-dest.x,c.y-dest.y)<100)continue;
-                out.push({...marker(c),x:dest.x,y:dest.y,status:0,intent:false,alpha:.32*(1-this.paper)});
             }
         }
         for(const m of corps.values()){m.x/=m.alive;m.y/=m.alive;m.morale/=m.alive;out.push(m);}
@@ -127,7 +119,7 @@ export class StrategicLayer{
     update(w:SimWorld,d:number,dt:number,viewHeight:number,now:number){
         const ease=(a:number,b:number)=>a+(Math.sign(b-a)*Math.min(Math.abs(b-a),dt/.3));
         this.gain=ease(this.gain,d>=300?1:0);this.paper=ease(this.paper,d>=900?1:0);
-        this.logistics.update(w,1-this.gain);
+        this.logistics.update(w,w.tick<w.deployEnd?0:1-this.gain);
         const middle=Math.min(1,Math.max(0,(d-80)/20)),fade=Math.max(middle,this.gain);
         if(this.prevLayout!==w.layout){this.prevLayout=w.layout;this.front=[];this.nextTick=-1;this.nextPaint=0;}
         if(w.tick>=this.nextTick){this.targetFront=frontLine(w);if(!this.front.length)this.front=[...this.targetFront];this.nextTick=w.tick+60;}
