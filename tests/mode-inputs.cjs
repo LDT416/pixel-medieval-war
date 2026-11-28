@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  try{for(const [width,height] of [[1200,780],[390,844],[844,390],[412,915],[915,412]]){
     const touch=width!==1200,page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch});
     await page.goto(server.resolvedUrls.local[0]+'?seed=7919');await page.waitForFunction(()=>!!window.__arenaDebug);
-    await page.locator('[data-mode=sandbox]').click();await page.selectOption('#c0','player');await page.locator('#board').scrollIntoViewIfNeeded();
+    await page.locator('button[data-mode=sandbox]').click();await page.selectOption('#c0','player');await page.locator('#board').scrollIntoViewIfNeeded();
     const r=await page.locator('#board').boundingBox();
     for(const y of [.45,.54])await page.mouse.click(r.x+.40*r.width,r.y+y*r.height);
     await page.selectOption('#side','1');await page.mouse.click(r.x+.6*r.width,r.y+.5*r.height);await page.locator('#begin').click();
@@ -57,6 +57,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
         await send('touchMove',[{id:1,x:width*.25,y:height*.42},{id:2,x:width*.75,y:height*.48}]);await send('touchEnd',[]);await page.waitForTimeout(350);
         const pinch=await snapshot();assert.ok(pinch.cam.desired<pan.cam.desired);
         await cards.first().tap();const buttons=page.locator(' .command-bar nav button:visible');for(const b of await buttons.all()){const box=await b.boundingBox();assert.ok(box.width>=44&&box.height>=44);}
+        await page.evaluate(()=>window.__arenaDebug.focus(8000,1800,120));await page.waitForFunction(()=>Math.abs(window.__arenaDebug.getState().camera.y-1800)<3);assert.ok(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id==='battlefield',[width*.35,height*.42]));
         await send('touchStart',[{x:width*.35,y:height*.42}]);await page.waitForTimeout(400);await send('touchMove',[{x:width*.65,y:height*.42}]);await send('touchEnd',[]);await step();
         assert.ok(await page.evaluate(()=>window.__arenaDebug.commandLog().some(o=>o.source==='player'&&o.kind==='move'&&o.width>0)),'long press drag');
         rows.push({platform:'touch',width,height,pan:true,pinch:true,longPressOrder:true,actionButtons44:true});

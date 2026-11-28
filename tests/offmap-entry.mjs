@@ -21,11 +21,12 @@ if(process.argv.includes('--scales')){
     assert.deepEqual(failed,[]);console.log(cases.length+' scale/seed setups passed');process.exit(0);
 }
 
+const historicalSandbox=process.argv.includes('--historical-sandbox');
 for(let seed=1;seed<=24;seed++){
- for(const mode of ['spectator','command','sandbox']){
+ for(const mode of historicalSandbox?['sandbox']:['spectator','command','sandbox']){
     const s=freshScenario(mode);
     if(mode==='sandbox'){
-        s.controls=['player','none'];
+        s.controls=['player','none'];s.historicalEntry=historicalSandbox;
         for(const f of [0,1])for(const [i,kind] of ['line_infantry','guard_grenadier','cuirassier','field_cannon','bannerman'].entries())
             s.placements.push({faction:f,kind,variant:null,x:f?.85:.15,y:(i+1)/6});
     }
@@ -50,5 +51,5 @@ for(let seed=1;seed<=24;seed++){
     rows.push({seed:w.seed,mode,soldiers:w.units.length,first:ticks,last,deployEnd:w.deployEnd,maxJump,maxSpeedRatio});
  }
  console.log('seed',seed,rows.at(-1).deployEnd);
- writeFileSync('docs/tests/R4/offmap-entry.json',JSON.stringify(rows,null,2));
+ writeFileSync(historicalSandbox?'docs/tests/R4/historical-sandbox-entry.json':'docs/tests/R4/offmap-entry.json',JSON.stringify(rows,null,2));
 }

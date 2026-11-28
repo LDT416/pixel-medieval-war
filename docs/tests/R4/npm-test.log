@@ -1,0 +1,59 @@
+
+> napoleon-1815@6.0.0 test
+> node tests/phase2.mjs && node tests/pace-probe.mjs && node tests/crowd-probe.mjs && node tests/scenarios/crowd.mjs && node tests/tracer-geometry.mjs && node tests/ballistics-probe.mjs && node tests/scenarios/roster-support.mjs && node tests/logistics.mjs && node tests/scenarios/visibility.mjs && node tests/scenarios/handover.mjs
+
+1200 520.5s 反法同盟失守两个战区，有序撤退 avg 1.10ms p99 2.67ms
+2400 798.0s 法兰西帝国失守两个战区，有序撤退 avg 2.34ms p99 5.39ms
+seed 39595 360s winner 1 loss 0.283 cannon 0.220 法兰西帝国失守两个战区，有序撤退
+seed 55433 472s winner 1 loss 0.483 cannon 0.218 法兰西帝国失守两个战区，有序撤退
+seed 15838 416s winner 0 loss 0.845 cannon 0.055 反法同盟失守两个战区，有序撤退
+seed 47514 422s winner 0 loss 0.477 cannon 0.141 反法同盟失守两个战区，有序撤退
+seed 31676 476s winner 0 loss 0.467 cannon 0.230 反法同盟失守两个战区，有序撤退
+seed 63352 458s winner 1 loss 0.457 cannon 0.099 法兰西帝国失守两个战区，有序撤退
+seed 7919 542s winner 1 loss 0.327 cannon 0.200 法兰西帝国失守两个战区，有序撤退
+seed 126704 321s winner 0 loss 0.133 cannon 0.106 反法同盟失守两个战区，有序撤退
+seed 23757 885s winner 1 loss 0.403 cannon 0.000 法兰西帝国失守两个战区，有序撤退
+seed 110866 523s winner 0 loss 0.553 cannon 0.135 反法同盟失守两个战区，有序撤退
+seed 79190 428s winner 0 loss 0.510 cannon 0.136 反法同盟失守两个战区，有序撤退
+seed 102947 594s winner 1 loss 0.335 cannon 0.157 法兰西帝国失守两个战区，有序撤退
+seed 95028 568s winner 0 loss 0.537 cannon 0.037 反法同盟失守两个战区，有序撤退
+seed 142542 500s winner 1 loss 0.320 cannon 0.257 法兰西帝国失守两个战区，有序撤退
+seed 87109 471s winner 0 loss 0.397 cannon 0.243 反法同盟失守两个战区，有序撤退
+seed 174218 524s winner 1 loss 0.480 cannon 0.094 法兰西帝国失守两个战区，有序撤退
+seed 166299 415s winner 0 loss 0.278 cannon 0.277 反法同盟失守两个战区，有序撤退
+seed 190056 607s winner 0 loss 0.517 cannon 0.177 反法同盟失守两个战区，有序撤退
+seed 158380 500s winner 0 loss 0.405 cannon 0.007 反法同盟失守两个战区，有序撤退
+seed 150461 354s winner 0 loss 0.468 cannon 0.179 反法同盟失守两个战区，有序撤退
+seed 71271 1200s winner 0 loss 0.598 cannon 0.300 夜幕降临，反法同盟趁夜撤离战场
+seed 118785 1200s winner 0 loss 0.285 cannon 0.000 夜幕降临，反法同盟趁夜撤离战场
+seed 134623 500s winner 0 loss 0.522 cannon 0.038 反法同盟失守两个战区，有序撤退
+seed 182137 557s winner 1 loss 0.370 cannon 0.306 法兰西帝国失守两个战区，有序撤退
+{
+  seeds: 24,
+  medianSeconds: 500,
+  minSeconds: 321,
+  maxSeconds: 1200,
+  loserLossFraction: 0.4354166666666666,
+  generalDeathFraction: 0.041666666666666664,
+  wins: [ 15, 9 ],
+  cannonShare: 0.1505545063409209,
+  pooledCannonShare: 0.15338055376690277
+}
+Battle assertions passed.
+{"seed":23757,"frames":26550,"firstGun":334.8,"firstCasualty":198.63333333333333,"idleFraction":0.16060263653483992,"movement":{"line_infantry":{"count":4703488,"mean":61.399525470050264,"max":139.63289774729353},"guard_grenadier":{"count":1008541,"mean":62.30437101003004,"max":71.35765008932374},"cuirassier":{"count":1827869,"mean":111.96102253151145,"max":253.43716319956184},"bannerman":{"count":257587,"mean":60.155529151258975,"max":141.42249187301078},"field_cannon":{"count":33467,"mean":80.07241607941604,"max":101.13974435979394},"horseSprint":{"count":51881,"mean":181.53589204393901,"max":246.75000000002814},"footRush":{"count":9667,"mean":98.69557909235714,"max":129.02490425221328}}}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: 首次开炮不超过120秒（开局间距拉开至4500~6000px且受±8°射界限制）
+    at file:///D:/Game/pmw-r4/tests/pace-probe.mjs:34:8
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v24.19.0

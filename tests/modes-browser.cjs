@@ -32,9 +32,9 @@ async function record(page,destination){
    let stopRecording;try{
    await page.goto(url+'?seed=7919');await page.waitForFunction(()=>!!window.__arenaDebug);
    stopRecording=await record(page,path.join(out,name+'.mp4'));const started=Date.now();
-   if(mode==='spectator'){await press(page.locator('[data-mode=spectator]'));await press(page.locator('[data-side="-1"]'));}
+   if(mode==='spectator'){await press(page.locator('button[data-mode=spectator]'));await press(page.locator('[data-side="-1"]'));}
    else{
-       await press(page.locator('[data-mode='+mode+']'));
+       await press(page.locator('button[data-mode='+mode+']'));
        if(mode==='sandbox'){
            await page.selectOption('#c0','player');await page.selectOption('#c1','none');
            const place=async(x,y)=>{const b=page.locator('#board');await b.scrollIntoViewIfNeeded();

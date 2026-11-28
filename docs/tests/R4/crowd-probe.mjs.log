@@ -1,0 +1,2 @@
+{"samples":476,"mean":0.037815126050420166,"peak":4,"steadySamples":420,"steadyMean":0.04047619047619048,"jitter":{"flipsPerSec":0.004897742567450653,"poseTogglesPerSec":0.030768391066889167,"slotSwapsPerDeath":0.9834254143646409}}
+exit=0
