@@ -27,6 +27,7 @@ export class CommandPlan {
         return true;
     }
     review(w:SimWorld,f:Faction){
+        if(w.controller[f] !== 'ai') return;
         const plan=w.plans[f], own=w.companies.filter(c=>c.faction===f&&c.line!==5),enemy=w.sight.visibleToArmy(w,f).filter(c=>active(c)&&c.line!==5);
         const friendly=own.filter(c=>active(c)&&!w.lostSectors[f][c.sector]&&!w.logistics.isCommitted(c));
         const available=friendly.filter(c=>!c.engaged&&!this.assigned(c,w.tick));
@@ -50,7 +51,7 @@ export class CommandPlan {
             }
             if(target && phase.orders==='advance'){
                 for(const b of w.battalions)if(b.faction===f && b.sector===plan.mainEffort && b.line===0 && b.order==='hold'){
-                    b.order='advance';
+                    w.applyAiIntent(b, {order: 'advance'});
                     for(const id of b.companies){const c=w.companies[id];if(c&&active(c))w.logistics.dispatch(w,c,'advance',target.id);}
                 }
                 for(const c of available.filter(c=>c.battalion<0 && c.sector===plan.mainEffort && c.line===0 && c.order==='hold'))w.logistics.dispatch(w,c,'advance',target.id);
@@ -66,8 +67,7 @@ export class CommandPlan {
             if(c.battalion>=0 && w.battalions[c.battalion]){
                 const b=w.battalions[c.battalion];
                 const ord: 'hold'|'advance' = contact ? 'advance' : 'hold';
-                b.order=ord;
-                if(point && !contact){b.homeX=point.x;b.homeY=point.y;}
+                w.applyAiIntent(b, point && !contact ? {order: ord, homeX: point.x, homeY: point.y} : {order: ord});
                 for(const id of b.companies){
                     const m=w.companies[id];
                     if(m&&active(m)){this.assign(w,m,'reserve',ord,contact?.id??-1);this.used.add(m.id);}

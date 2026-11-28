@@ -117,6 +117,9 @@ async function start(){
         winner:world.winner,ended:world.ended,seed:world.seed,weather:world.weather,scale:world.scale,lighting:arena.lighting,activeSmoke:arena.smoke.count,
         odds:world.odds(),morale:[world.armyMorale(0),world.armyMorale(1)],news:world.news.length,...arena.gore.stats}),
         setScale,setLighting,setSpeed,restart:()=>reset(world.scale,newSeed()),replay:(seed:number)=>reset(world.scale,seed),startBattle:()=>placeBet(-1,0),
+        issue:(cmd:Parameters<SimWorld['issue']>[0])=>world.issue(cmd),
+        setController:(faction:Faction,mode:'ai'|'player')=>world.setController(faction,mode),
+        commandLog:()=>structuredClone(world.commandLog),
         world,stepFrames:(n:number)=>{
             if(!paused || !Number.isFinite(n))return;
             for(let i=0;i<Math.min(15000,n) && !world.ended;i++){world.step();arena.events(world);arena.advanceEffects(world,1/TICKS);}

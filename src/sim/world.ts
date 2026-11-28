@@ -1,3 +1,5 @@
+import {CommandQueue, type Command, type CommandRecord, type ConfigRecord, type IntentPatch} from './commands';
+import {stateHash} from './stateHash';
 import {guard as isGuard,lineTroop as isLineTroop,artillery as isArtillery,standard as isStandard} from './units/abilities';
 import { simulationScales, type Scale, type Faction, type Kind, type Soldier, type BattleEvent, type Round, type Company, type Battalion, type General,
     type Sample, type TurningPoint, type News, type Trait, type Weather, type Posture, type Formation, type Order, type Reinforcement } from './arenaTypes';
@@ -36,6 +38,88 @@ function recordPhase(profile: Record<string,number>, phase: string, start: numbe
 }
 
 export class SimWorld {
+    private readonly commands = new CommandQueue();
+    controller: ['ai'|'player', 'ai'|'player'] = ['ai','ai'];
+    autoFire = true;
+    autoSquare = true;
+    private configMask = 12;
+    private configChanges: ConfigRecord[] = [];
+    private replayConfig?: Map<number, ConfigRecord[]>;
+
+    get commandLog() { return this.commands.log; }
+
+    issue(cmd: Command) { return this.commands.issue(this, cmd); }
+
+    applyAiIntent(unit: Company | Battalion, patch: IntentPatch) {
+        return this.commands.applyAiIntent(this, unit, patch);
+    }
+
+    setController(faction: Faction, mode: 'ai'|'player') {
+        if ((faction !== 0 && faction !== 1) || (mode !== 'ai' && mode !== 'player')) return false;
+        if (this.replayConfig) return false;
+        if (this.controller[faction] === mode) return true;
+        this.controller[faction] = mode;
+        this.captureConfig(this.tick + 1);
+        return true;
+    }
+
+    stateHash() { return stateHash(this); }
+
+    static replay(seed: number, scale: Scale, log: readonly CommandRecord[]) {
+        const world = new SimWorld(scale, seed);
+        world.loadRecording(log);
+        return world;
+    }
+
+    replay(seed: number, scale: Scale, log: readonly CommandRecord[]) {
+        // reset clears this world's journal, including when it is the input.
+        const saved = log.slice();
+        this.reset(scale, seed);
+        this.loadRecording(saved);
+        return this;
+    }
+
+    private loadRecording(log: readonly CommandRecord[]) {
+        this.replayConfig = new Map();
+        for (const entry of log) {
+            if (entry.kind !== 'config') continue;
+            const batch = this.replayConfig.get(entry.tick) ?? [];
+            batch.push({...entry, controller:[...entry.controller]});
+            this.replayConfig.set(entry.tick,batch);
+        }
+        this.commands.loadReplay(log.filter(entry => entry.kind !== 'config'));
+    }
+
+    private captureConfig(tick: number) {
+        const mask = Number(this.controller[0] === 'player') + 2 * Number(this.controller[1] === 'player') +
+            4 * Number(this.autoFire) + 8 * Number(this.autoSquare);
+        if (mask === this.configMask) return;
+        for (const faction of [0,1] as const) {
+            const bit = 1 << faction;
+            if ((mask & bit) === (this.configMask & bit)) continue;
+            const previous = this.configMask & bit ? 'player' : 'ai';
+            this.commands.releaseControl(this, faction, previous);
+            if (previous === 'ai') this.logistics.releaseControl(this, faction);
+        }
+        this.configChanges.push({kind:'config', tick, controller:[...this.controller],
+            autoFire:this.autoFire, autoSquare:this.autoSquare});
+        this.configMask = mask;
+    }
+
+    private beginCommandTick() {
+        const batch = this.replayConfig?.get(this.tick);
+        if (batch) for (const settings of batch) {
+            this.controller = [...settings.controller];
+            this.autoFire = settings.autoFire;
+            this.autoSquare = settings.autoSquare;
+            this.captureConfig(this.tick);
+        }
+        this.captureConfig(this.tick);
+        for (const change of this.configChanges) this.commands.log.push(change);
+        this.configChanges.length = 0;
+        this.commands.drain(this);
+    }
+
     readonly deployEnd=PACE.deploymentTicks;
     rearGuard:[number|null,number|null]=[null,null];
     plans!: [BattlePlan,BattlePlan];
@@ -73,6 +157,12 @@ export class SimWorld {
 
     reset(scale: Scale = this.scale, seed = this.seed) {
         if (!simulationScales.includes(scale)) throw new RangeError('Unsupported army scale');
+        this.commands.clear();
+        this.replayConfig = undefined;
+        this.controller = ['ai','ai'];
+        this.autoFire = this.autoSquare = true;
+        this.configMask = 12;
+        this.configChanges = [];
         this.sight=new BoardSight();this.ballistics=new Ballistics();this.earthworks.reset();this.scale = scale; this.seed = seed >>> 0; this.rng.state = this.seed;
         this.stationaryFrames=this.flips=this.toggles=this.slotMoves=0; this.tick = 0; this.winner = null; this.ended = false; this.endTick = -1; this.reason = '';
         this.rearGuard=[null,null];this.lostSectors=[[false,false,false],[false,false,false]];this.charges=[];this.assaultOrders=[];this.cavalryImpacts=[];this.cavalryChargeEvents=[];this.cavalryTaskCounts={};this.artilleryStats={reaims:0,limberTurns:0,slowedReloads:0,silencedGuns:0,shellExplosions:0};this.recentRouts=[];this.timeline=[];this.turningPoints=[];this.units = []; this.companies = []; this.battalions = []; this.news = []; this.rounds = []; this.events = [];
@@ -342,6 +432,7 @@ export class SimWorld {
         let phaseStart=profile ? performance.now() : 0;
         if(activeLayout!==this.layout)setLayout(this.layout);
         this.tick++;
+        this.beginCommandTick();
         if(this.tick<=this.deployEnd){
             marchDeployment(this);
             if(profile)phaseStart=recordPhase(profile,'companies',phaseStart);
@@ -360,7 +451,7 @@ export class SimWorld {
         if (this.tick % 30 === 1 && this.winner === null){
             this.sight.scan(this);
             this.director.update(this);
-            if(this.legacy && this.legacySide!==null && !this.broken[this.legacySide])this.legacy.army(this,this.legacySide);
+            if(this.legacy && this.legacySide!==null && this.controller[this.legacySide]==='ai' && !this.broken[this.legacySide])this.legacy.army(this,this.legacySide);
         }
         if(profile)phaseStart=recordPhase(profile,'director',phaseStart);
         updateBattalions(this);

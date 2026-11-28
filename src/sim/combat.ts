@@ -1,5 +1,6 @@
 import {artillery as isArtillery, guard as isGuard, mounted as isMounted, standard as isStandard} from './units/abilities';
 import type { Soldier, BattleEvent, Company, Round } from './arenaTypes';
+import {commandIntent} from './commands';
 import type { SimWorld } from './world';
 import { WIDTH, HEIGHT, behindCrest } from './maps';
 import { cavalryImpactMult } from './cavalry';
@@ -56,6 +57,7 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
 }
 /** 营级齐射窗口：同一批射手严格落在同一个 3 tick 窗口内开火（无随机延迟）。 */
 export function battalionFireWindow(w: SimWorld, c: Company, t: Company, shooters: Soldier[], mode: Company['fireMode'], battalionId: number, guardFirstVolley: boolean) {
+    if (!w.autoFire || commandIntent(c)?.fireMode === 'holdFire') return;
     if (!shooters.length || c.ammo <= 0 || c.status === 'rout') return;
     c.fireMode = mode;
     c.target = t.id;
@@ -76,7 +78,8 @@ export function battalionFireWindow(w: SimWorld, c: Company, t: Company, shooter
 }
 /** 散兵线自由射击（轻步兵 / 来复枪兵）：各自瞄准、自由开火。 */
 export function skirmishFire(w: SimWorld, c: Company) {
-    if (c.ammo <= 0 || c.status === 'rout' || c.formation !== 'skirmish') return;
+    const intent = commandIntent(c);
+    if (!w.autoFire || intent?.fireMode === 'holdFire' || c.ammo <= 0 || c.status === 'rout' || c.formation !== 'skirmish') return;
     const isRifle = c.variant === 'rifles';
     const effRange = isRifle ? RANGE.effective * 1.5 : RANGE.effective;
     // 选最近且可见的敌连；来复枪兵优先炮兵和军官在场的连
@@ -86,12 +89,14 @@ export function skirmishFire(w: SimWorld, c: Company) {
         const d = dist(c, o);
         if (d > effRange || !w.sight.canSee(w, c, o)) continue;
         if (d > 260 && behindCrest(o.x, o.y, o.faction)) continue;
+        if (o.id === c.forced && intent?.movement === 'attack') { best = o; break; }
         let s = d;
         if (isRifle && isArtillery(o)) s *= 0.65;
         if (o.status === 'rout') s *= 1.6;
         if (s < bestScore) { bestScore = s; best = o; }
     }
     if (!best) { c.reloadAt = w.tick + 12; return; }
+    if (intent?.fireMode && intent.fireMode !== 'free') { volley(w,c,best); return; }
     const ready = c.members.filter(u => u.hp > 0 && u.ammo > 0 && !u.moving && u.loadedAt <= w.tick && u.fireAt <= w.tick);
     if (!ready.length) { c.reloadAt = w.tick + 6; return; }
     c.fireMode = 'free'; c.target = best.id;
@@ -108,7 +113,8 @@ export function skirmishFire(w: SimWorld, c: Company) {
 }
 /** 首轮齐射后切换到排或列射击。删除 2700 帧自动转自由射击与 rng(0,35) 随机延迟。 */
 export function volley(w:SimWorld,c:Company,t:Company,close=false){
-    if(c.ammo<=0 || c.status==='rout')return;
+    const fireOrder=commandIntent(c)?.fireMode;
+    if(!w.autoFire || fireOrder==='holdFire' || c.ammo<=0 || c.status==='rout')return;
     // 近卫掷弹兵沉着射击：首轮齐射前 > 600px 不开火（非近距冲锋齐射）
     if(isGuard(c) && !close && c.firingSince<0 && dist(c,t)>600)return;
     // 射击纪律：目标连里混着己方士兵（正在白刃或骑兵冲进去了），整连不向它开火。
@@ -116,7 +122,7 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false){
     if(w.hash.factionNear(t.x,t.y,reach,c.faction,true).length){w.ballistics.discipline.heldFire++;c.reloadAt=w.tick+15;return;}
     const first=c.firingSince<0;
     const lowAmmo=c.ammo < Math.max(1, c.peak * 40) * 0.25;
-    const mode=first?'first':(c.status==='shaken'||lowAmmo||c.formation==='square'||c.formation==='skirmish')?'free':c.faction===1?'platoon':'rank';
+    const mode=fireOrder==='volley'?'first':fireOrder ?? (first?'first':(c.status==='shaken'||lowAmmo||c.formation==='square'||c.formation==='skirmish')?'free':c.faction===1?'platoon':'rank');
     const groups=mode==='platoon'?2:c.ranks;
     const dx=t.x-c.x,dy=t.y-c.y,side=-dx*c.hy+dy*c.hx;
     const facing=(dx*c.hx+dy*c.hy)/Math.max(1,Math.hypot(dx,dy));
@@ -153,7 +159,7 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false){
     const cycle=Math.round(86*(isGuard(c)?.9:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)));
     for(const u of shooters){
         const g=mode==='platoon'?Math.min(1,Math.floor(u.slot%c.files*2/c.files)):Math.floor(u.slot/c.files)%c.ranks;
-        if(!first && mode!=='free' && g!==group)continue;
+        if(mode!=='first' && mode!=='free' && g!==group)continue;
         u.fireAt=mode==='free'?w.tick+1:w.tick+1+(u.slot%3);
         u.shotTarget=t.id;
         if(close){u.fireAt=-1;shoot(w,u,c);}
@@ -162,7 +168,7 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false){
         const rank=Math.floor(u.slot/c.files)%c.ranks;
         if((first && rank===0)||(!first && rank<group))u.kneelUntil=w.tick+12;
     }
-    c.nextGroup=(group+1)%groups;c.reloadAt=w.tick+(first?cycle:mode==='free'?12:Math.max(12,Math.round(cycle/groups)));
+    c.nextGroup=(group+1)%groups;c.reloadAt=w.tick+(mode==='first'?cycle:mode==='free'?12:Math.max(12,Math.round(cycle/groups)));
     t.underFire=w.tick+90;
     const losing=c.losses>Math.max(1,c.kills)*1.3;
     shake(c,.06*(losing?1.5:1));shake(t,.18*(t.formation==='column'?.7:1)*(t.losses>Math.max(1,t.kills)*1.3?1.5:1));
@@ -196,7 +202,7 @@ function spreadOf(w:SimWorld,c:Company,t:Company){
 }
 export function shoot(w:SimWorld,u:Soldier,c:Company){
     const t=w.companies[u.shotTarget];
-    if(!t || !w.sight.canSee(w,c,t) || t.status==='gone' || c.status==='rout' || u.moving || u.ammo<=0 || c.assaultStage==='rush')return;
+    if(!w.autoFire || commandIntent(c)?.fireMode==='holdFire' || !t || !w.sight.canSee(w,c,t) || t.status==='gone' || c.status==='rout' || u.moving || u.ammo<=0 || c.assaultStage==='rush')return;
     const aim=pickAim(w,u,c,t);if(!aim)return;
     // 射击纪律：火线上有站立的友军就不开火（新兵偶尔会失误照开）。
     const kneeling=u.kneelUntil>w.tick;
@@ -273,7 +279,7 @@ export function angleDiffRad(a: number, b: number) {
 }
 export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
     // H3 / H4：炮组全灭哑火或炮连溃散，停止射击
-    if (g.crew <= 0 || c.status === 'rout' || g.captured) return false;
+    if (!w.autoFire || commandIntent(c)?.fireMode === 'holdFire' || g.crew <= 0 || c.status === 'rout' || g.captured) return false;
     // G2 / G6 / J10：硬断言只能射击炮口方向 ±8° 以内的目标
     const targetAng = Math.atan2(t.y - g.y, t.x - g.x);
     const diff = Math.abs(angleDiffRad(g.aim, targetAng));

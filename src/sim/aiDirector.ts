@@ -27,7 +27,7 @@ export class Director {
         }
     }
     update(w: SimWorld) {
-        for (const f of [0, 1] as const) if (!w.broken[f] && w.legacySide!==f){
+        for (const f of [0, 1] as const) if (w.controller[f] === 'ai' && !w.broken[f] && w.legacySide!==f){
             if((w.tick-w.deployEnd-1)%300===0)this.plan.review(w,f);
             this.army(w,f);
         }
@@ -41,7 +41,7 @@ export class Director {
         const leader = g.alive ? g.title + g.name : '代理指挥官';
         // ---- 全线推进（按营下发，保持横队整体性） ----
         const issueBattalionOrder = (b: typeof w.battalions[number], order: 'advance' | 'hold' | 'assault', target = -1) => {
-            b.order = order;
+            w.applyAiIntent(b, {order});
             if (order === 'advance') b.closing = false;
             for (const id of b.companies) {
                 const c = w.companies[id];
@@ -118,19 +118,19 @@ export class Director {
                 // 正常交战要求至少打过首轮齐射后再压近或冲锋（除非已被迫贴脸 <= 220px 或侧后突袭）
                 const readyToCharge = b.firstVolleyCount >= 1 || d <= 220 || isFlankOrRear(b, tBat ?? tComp);
                 if (cond && readyToCharge && d <= 400) {
-                    b.order = 'assault'; b.closing = false;
+                    w.applyAiIntent(b, {order: 'assault'}); b.closing = false;
                     const firstTime = b.firstChargeAt < 0;
                     if (firstTime) b.firstChargeAt = w.tick;
                     w.assaultOrders.push({tick: w.tick, battalion: b.id, company: comps[0].id, dist: d, sinceFirstFire: b.firingSince >= 0 ? w.tick - b.firingSince : 0});
                     for (const c of comps) {
-                        c.order = 'assault'; c.forced = tComp.id; c.charges++;
+                        w.applyAiIntent(c, {order: 'assault', forced: tComp.id}); c.charges++;
                         c.freshAtStart = tComp.alive === tComp.peak && tComp.morale > 60;
                     }
                     if (b.kind === 'guard_grenadier' || w.rng.next() < 0.35) w.say(`${b.name}上刺刀，全营冲锋！`, f, b.x, b.y, b.kind === 'guard_grenadier' ? 2 : 1);
                 } else if (cond && readyToCharge && d > 400 && d <= 1250 && (b.firingSince >= 0 || b.order === 'advance')) {
                     // 满足优势条件但尚未进入 400px：以横队压近至 340px，进入 400px 内再发起刺刀冲锋
                     b.closing = true;
-                    if (b.order === 'hold') { b.order = 'advance'; for (const c of comps) c.order = 'advance'; }
+                    if (b.order === 'hold') { w.applyAiIntent(b, {order: 'advance'}); for (const c of comps) w.applyAiIntent(c, {order: 'advance'}); }
                 } else {
                     b.closing = false;
                 }
@@ -146,7 +146,7 @@ export class Director {
                 if (d > 400) continue;
                 const cond = t.morale < 40 || t.status === 'shaken' || recentLossFraction(w, t) > 0.15 || t.ammo <= 0 || isFlankOrRear(c, t) || (c.firingSince >= 0 && w.tick - c.firingSince >= 900 && c.morale >= t.morale + 15);
                 if (cond) {
-                    c.order = 'assault'; c.forced = t.id; c.charges++;
+                    w.applyAiIntent(c, {order: 'assault', forced: t.id}); c.charges++;
                     w.assaultOrders.push({tick: w.tick, battalion: -1, company: c.id, dist: d, sinceFirstFire: c.firingSince >= 0 ? w.tick - c.firingSince : 0});
                     c.freshAtStart = t.alive === t.peak && t.morale > 60;
                     if (isGuard(c) || w.rng.next() < .22) w.say(`${c.name}上刺刀，冲锋！`, f, c.x, c.y, isGuard(c) ? 2 : 1);
@@ -160,7 +160,7 @@ export class Director {
         if (staff && staff.status !== 'gone' && staff.status !== 'rout') {
             let x = 0, y = 0, n = 0;
             for (const c of own) if ((c.line === 0 || c.line === 1) && c.status !== 'rout') { x += c.x; y += c.y; n++; }
-            if (n) { staff.homeX = Math.min(WIDTH - 80, Math.max(80, x / n - face * 1080)); staff.homeY = y / n; }
+            if (n) { w.applyAiIntent(staff, {homeX: Math.min(WIDTH - 80, Math.max(80, x / n - face * 1080)), homeY: y / n}); }
         }
     }
 }

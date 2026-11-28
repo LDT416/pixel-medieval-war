@@ -1,3 +1,4 @@
+import {applyIntent} from './commands';
 import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted} from './units/abilities';
 import type {Battalion, Company, Soldier} from './arenaTypes';
 import type {SimWorld} from './world';
@@ -72,7 +73,7 @@ export function alignBattalionCompanies(w: SimWorld, b: Battalion, moveNow = fal
         c.battalionSlot = i;
         const px = Math.max(120, Math.min(WIDTH - 120, b.x + tx * offsets[i]));
         const py = Math.max(120, Math.min(HEIGHT - 120, b.y + ty * offsets[i]));
-        c.homeX = px; c.homeY = py;
+        applyIntent(c, {homeX:px, homeY:py});
         if (moveNow) {
             c.x = c.gx = px; c.y = c.gy = py;
             c.hx = b.hx; c.hy = b.hy;
@@ -85,7 +86,7 @@ export function alignBattalionCompanies(w: SimWorld, b: Battalion, moveNow = fal
         const lat = (i - (skirms.length - 1) * 0.5) * 260;
         const sx = Math.max(120, Math.min(WIDTH - 120, b.x + b.hx * 400 + tx * lat));
         const sy = Math.max(120, Math.min(HEIGHT - 120, b.y + b.hy * 400 + ty * lat));
-        sc.homeX = sx; sc.homeY = sy;
+        applyIntent(sc, {homeX:sx, homeY:sy});
         if (moveNow) {
             sc.x = sc.gx = sx; sc.y = sc.gy = sy;
             sc.hx = b.hx; sc.hy = b.hy;
@@ -242,7 +243,7 @@ function updateFlankRefusal(w: SimWorld, b: Battalion, comps: Company[]) {
         }
         b.refusedLeft = true;
         left.refuseAngle = diff;
-        left.target = leftThreat.id;
+        w.applyAiIntent(left, {target: leftThreat.id});
     } else {
         b.refusedLeft = false;
         left.refuseAngle = 0;
@@ -258,7 +259,7 @@ function updateFlankRefusal(w: SimWorld, b: Battalion, comps: Company[]) {
         }
         b.refusedRight = true;
         right.refuseAngle = diff;
-        right.target = rightThreat.id;
+        w.applyAiIntent(right, {target: rightThreat.id});
     } else {
         b.refusedRight = false;
         right.refuseAngle = 0;
@@ -292,8 +293,7 @@ function updateBattalionSkirmishers(w: SimWorld, b: Battalion, comps: Company[])
         const fwd = retreat || !comps.length ? -55 : 405;
         const px = Math.max(120, Math.min(WIDTH - 120, b.x + b.hx * fwd + tx * lat));
         const py = Math.max(120, Math.min(HEIGHT - 120, b.y + b.hy * fwd + ty * lat));
-        sc.homeX = px; sc.homeY = py;
-        sc.order = 'hold';
+        applyIntent(sc, {homeX:px, homeY:py, order:'hold'});
         // 散兵在推进前出时保持在营前 315~485px，偏离该区间先快速归位再自由点射
         const curFwd = (sc.x - b.x) * b.hx + (sc.y - b.y) * b.hy;
         const catchingUp = !retreat && (curFwd < 325 || curFwd > 475);
@@ -308,6 +308,17 @@ export function updateBattalions(w: SimWorld) {
     for (let bi = 0; bi < w.battalions.length; bi++) {
         const b = w.battalions[bi];
         const fullUpdate = (w.tick + bi) % 6 === 0;
+        if (w.controller[b.faction] === 'player') {
+            // Player-controlled companies execute their own orders. The battalion is their reported position.
+            if (fullUpdate) {
+                const comps = activeCompanies(w, b);
+                if (comps.length) {
+                    b.x = comps.reduce((sum, c) => sum + c.x, 0) / comps.length;
+                    b.y = comps.reduce((sum, c) => sum + c.y, 0) / comps.length;
+                }
+            }
+            continue;
+        }
         const wantFire = w.tick >= b.nextFireAt && b.order !== 'assault' && b.order !== 'rally';
         if (!fullUpdate && !wantFire) continue;
         const comps = activeCompanies(w, b);
@@ -325,15 +336,14 @@ export function updateBattalions(w: SimWorld) {
             const assaultCount = comps.filter(c => c.order === 'assault').length;
             const advanceCount = comps.filter(c => c.order === 'advance').length;
             const rallyCount = comps.filter(c => c.order === 'rally').length;
-            if (rallyCount >= Math.ceil(comps.length * 0.5)) { b.order = 'rally'; b.closing = false; }
-            else if (assaultCount > 0) { b.order = 'assault'; b.closing = false; }
-            else if (advanceCount >= Math.ceil(comps.length * 0.5) && b.order !== 'advance') { b.order = 'advance'; }
+            if (rallyCount >= Math.ceil(comps.length * 0.5)) { w.applyAiIntent(b, {order: 'rally'}); b.closing = false; }
+            else if (assaultCount > 0) { w.applyAiIntent(b, {order: 'assault'}); b.closing = false; }
+            else if (advanceCount >= Math.ceil(comps.length * 0.5) && b.order !== 'advance') { w.applyAiIntent(b, {order: 'advance'}); }
 
             // 3. 选定目标（若彻底更换了新敌营目标且重新进入推进，则对新敌营允许再次进行首轮齐射）
             const prevTarget = b.target;
             const picked = pickBattalionTarget(w, b, comps);
-            b.target = picked.battalion ? picked.battalion.id : -1;
-            b.targetCompany = picked.company ? picked.company.id : -1;
+            w.applyAiIntent(b, {target: picked.battalion?.id ?? -1, targetCompany: picked.company?.id ?? -1});
             if (prevTarget >= 0 && b.target >= 0 && b.target !== prevTarget && b.stoppedAt < 0 && b.firstVolleyCount > 0) {
                 b.firingSince = -1;
             }
@@ -364,16 +374,16 @@ export function updateBattalions(w: SimWorld) {
                     const readyCharge = b.firstVolleyCount >= 1 || d <= 220 || isFlankOrRear(b, picked.battalion ?? picked.company);
                     if (readyCharge && meetsAssaultConditions(w, b, picked.battalion, picked.company)) {
                         if (d <= 400) {
-                            b.order = 'assault'; b.closing = false;
+                            w.applyAiIntent(b, {order: 'assault'}); b.closing = false;
                             if (b.firstChargeAt < 0) b.firstChargeAt = w.tick;
                             w.assaultOrders.push({tick: w.tick, battalion: b.id, company: comps[0].id, dist: d, sinceFirstFire: b.firingSince >= 0 ? w.tick - b.firingSince : 0});
                             for (const c of comps) {
-                                c.order = 'assault'; c.forced = picked.company.id; c.charges++;
+                                w.applyAiIntent(c, {order: 'assault', forced: picked.company.id}); c.charges++;
                                 c.freshAtStart = picked.company.alive === picked.company.peak && picked.company.morale > 60;
                             }
                         } else if (d <= 1250 && (b.firingSince >= 0 || b.order === 'advance')) {
                             b.closing = true;
-                            if (b.order === 'hold') { b.order = 'advance'; for (const c of comps) c.order = 'advance'; }
+                            if (b.order === 'hold') { w.applyAiIntent(b, {order: 'advance'}); for (const c of comps) w.applyAiIntent(c, {order: 'advance'}); }
                         }
                     } else {
                         b.closing = false;
@@ -389,8 +399,8 @@ export function updateBattalions(w: SimWorld) {
                 b.gx = tPos.x - (tPos.x - b.x) / Math.max(1, d) * 30;
                 b.gy = tPos.y - (tPos.y - b.y) / Math.max(1, d) * 30;
                 if (picked.company && (picked.company.status === 'rout' || picked.company.status === 'gone') && !anyEngaged && d < 260) {
-                    b.order = 'hold'; b.homeX = b.x; b.homeY = b.y;
-                    for (const c of comps) { c.order = 'hold'; c.assaultStage = 'idle'; c.forced = -1; }
+                    w.applyAiIntent(b, {order: 'hold', homeX:b.x, homeY:b.y});
+                    for (const c of comps) { w.applyAiIntent(c, {order:'hold', forced:-1}); c.assaultStage = 'idle'; }
                 }
             } else if (b.order === 'advance') {
                 if (tPos) {
@@ -443,7 +453,7 @@ export function updateBattalions(w: SimWorld) {
                 b.gx = b.homeX; b.gy = b.homeY;
                 if (b.order === 'rally' && Math.hypot(b.homeX - b.x, b.homeY - b.y) < 60) {
                     const avgM = comps.reduce((s, c) => s + c.morale, 0) / comps.length;
-                    if (avgM > 55) b.order = 'hold';
+                    if (avgM > 55) w.applyAiIntent(b, {order:'hold'});
                 }
             }
 
@@ -491,9 +501,9 @@ export function updateBattalions(w: SimWorld) {
             for (let i = 0; i < comps.length; i++) {
                 const c = comps[i];
                 if (w.logistics.isCommitted(c)) continue;
-                c.order = b.order;
+                applyIntent(c, {order:b.order});
                 if (b.order === 'assault') {
-                    if (picked.company && c.forced < 0) c.forced = picked.company.id;
+                    if (picked.company && c.forced < 0) applyIntent(c, {forced:picked.company.id});
                 }
                 if (Math.abs(c.refuseAngle) > 0.1) {
                     // 钩形转向端连：以内侧端点为轴略向后折转
@@ -504,11 +514,11 @@ export function updateBattalions(w: SimWorld) {
                     const ang = Math.atan2(b.hy, b.hx) + c.refuseAngle;
                     const nhx = Math.cos(ang), nhy = Math.sin(ang);
                     const ntx = -nhy, nty = nhx;
-                    c.homeX = Math.max(80, Math.min(WIDTH - 80, px + ntx * sign * hw));
-                    c.homeY = Math.max(80, Math.min(HEIGHT - 80, py + nty * sign * hw));
+                    applyIntent(c, {homeX:Math.max(80, Math.min(WIDTH - 80, px + ntx * sign * hw)),
+                        homeY:Math.max(80, Math.min(HEIGHT - 80, py + nty * sign * hw))});
                 } else {
-                    c.homeX = Math.max(80, Math.min(WIDTH - 80, b.x + tx * offsets[i]));
-                    c.homeY = Math.max(80, Math.min(HEIGHT - 80, b.y + ty * offsets[i]));
+                    applyIntent(c, {homeX:Math.max(80, Math.min(WIDTH - 80, b.x + tx * offsets[i])),
+                        homeY:Math.max(80, Math.min(HEIGHT - 80, b.y + ty * offsets[i]))});
                 }
             }
 

@@ -1,8 +1,9 @@
 import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted, standard as isStandard} from './units/abilities';
 import type { Soldier, Company, Formation } from './arenaTypes';
+import {commandIntent} from './commands';
 import type { SimWorld } from './world';
 import { WIDTH, HEIGHT, movementAt, behindCrest, inWoods, inRect, layout } from './maps';
-import { MUSKET, CANISTER, gunRange, dist, shake, emit, volley, shoot, strike, gunFire, angleDiffRad } from './combat';
+import { MUSKET, CANISTER, gunRange, dist, shake, emit, volley, skirmishFire, shoot, strike, gunFire, angleDiffRad } from './combat';
 import { diamondSlotOffset, stepCavalryCompany, cavalrySpeedMult } from './cavalry';
 
 import {formationTicks,setupTicks} from './units/roster';
@@ -335,7 +336,9 @@ export function updateCompany(w: SimWorld, c: Company) {
     }
     if (c.morale < breakAt) { rout(w, c); return; }
     c.status = c.morale < 40 ? 'shaken' : 'steady';
-    if (c.line === 5) return updateStaff(w, c, near.d);
+    const player = w.controller[c.faction] === 'player';
+    const intent = commandIntent(c);
+    if (c.line === 5) return updateStaff(w, c, near.d, player);
 
     // ---- 目标 ----
     const t = pickTarget(w, c);
@@ -345,24 +348,28 @@ export function updateCompany(w: SimWorld, c: Company) {
     if (isLineTroop(c) || isGuard(c)) {
         const sheltered = inRect(layout.farm, c.x, c.y, 20) || inWoods(c.x, c.y);
         let threat=false;
-        for(const horse of w.companies){
-            if(horse.faction===c.faction || !isMounted(horse) || horse.line===5 || horse.alive<4 || horse.status==='rout' || horse.status==='gone' || !w.sight.canSee(w,c,horse))continue;
-            const distance=dist(c,horse),previous=c.cavalryDistances.get(horse.id)??distance;
-            c.cavalryDistances.set(horse.id,distance);
-            const moving=Math.hypot(horse.vx,horse.vy)>3;
-            if(moving && (distance<320 || (distance<560 && (previous-distance>5 || horse.cavTask==='threaten' || horse.order==='charge') && w.tick-c.leftSquare>=60))){
-                c.lastHorse=w.tick;threat=true;
+        if(w.autoSquare){
+            for(const horse of w.companies){
+                if(horse.faction===c.faction || !isMounted(horse) || horse.line===5 || horse.alive<4 || horse.status==='rout' || horse.status==='gone' || !w.sight.canSee(w,c,horse))continue;
+                const distance=dist(c,horse),previous=c.cavalryDistances.get(horse.id)??distance;
+                c.cavalryDistances.set(horse.id,distance);
+                const moving=Math.hypot(horse.vx,horse.vy)>3;
+                const playerChargeWarning=player && horse.order==='charge' && distance<900;
+                if(moving && (playerChargeWarning || distance<320 || (distance<560 && (previous-distance>5 || horse.cavTask==='threaten' || horse.order==='charge') && w.tick-c.leftSquare>=60))){
+                    c.lastHorse=w.tick;threat=true;
+                }
             }
         }
-        if((threat || (w.director.plan.wantsSquare(c,w.tick) && w.tick-c.leftSquare>=60)) && !sheltered)setFormation(w,c,'square');
-        else if(c.formation==='square' && w.tick-c.lastHorse>=240 && w.tick-c.formedSquareAt>=900)setFormation(w,c,c.variant==='voltigeur'||c.variant==='rifles'?'skirmish':'line');
-        else if (c.formation !== 'square' && c.battalion < 0) {
+        if((threat || (w.autoSquare && !player && w.director.plan.wantsSquare(c,w.tick) && w.tick-c.leftSquare>=60)) && !sheltered)setFormation(w,c,'square');
+        else if(c.formation==='square' && intent?.formation!=='square' && w.tick-c.lastHorse>=240 && w.tick-c.formedSquareAt>=900)setFormation(w,c,intent?.formation ?? (c.variant==='voltigeur'||c.variant==='rifles'?'skirmish':'line'));
+        else if (intent?.formation && c.formation !== 'square') setFormation(w, c, intent.formation);
+        else if (!player && c.formation !== 'square' && c.battalion < 0) {
             const want: Formation = (c.variant==='voltigeur'||c.variant==='rifles') ? 'skirmish' : (!sheltered && c.order==='advance' && d>2100 ? 'column' : 'line');
             setFormation(w, c, want);
         }
     }
     // ---- 移动目标 ----
-    if(c.order==='assault' && w.noAssault[c.faction]){c.order='hold';c.assaultStage='idle';}
+    if(!player && c.order==='assault' && w.noAssault[c.faction]){c.order='hold';c.assaultStage='idle';}
     if(c.order==='assault' && t && !isMounted(c) && c.formation!=='square'){
         if(c.assaultStage==='idle'){
             c.assaultStage='approach';c.freshAtStart=t.alive===t.peak && t.morale>60;
@@ -377,7 +384,7 @@ export function updateCompany(w: SimWorld, c: Company) {
         if(c.assaultStage==='signal' && w.tick>=c.assaultUntil)c.assaultStage='rush';
     }else c.assaultStage='idle';
     if(isArtillery(c)){
-        c.order='hold';
+        if(!player && !intent?.movement)c.order='hold';
         // H3：哑火炮（crew === 0）被敌军接触后视为缴获
         for (const gun of c.members) {
             if (gun.hp > 0 && gun.crew === 0 && !gun.captured) {
@@ -393,7 +400,7 @@ export function updateCompany(w: SimWorld, c: Company) {
             }
         }
         // I2：骑炮兵在炮火准备结束后可跟随友方骑兵机动部署；普通炮兵随一线推进前移
-        if (!c.limbered && w.tick >= c.deployUntil) {
+        if (!player && !intent?.movement && !c.limbered && w.tick >= c.deployUntil) {
             const face = c.faction ? -1 : 1;
             const readyMove = w.tick > Math.max(w.deployEnd + 900, w.director.cannonadeEnd[c.faction] + 900);
             if (c.variant === 'horse_battery' && readyMove && c.members.some(g => g.hp > 0 && g.crew > 2)) {
@@ -413,7 +420,7 @@ export function updateCompany(w: SimWorld, c: Company) {
                     c.homeX = front - face * 260; c.limbered = true; c.relocated = true; c.deployUntil = w.tick + setupTicks(c);
                 }
             }
-        } else if (c.limbered && Math.hypot(c.x - c.homeX, c.y - c.homeY) < 12) {
+        } else if (c.limbered && !intent?.limbered && Math.hypot(c.x - c.homeX, c.y - c.homeY) < 12) {
             c.limbered = false; c.deployUntil = w.tick + setupTicks(c);
             const face = c.faction ? -1 : 1;
             c.hx = face; c.hy = 0;
@@ -426,9 +433,12 @@ export function updateCompany(w: SimWorld, c: Company) {
     const range = isArtillery(c) ? gunRange(w) * .8 : MUSKET * .78;
     const cavStep = stepCavalryCompany(w, c, t, d);
     const inBatLine = c.battalion >= 0 && c.battalionSlot >= 0 && !w.logistics.isCommitted(c);
-    if (cavStep) {
+    const fixedGoal = intent?.movement === 'move' || intent?.movement === 'hold' || intent?.movement === 'retreat';
+    if (fixedGoal) {
+        gx = c.homeX; gy = c.homeY;
+    } else if (cavStep) {
         gx = cavStep.gx; gy = cavStep.gy;
-    } else if (inBatLine && c.order !== 'assault' && c.order !== 'rally') {
+    } else if (!player && inBatLine && c.order !== 'assault' && c.order !== 'rally') {
         gx = c.homeX; gy = c.homeY;
     } else if (t && c.order === 'advance') {
         if (d > range) { const k = (d - range) / d; gx = c.x + (t.x - c.x) * k; gy = c.y + (t.y - c.y) * k; }
@@ -485,9 +495,11 @@ export function updateCompany(w: SimWorld, c: Company) {
     const face = c.faction ? -1 : 1;
     let ax = t ? t.x - c.x : face, ay = t ? t.y - c.y : 0;
     let turnRate = 0.1;
-    if (cavStep && gd > 10) {
+    if (intent?.facing !== undefined) {
+        ax = Math.cos(intent.facing); ay = Math.sin(intent.facing);
+    } else if (cavStep && gd > 10) {
         ax = gx - c.x; ay = gy - c.y; turnRate = 0.28;
-    } else if (inBatLine && c.order !== 'assault' && c.order !== 'rally') {
+    } else if (!player && inBatLine && c.order !== 'assault' && c.order !== 'rally') {
         const b = w.battalions[c.battalion];
         if (b) {
             const ang = Math.atan2(b.hy, b.hx) + c.refuseAngle;
@@ -527,6 +539,7 @@ export function updateCompany(w: SimWorld, c: Company) {
         }
     }
     // ---- 开火 ----
+    if (!w.autoFire || intent?.fireMode === 'holdFire') return;
     if (isArtillery(c)) {
         const MAX_ARC = (8 * Math.PI) / 180;
         const MAX_TRAVERSE = (30 * Math.PI) / 180;
@@ -534,7 +547,8 @@ export function updateCompany(w: SimWorld, c: Company) {
             const gRange = gunRange(w);
             const visibleEnemies = w.companies.filter(o => o.faction !== c.faction && o.alive > 0 && o.status !== 'gone' && o.line !== 5 && w.sight.canSee(w, c, o));
             const activeEnemies = visibleEnemies.filter(o => o.status !== 'rout');
-            const pool = activeEnemies.length ? activeEnemies : visibleEnemies;
+            const directed = (intent?.movement === 'attack' || intent?.movement === 'charge') && t?.id === c.forced;
+            const pool = directed && t ? [t] : activeEnemies.length ? activeEnemies : visibleEnemies;
             for (const gun of c.members) {
                 if (gun.hp <= 0 || gun.crew <= 0 || gun.captured || gun.moving) continue;
                 // 完成正在进行的撬炮尾/挂车转向
@@ -591,7 +605,9 @@ export function updateCompany(w: SimWorld, c: Company) {
                 }
             }
         }
-    } else if (t && !isMounted(c) && c.formation !== 'skirmish' && (!inBatLine || c.formation === 'square' || Math.abs(c.refuseAngle) > 0.1) && c.assaultStage!=='rush' && c.assaultStage!=='melee' && !c.engaged && d < MUSKET && w.tick >= c.reloadAt && c.order !== 'charge') {
+    } else if (player && c.formation === 'skirmish' && w.tick >= c.reloadAt) {
+        skirmishFire(w, c);
+    } else if (t && !isMounted(c) && c.formation !== 'skirmish' && (player || !inBatLine || c.formation === 'square' || Math.abs(c.refuseAngle) > 0.1) && c.assaultStage!=='rush' && c.assaultStage!=='melee' && !c.engaged && d < MUSKET && w.tick >= c.reloadAt && c.order !== 'charge') {
         volley(w, c, t);
     }
 }
@@ -603,23 +619,26 @@ function meleePressure(w: SimWorld, a: Company, b: Company) {
     const pa = power(a, b), pb = power(b, a), loser = pa < pb ? a : b, ratio = Math.max(pa, pb) / Math.max(.1, Math.min(pa, pb));
     shake(loser, Math.min(9.5, 2.4 * ratio));
 }
-function updateStaff(w: SimWorld, c: Company, threat: number) {
+function updateStaff(w: SimWorld, c: Company, threat: number, player: boolean) {
     const g = w.generals[c.faction], face = c.faction ? -1 : 1;
     // 地图有三片交战区。以前把三处横坐标和纵坐标全部平均，指挥标志容易落在两处战区之间。
     const sector=w.plans[c.faction].mainEffort;
     let lead:Company|undefined;
-    for(const unit of w.companies){
-        if(unit.faction!==c.faction || unit.sector!==sector || unit.line>1 || !unit.alive || unit.status==='gone' || unit.status==='rout')continue;
-        if(!lead || (unit.x-lead.x)*face>0)lead=unit;
+    if(!player){
+        for(const unit of w.companies){
+            if(unit.faction!==c.faction || unit.sector!==sector || unit.line>1 || !unit.alive || unit.status==='gone' || unit.status==='rout')continue;
+            if(!lead || (unit.x-lead.x)*face>0)lead=unit;
+        }
     }
     if(lead){
         c.homeX=Math.max(80,Math.min(WIDTH-80,lead.x-face*1090));
         c.homeY=lead.y;
     }
-    if (threat < 300) { c.homeX -= face * 18; c.homeX = Math.min(WIDTH - 80, Math.max(80, c.homeX)); }
+    if (!player && threat < 300) { c.homeX -= face * 18; c.homeX = Math.min(WIDTH - 80, Math.max(80, c.homeX)); }
     const gd = Math.hypot(c.homeX - c.x, c.homeY - c.y);
     if (gd > 1) { const s = Math.min(gd, c.speed * 6 / 30); c.vx=(c.homeX-c.x)/gd*s*5; c.vy=(c.homeY-c.y)/gd*s*5; }
     else { c.vx=0;c.vy=0; }
-    c.hx = face; c.hy = 0;
+    const facing = commandIntent(c)?.facing;
+    c.hx = facing === undefined ? face : Math.cos(facing); c.hy = facing === undefined ? 0 : Math.sin(facing);
     if (!g.alive && c.alive > 0 && threat > 900) c.order = 'hold';
 }

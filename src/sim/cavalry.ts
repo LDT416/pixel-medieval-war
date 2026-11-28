@@ -1,3 +1,4 @@
+import {applyIntent} from './commands';
 import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted} from './units/abilities';
 import type {CavalryTask, Company, Faction} from './arenaTypes';
 import type {SimWorld} from './world';
@@ -116,11 +117,10 @@ export function enterCavalryRally(w: SimWorld, c: Company, countAsCharge = true)
         }
     }
     const pt = computeRallyPoint(w, c);
-    c.homeX = pt.x; c.homeY = pt.y;
+    applyIntent(c, {homeX: pt.x, homeY: pt.y});
     c.chargePhase = 'rally';
     c.rallyStartAt = w.tick;
-    c.order = 'rally';
-    c.forced = -1;
+    applyIntent(c, {order: 'rally', forced: -1});
     c.chargeOpponent = -1;
     c.contactId = -1;
     c.engaged = false;
@@ -148,7 +148,7 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
     // 1. 重整阶段（C3）：回集结点、变成菱形、恢复士气 ≥ 55 后在 300~450 tick 内恢复可用
     if (c.chargePhase === 'rally' || c.order === 'rally') {
         c.chargePhase = 'rally';
-        c.order = 'rally';
+        applyIntent(c, {order: 'rally'});
         const rd = Math.hypot(c.homeX - c.x, c.homeY - c.y);
         if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
         if (rd < 90) {
@@ -158,16 +158,16 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
             const elapsed = w.tick - c.rallyStartAt;
             if (c.morale >= 55 && c.formUntil <= w.tick && elapsed >= 340) {
                 c.chargePhase = 'idle';
-                c.order = 'hold';
+                applyIntent(c, {order: 'hold'});
                 c.cavTask = 'none';
             }
             return {gx: c.homeX, gy: c.homeY, speed: c.cavSpeed};
         }
         // 即使还在路上，最多 420 tick 后如果已远离敌人且士气达标也能完成重整
         if (w.tick - c.rallyStartAt >= 360 && c.morale >= 55 && c.formUntil <= w.tick) {
-            c.homeX = c.x; c.homeY = c.y;
+            applyIntent(c, {homeX: c.x, homeY: c.y});
             c.chargePhase = 'idle';
-            c.order = 'hold';
+            applyIntent(c, {order: 'hold'});
             c.cavTask = 'none';
             return {gx: c.x, gy: c.y, speed: smoothToward(0)};
         }
@@ -218,7 +218,7 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
     // 4. 冲锋状态机（form -> walk -> trot -> gallop -> charge -> impact）
     if (c.order === 'charge' && t && t.alive > 0 && t.status !== 'gone') {
         if (resting) {
-            c.order = 'hold'; c.chargePhase = 'idle'; c.cavTask = 'none';
+            applyIntent(c, {order: 'hold'}); c.chargePhase = 'idle'; c.cavTask = 'none';
             return {gx: c.homeX, gy: c.homeY, speed: smoothToward(PACE.horseWalk * mult)};
         }
         // A2：发起冲锋前必须变成菱形
@@ -360,6 +360,7 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
  * 1. 反冲锋(counter) 2. 侧翼打击(flank) 3. 追击(pursue) 4. 威慑(threaten) 5. 夺炮(battery) 6. 掩护侧翼(screen)
  */
 export function evaluateCavalryAI(w: SimWorld, f: Faction, own: Company[], seen: Company[]) {
+    if (w.controller[f] !== 'ai') return;
     const face = f ? -1 : 1;
     const attack = w.posture[f] === 'attack';
     const readyAt = attack ? w.director.cannonadeEnd[f] + 60 : w.deployEnd + 180;
@@ -411,8 +412,7 @@ export function evaluateCavalryAI(w: SimWorld, f: Faction, own: Company[], seen:
             c.cavTask = 'screen';
             const wing = c.id % 2 ? 1 : -1;
             const patrolY = wing < 0 ? Math.max(220, minFootY - 750) : Math.min(HEIGHT - 220, maxFootY + 750);
-            c.homeX = Math.max(200, Math.min(WIDTH - 200, frontX - face * 400));
-            c.homeY = patrolY;
+            w.applyAiIntent(c, {homeX: Math.max(200, Math.min(WIDTH - 200, frontX - face * 400)), homeY: patrolY});
             continue;
         }
         // 正在执行威慑且尚未到时间，检查是否有紧急反冲锋，否则继续威慑
@@ -497,15 +497,14 @@ export function evaluateCavalryAI(w: SimWorld, f: Faction, own: Company[], seen:
             c.cavTask = bestTask;
             w.cavalryTaskCounts[bestTask] = (w.cavalryTaskCounts[bestTask] ?? 0) + 1;
             if (bestTask === 'threaten') {
-                c.order = 'hold';
+                w.applyAiIntent(c, {order: 'hold'});
                 c.chargePhase = 'idle';
                 c.threatenTarget = bestTarget.id;
                 c.threatenUntil = 0;
                 c.flankWaypoint = null;
                 if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
             } else {
-                c.order = 'charge';
-                c.forced = bestTarget.id;
+                w.applyAiIntent(c, {order: 'charge', forced: bestTarget.id});
                 c.flankWaypoint = bestWaypoint;
                 c.threatenTarget = -1;
                 c.chargePhase = c.formation === 'diamond' && c.formUntil <= w.tick
@@ -520,7 +519,7 @@ export function evaluateCavalryAI(w: SimWorld, f: Faction, own: Company[], seen:
             // ---- 6. 掩护侧翼（screen）：在己方战线侧翼外 600～1200px 巡逻，绝不原地罚站 ----
             c.cavTask = 'screen';
             w.cavalryTaskCounts.screen = (w.cavalryTaskCounts.screen ?? 0) + 1;
-            c.order = 'hold';
+            w.applyAiIntent(c, {order: 'hold'});
             c.chargePhase = 'idle';
             c.flankWaypoint = null;
             const wing = c.id % 2 ? 1 : -1;
@@ -530,8 +529,7 @@ export function evaluateCavalryAI(w: SimWorld, f: Faction, own: Company[], seen:
             const patrolY = wing < 0
                 ? Math.max(220, minFootY - offsetOut)
                 : Math.min(HEIGHT - 220, maxFootY + offsetOut);
-            c.homeX = patrolX;
-            c.homeY = patrolY;
+            w.applyAiIntent(c, {homeX: patrolX, homeY: patrolY});
         }
     }
 }
