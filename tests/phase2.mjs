@@ -21,7 +21,8 @@ function battle(world,inspect=false){
         }
         if(inspect&&world.tick%10===0)for(const u of world.units){
             assert.ok(Number.isFinite(u.x+u.y+u.vx+u.vy),'finite position');
-            assert.ok(u.x>=0&&u.x<world.layout.width&&u.y>=0&&u.y<world.layout.height,'in bounds');
+            assert.ok(u.y>=0&&u.y<world.layout.height,'inside north/south boundaries');
+            assert.ok(world.tick<=world.deployEnd ? (u.faction ? u.x>=0 : u.x<world.layout.width) : u.x>=0&&u.x<world.layout.width,'only the friendly entry edge may be crossed during deployment');
             moved||=u.moving;
         }
     }

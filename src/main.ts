@@ -1,3 +1,7 @@
+import {ModeMenu} from './client/modes/modeMenu';
+import {CommandPanel} from './client/command/commandPanel';
+import {freshScenario, type Scenario} from './sim/scenario';
+import {setLayout} from './sim/maps';
 import './style.css';
 import './client/mobileHud.css';
 import {CompanyFollow} from './client/companyFollow';
@@ -22,6 +26,7 @@ async function start(){
     const params=new URLSearchParams(location.search);
     const world=new SimWorld(1200,Number(params.get('seed'))||newSeed()),canvas=document.querySelector<HTMLCanvasElement>('#battlefield')!;
     const arena=await ArenaRenderer3d.create(canvas);
+    let scenario:Scenario=freshScenario(),replaying=false,skipEntry=false;
     let paused=true,speed=1,accumulator=0,slowmo=0,fps=0,frameCount=0,fpsTime=0,hudTime=0;
     let skipping=false,skipFrom=0;
     let auto=true,focusUntil=0,lastFocusNews=0,hotX=world.frontline().x,hotY=world.frontline().y,settled=false;
@@ -32,31 +37,80 @@ async function start(){
         if(hud.intelOpen || world.ended)return;
         skipFrom=world.news.length;setSpeed(4);skipping=true;
     },jump:(x,y)=>{arena.userAt=performance.now();arena.focus(x,y,95);},scale:setScale,light:cycleLighting,pause:toggle,speed:setSpeed,
-        restart:()=>reset(world.scale,newSeed()),replay:()=>reset(world.scale,world.seed),home:()=>{arena.userAt=performance.now();arena.home(world);},
+        restart:()=>restartMode(),replay:()=>replayBattle(),home:()=>{arena.userAt=performance.now();arena.home(world);},
         auto:()=>{auto=!auto;controls();},bet:placeBet});
     const miniMap=new TacticalMiniMap(document.querySelector('#hud')!,arena);
     arena.tracers.installControl();const sound=new BattleSound(arena);
-    const companyFollow=new CompanyFollow(world,arena,canvas);
+    const companyFollow=new CompanyFollow(world,arena,canvas,()=>!scenario.controls.includes('player'));
+    const commands=new CommandPanel(canvas,arena,(u,cmd)=>{
+        const x=cmd.x===undefined?undefined:Math.max(2,Math.min(world.layout.width-2,cmd.x));
+        const y=cmd.y===undefined?undefined:Math.max(2,Math.min(world.layout.height-2,cmd.y));
+        return world.issue({...cmd,x,y,tick:Math.max(world.tick+1,world.deployEnd+1),faction:u.faction,unitKind:u.unitKind,units:[u.id]}).ok;
+    });
+    const menu=new ModeMenu(seed=>{
+        const preview=new SimWorld(world.scale,seed);
+        const stations=preview.plans.flatMap(plan=>plan.destinations.map(d=>({company:d.company,faction:plan.faction,name:preview.companies[d.company].name,x:d.x/preview.layout.width,y:d.y/preview.layout.height})));
+        setLayout(world.layout);return stations;
+    },draft=>{scenario=draft.scenario;reset(world.scale,draft.seed);if(scenario.mode!=='spectator')placeBet(-1,0);},()=>{paused=true;controls();});
+    function openMode(mode:Scenario['mode']|'menu'|'settings'){menu.open(mode,{scenario,seed:world.seed});}
+    function restartMode(){if(scenario.mode==='spectator')reset(world.scale,newSeed());else openMode(scenario.mode);}
+    function replayBattle(){
+        const record=structuredClone(world.commandLog);
+        reset(world.scale,world.seed);world.replay(world.seed,world.scale,record);replaying=true;commands.reset([]);placeBet(-1,0);
+    }
+    const modesButton=document.createElement('button');modesButton.className='labeled';modesButton.textContent='模式';modesButton.onclick=()=>openMode('menu');
+    document.querySelector('#hud nav.controls')?.prepend(modesButton);
+    function menuLinks(){
+        const host=document.querySelector('.intel-card');if(!host)return;
+        const links=document.createElement('nav');links.className='mode-links';links.setAttribute('aria-label','游戏模式');
+        for(const [label,mode] of [['指挥会战','command'],['沙盒','sandbox'],['设置','settings']] as const){
+            const b=document.createElement('button');b.className='mode-trigger';b.textContent=label;b.onclick=()=>openMode(mode);links.append(b);
+        }
+        if(localStorage.getItem('1815-last-replay')){
+            const replay=document.createElement('button');replay.className='mode-trigger';replay.textContent='重演上局';
+            replay.onclick=()=>{try{
+                const data=JSON.parse(localStorage.getItem('1815-last-replay')!);
+                scenario=data.scenario;reset(data.scale,data.seed);world.replay(data.seed,data.scale,data.log);
+                replaying=true;commands.reset([]);placeBet(-1,0);
+            }catch{replay.textContent='存档无法读取';}};
+            links.append(replay);
+        }
+        host.prepend(links);
+    }
     const skipDeployment=document.createElement('button');
     skipDeployment.type='button';skipDeployment.className='labeled';skipDeployment.textContent='跳过部署';
     document.querySelector('#hud nav.controls')?.append(skipDeployment);
     let deploymentPlayback=false;
     skipDeployment.onclick=()=>{
         if(hud.intelOpen || world.tick>=world.deployEnd)return;
-        while(world.tick<world.deployEnd)world.step();
-        deploymentPlayback=false;accumulator=0;controls();
+        skipEntry=true;paused=false;accumulator=0;controls();
     };
     function controls(){
         skipDeployment.hidden=hud.intelOpen || world.tick>=world.deployEnd;
         hud.controls(world.scale,arena.lighting,paused,deploymentPlayback?4:speed,auto,purse,bet);
     }
     function reset(scale:Scale,seed:number){
-        deploymentPlayback=false;skipping=false;world.reset(scale,seed);arena.reset();
+        deploymentPlayback=false;skipEntry=false;replaying=false;skipping=false;world.reset(scale,seed,scenario);arena.reset();
+        hud.hideVictory();commands.reset(([0,1] as const).filter(f=>scenario.controls[f]==='player'));
+        auto=scenario.mode==='spectator';
         arena.setLighting(world.weather==='rain'?'storm':world.weather==='fog'?'fog':'golden');
+        arena.lights.setTime(scenario.time??'morning');
+        if(scenario.light!=='auto')arena.setLighting(scenario.light);
+        document.body.dataset.mode=scenario.mode;
+        const subtitle=document.querySelector('.mast p');if(subtitle)subtitle.textContent={spectator:'千军斗蛐蛐 · 押注观战',command:'指挥会战',sandbox:'沙盒会战'}[scenario.mode];
+        const restart=document.querySelector<HTMLButtonElement>('#restart');
+        if(restart){restart.textContent=scenario.mode==='spectator'?'新战局':'重新部署';restart.title=restart.textContent;}
         paused=true;slowmo=accumulator=0;settled=false;priority=0;follow=-1;slowUntil=0;queue.length=0;document.body.classList.remove('commander-down');bet=null;lastFocusNews=0;focusUntil=0;
         const p=world.frontline();hotX=p.x;hotY=p.y;arena.focus(p.x,p.y,330);
         const url=new URL(location.href);url.searchParams.set('seed',String(seed));history.replaceState(null,'',url);
-        hud.intel(world,purse);controls();hud.update(world,performance.now());
+        hud.intel(world,purse);if(scenario.mode!=='spectator')hud.hideIntel();menuLinks();controls();hud.update(world,performance.now());
+    }
+    let openingCompany=-1;
+    function entryFocus(){
+        const faction: Faction=scenario.controls[1]==='player' && scenario.controls[0]!=='player'?1:0;
+        const candidates=world.companies.filter(c=>c.faction===faction && c.line!==5);
+        const first=candidates.sort((a,b)=>Math.abs(a.y-world.layout.height/2)-Math.abs(b.y-world.layout.height/2))[0];
+        if(first){openingCompany=first.id;arena.entryCamera(first.x,first.y);}
     }
     function placeBet(side:Faction|-1,stake:number){
         if(side!==-1 && stake>0 && stake<=purse.points){
@@ -67,7 +121,7 @@ async function start(){
             sessionStorage.setItem('1815-orientation','1');const tip=document.createElement('div');tip.className='orientation-tip glass';tip.textContent='横屏观战效果更佳';document.body.append(tip);setTimeout(()=>tip.remove(),3200);
         }
         sound.onBattleStart(side);
-        deploymentPlayback=world.tick<world.deployEnd;paused=false;arena.focus(hotX,hotY,210);controls();
+        deploymentPlayback=world.tick<world.deployEnd;paused=false;entryFocus();commands.update(world.formations);controls();
     }
     function settle(){
         if(settled||world.winner===null)return;settled=true;
@@ -79,21 +133,30 @@ async function start(){
             if(purse.points<=0)purse={...purse,points:100};
             localStorage.setItem(PURSE_KEY,JSON.stringify(purse));
         }
+        if(!replaying){
+            try{localStorage.setItem('1815-last-replay',JSON.stringify({scenario,seed:world.seed,scale:world.scale,log:world.commandLog}));}
+            catch{ /* The current battle remains replayable when browser storage is full. */ }
+        }
         hud.victory(world,bet,delta,purse);controls();
     }
     function toggle(){if(hud.intelOpen)return;paused=!paused;controls();}
     function cycleLighting(){arena.setLighting(lightings[(lightings.indexOf(arena.lighting)+1)%lightings.length]);controls();}
     function setLighting(mode:Lighting){if(lightings.includes(mode)){arena.setLighting(mode);controls();}}
-    function setScale(n:number){if(simulationScales.includes(n as Scale))reset(n as Scale,world.seed);}
+    function setScale(n:number){if(scenario.mode==='sandbox'||!simulationScales.includes(n as Scale))return;reset(n as Scale,world.seed);if(scenario.mode==='command')openMode('command');}
     function setSpeed(n:number){deploymentPlayback=false;skipping=false;if(n===0){paused=true;controls();return;}if([.25,1,2,4].includes(n)){speed=n;if(!hud.intelOpen)paused=false;controls();}}
     window.addEventListener('keydown',e=>{
-        if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+        if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return;
         if(e.code==='Space'){e.preventDefault();if(hud.intelOpen)placeBet(-1,0);else toggle();}
-        else if(e.code==='KeyR')reset(world.scale,newSeed());
+        else if(e.code==='KeyR')restartMode();
         else if(e.code==='Home'){e.preventDefault();arena.userAt=performance.now();arena.home(world);}
     });
     /** 自动导播：大事件推近镜头，平时跟着伤亡最集中的地方走。 */
     function director(now:number){
+        if(world.tick<world.deployEnd){
+            const c=world.companies[openingCompany];
+            if(c&&!paused&&now-arena.userAt>8000)arena.focus(c.x,c.y);
+            return;
+        }
         for(const e of world.events)if(e.type==='death'){hotX+=(e.x-hotX)*.03;hotY+=(e.y-hotY)*.03;}
         while(lastFocusNews<world.news.length){
             const n=world.news[lastFocusNews++];
@@ -121,7 +184,7 @@ async function start(){
         issue:(cmd:Parameters<SimWorld['issue']>[0])=>world.issue(cmd),
         setController:(faction:Faction,mode:'ai'|'player')=>world.setController(faction,mode),
         commandLog:()=>structuredClone(world.commandLog),
-        world,stepFrames:(n:number)=>{
+        world,openMode,project:(x:number,y:number)=>arena.screen(x,y),stepFrames:(n:number)=>{
             if(!paused || !Number.isFinite(n))return;
             for(let i=0;i<Math.min(15000,n) && !world.ended;i++){world.step();arena.events(world);arena.advanceEffects(world,1/TICKS);}
             if(world.ended)settle();
@@ -135,9 +198,14 @@ async function start(){
         const real=Math.min(.2,elapsed);let dt=paused?0:real*(deploymentPlayback?4:speed);
         if(world.winner!==null && !world.ended && !paused){slowmo+=elapsed;if(slowmo<1.8)dt=real*.3;}
         if(now<slowUntil && !paused)dt=real*.3;else document.body.classList.remove("commander-down");
-        if(!world.ended){
+        if(skipEntry&&!paused){
+            const until=performance.now()+12;
+            while(world.tick<world.deployEnd && performance.now()<until)world.step();
+            if(world.tick>=world.deployEnd){skipEntry=false;deploymentPlayback=false;controls();}
+            accumulator=0;
+        }else if(!world.ended){
             accumulator+=dt*TICKS;
-            const stepLimit=Math.min(8,Math.ceil(speed*2)+1);
+            const stepLimit=deploymentPlayback?8:Math.min(8,Math.ceil(speed*2)+1);
             const catchUpDeadline=performance.now()+1000/60;
             let steps=0;
             while(accumulator>=1 && !world.ended && steps<stepLimit){world.step();arena.events(world);sound.step(world);director(now);accumulator--;steps++;
@@ -153,10 +221,10 @@ async function start(){
         }
         if(world.ended)settle();
         companyFollow.tick(now);director(now);sound.update(real,paused||hud.intelOpen||(world.ended&&world.winner===null),world);
-        arena.render(world,real,world.ended?real:dt,accumulator);
+        commands.edgePan(real);arena.render(world,real,world.ended?real:dt,accumulator);
         fpsTime+=elapsed;frameCount++;
         if(fpsTime>=.5){fps=frameCount/fpsTime;arena.observeFps(fps);fpsTime=frameCount=0;}
-        hudTime+=elapsed;if(hudTime>.15){hud.update(world,now);miniMap.update(world);hudTime=0;
+        hudTime+=elapsed;if(hudTime>.15){hud.update(world,now);miniMap.update(world);if(!replaying && scenario.controls.includes('player'))commands.update(world.formations);hudTime=0;
             const host=document.getElementById('labels')!;
             host.replaceChildren();
             if(arena.zoom<90 && !world.ended && !hud.intelOpen){

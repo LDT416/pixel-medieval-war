@@ -308,7 +308,7 @@ export function updateBattalions(w: SimWorld) {
     for (let bi = 0; bi < w.battalions.length; bi++) {
         const b = w.battalions[bi];
         const fullUpdate = (w.tick + bi) % 6 === 0;
-        if (w.controller[b.faction] === 'player') {
+        if (w.controller[b.faction] !== 'ai') {
             // Player-controlled companies execute their own orders. The battalion is their reported position.
             if (fullUpdate) {
                 const comps = activeCompanies(w, b);

@@ -27,7 +27,7 @@ export function filesFor(c: Company, n: number) {
 }
 /** 连内第 i 个士兵相对连中心的（横向, 纵深）偏移。 */
 function slotOffset(c: Company, i: number): [number, number] {
-    if (c.formation === 'diamond') return diamondSlotOffset(c.capacity, i);
+    if (c.formation === 'diamond') {const [lat,dep]=diamondSlotOffset(c.capacity,i);return [c.frontage?lat*c.frontage/(22*Math.max(1,c.files-1)):lat,dep];}
     const [sp, dp] = SPACING[c.formation];
     if (c.formation === 'square') {
         if(c.capacity<4)return [(i-(c.capacity-1)/2)*sp,0];
@@ -37,7 +37,8 @@ function slotOffset(c: Company, i: number): [number, number] {
         return edge === 0 ? [t, -half] : edge === 1 ? [half, t] : edge === 2 ? [-t, half] : [-half, -t];
     }
     const files = Math.max(1, c.files), rank = Math.floor(i / files), file = i % files;
-    return [(file - (files - 1) / 2) * sp, rank * dp];
+    const spacing=c.frontage && (c.formation==='battery'||c.formation==='column'||c.formation==='line')?c.frontage/Math.max(1,files-1):sp;
+    return [(file - (files - 1) / 2) * spacing, rank * dp];
 }
 
 /** 农庄守军在两栋建筑之间列队，进驻时随连中心平滑走入院内。 */
@@ -153,7 +154,7 @@ export function advance(w: SimWorld, u: Soldier) {
     const horseGait = isMounted(u) && c.line !== 5 ? Math.max(PACE.horseWalk * cavalrySpeedMult(c), c.cavSpeed * 1.06) : u.speed;
     const isSkirm = c.formation === 'skirmish' && c.battalion >= 0;
     const gait = isMounted(u) && c.line !== 5 ? horseGait : c.assaultStage === 'rush' ? PACE.footRush : isSkirm ? PACE.footRush * 1.12 : batClosing ? u.speed * 1.25 : u.speed;
-    const moved=moveToward(w,u,tx,ty,gait*(1-PACE.maxFatiguePenalty*c.fatigue));
+    const moved=moveToward(w,u,tx,ty,gait*(commandIntent(c)?.run?1.35:1)*(1-PACE.maxFatiguePenalty*c.fatigue));
     faceToward(u,c.hx);
     if (moved) {
         u.marchUntil=w.tick+12;
@@ -491,6 +492,7 @@ export function updateCompany(w: SimWorld, c: Company) {
     const batClosingSp = inBatLine && !!w.battalions[c.battalion]?.closing;
     const isSkirm = c.formation === 'skirmish' && c.battalion >= 0;
     let speed = cavStep ? cavStep.speed : c.assaultStage === 'rush' ? PACE.footRush : isSkirm ? PACE.footRush * 1.12 : batClosingSp ? c.speed * 1.25 : c.speed;
+    if(intent?.run && fixedGoal)speed*=1.35;
     if(c.formation==='square')speed*=.55;
     speed*=movementAt(c.x,c.y)*(1-PACE.maxFatiguePenalty*c.fatigue);
     if(c.limbered && w.tick<c.deployUntil)speed=0;

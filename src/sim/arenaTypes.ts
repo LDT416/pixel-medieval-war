@@ -31,6 +31,7 @@ export interface Soldier {
 }
 export interface Company {
     objectiveParking?:import('./objectivePassage').ObjectiveParking;
+    frontage?:number;
     slotGeometry?:{formation:Formation;files:number;capacity:number;offsets:[number,number][]};
     variant:import("./units/roster").Variant|null;
     id: number; faction: Faction; kind: Kind; name: string; members: Soldier[]; alive: number; peak: number;

@@ -14,13 +14,14 @@ export class CompanyFollow{
     private sample=-1;private now=0;
     private trackedAt=-1;private layout:SimWorld['layout']|undefined;
     get selected(){return this.id;}
-    constructor(private w:SimWorld,private arena:ArenaRenderer3d,canvas:HTMLCanvasElement){
+    constructor(private w:SimWorld,private arena:ArenaRenderer3d,canvas:HTMLCanvasElement,active:()=>boolean=()=>true){
         const close=document.createElement('button');close.textContent='×';close.title='结束跟随';close.onclick=()=>this.stop();
         this.card.className='company-follow glass';this.card.hidden=true;
         this.plot.width=180;this.plot.height=24;this.plot.setAttribute('aria-label','有效兵力随时间变化');
         this.card.append(close,this.name,this.stats,this.plot,this.support,this.intel,this.news);document.querySelector('#hud')!.append(this.card);
         let down:{x:number;y:number;time:number}|null=null,pending:number|undefined;
         canvas.addEventListener('pointerdown',e=>{
+            if(!active()){down=null;return;}
             if(pending!==undefined){clearTimeout(pending);pending=undefined;down=null;return;}
             if(!e.isPrimary||e.button!==0){down=null;return;}
             down={x:e.clientX,y:e.clientY,time:e.timeStamp};
@@ -30,7 +31,7 @@ export class CompanyFollow{
             if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>7||e.timeStamp-down.time>450){down=null;return;}
             down=null;const b=canvas.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
             pending=window.setTimeout(()=>{
-                pending=undefined;if(this.arena.zoom>=900)return;
+                pending=undefined;if(!active() || this.arena.zoom>=900)return;
                 let best=-1,radius=this.arena.mobileMode?24:19;
                 for(const c of this.w.companies){
                     if(!c.alive||c.status==='gone')continue;

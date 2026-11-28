@@ -15,6 +15,7 @@ import { SmokeSystem } from './smokeSystem3d';
 export class ArenaRenderer3d{
     private renderer:T.WebGLRenderer;private scene=new T.Scene();
     readonly tracers=new Tracers3d(this.scene);
+    private entryEdges=new T.Group();
     private emplacements=new Emplacements3d(this.scene);
     private camera=new T.PerspectiveCamera(28,1,.3,24000);
     lights:BattlefieldLight; smoke:SmokeSystem; gore!:GoreSystem;
@@ -33,9 +34,29 @@ export class ArenaRenderer3d{
     get zoom(){return this.distance;}
     get mobileMode(){return this.mobile;}
     get cameraInfo(){return {distance:this.distance,desired:this.desired,x:fromX(this.target.x),y:fromZ(this.target.z),quality:this.quality};}
+    private yaw=0;
+    rotateBy(angle:number){this.yaw+=angle;this.userAt=performance.now();}
+    private oriented(x:number,z:number){
+        return {x:x*Math.cos(this.yaw)+z*Math.sin(this.yaw),z:z*Math.cos(this.yaw)-x*Math.sin(this.yaw)};
+    }
+    ground(clientX:number,clientY:number){
+        const rect=this.canvas.getBoundingClientRect();
+        const nx=(clientX-rect.left)*2/rect.width-1,ny=1-(clientY-rect.top)*2/rect.height;
+        const ray=new T.Raycaster();
+        ray.setFromCamera(new T.Vector2(nx,ny),this.camera);
+        const hit=new T.Vector3();
+        for(let i=0;i<4;i++){
+            const height=i?terrainHeight(hit.x,hit.z):this.target.y;
+            ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-height),hit);
+        }
+        return {x:fromX(hit.x),y:fromZ(hit.z)};
+    }
+    panView(dx:number,dz:number){
+        const d=this.oriented(dx,dz);this.panTo(this.goal.x+d.x,this.goal.z+d.z);
+    }
     get visiblePolygon(){
         return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([x,y])=>{
-            const p=groundOffset(x,y,this.distance,this.camera.aspect);
+            const off=groundOffset(x,y,this.distance,this.camera.aspect),p=this.oriented(off.x,off.z);
             return {x:fromX(this.target.x+p.x),y:fromZ(this.target.z+p.z)};
         });
     }
@@ -59,6 +80,7 @@ export class ArenaRenderer3d{
         this.balls=new T.InstancedMesh(new T.IcosahedronGeometry(.40,1),new T.MeshStandardMaterial({color:0x393c41,metalness:.45,roughness:.51}),320);
         this.strategy=new StrategicLayer(this.scene);
         this.balls.count=0;this.balls.frustumCulled=false;this.scene.add(this.balls);
+        this.scene.add(this.entryEdges);
         this.resize();this.desired=this.distance=Math.min(300,Math.max(190,330/this.camera.aspect));this.controls();
         new ResizeObserver(()=>this.resize()).observe(canvas);
     }
@@ -84,31 +106,48 @@ export class ArenaRenderer3d{
     viewPoint(x:number,y:number){this.userAt=performance.now();this.focus(x,y);}
     /** 自动导播：平滑推到模拟坐标 (x,y)。 */
     focus(x:number,y:number,d?:number){this.panTo(toX(x),toZ(y));if(d)this.zoomTo(d);}
+    entryCamera(x:number,y:number){this.focus(x,y,130);this.target.copy(this.goal);this.distance=this.desired;this.userAt=-1e9;}
     home(world:SimWorld){const p=world.frontline();this.panTo(toX(p.x),toZ(p.y));}
     setLighting(mode:Lighting){this.lights.set(mode);this.standees.rim.value.copy(this.lights.rim);}
     /** 新一局：地形随地图种子重建，清空残留。 */
-    reset(){this.terrain.rebuild();this.emplacements.reset();this.gore.reset();this.smoke.reset();this.tracers.reset();this.lights.reset();this.balls.count=0;this.panTo(0,0);}
+    private rebuildEdges(){
+        for(const child of [...this.entryEdges.children]){
+            const edge=child as T.Line<T.BufferGeometry,T.LineDashedMaterial>;
+            edge.geometry.dispose();edge.material.dispose();this.entryEdges.remove(edge);
+        }
+        for(const x of [0,WIDTH]){
+            const sx=toX(x),points=Array.from({length:65},(_,i)=>{
+                const z=toZ(HEIGHT*i/64);return new T.Vector3(sx,terrainHeight(sx,z)+.12,z);
+            });
+            const geometry=new T.BufferGeometry().setFromPoints(points);
+            const material=new T.LineDashedMaterial({color:0xd8caaa,dashSize:2,gapSize:1.8,transparent:true,opacity:.65});
+            this.entryEdges.add(new T.Line(geometry,material).computeLineDistances());
+        }
+    }
+    reset(){this.yaw=0;this.terrain.rebuild();this.rebuildEdges();this.emplacements.reset();this.gore.reset();this.smoke.reset();this.tracers.reset();this.lights.reset();this.balls.count=0;this.panTo(0,0);}
     advanceEffects(w:SimWorld,dt:number){this.gore.update(dt);this.smoke.update(w.ended?[]:w.units,dt);}
     events(w:SimWorld){this.tracers.observe(w,this.smoke);for(const e of w.events){this.gore.event(e);this.smoke.event(e);}}
     private controls(){
         const c=this.canvas,touch=()=>{this.userAt=performance.now();};
         this.gestures=new CameraGestures(c,{distance:()=>this.desired,clampZoom:d=>this.limitZoom(d),
-            zoom:d=>this.zoomTo(d),touch,move:(dx,dz)=>this.panTo(this.goal.x+dx,this.goal.z+dz)});
-        const keys=['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'];
+            zoom:d=>this.zoomTo(d),touch,rotate:angle=>this.rotateBy(angle),move:(dx,dz)=>this.panView(dx,dz)});
+        const keys=['q','e','w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'];
         window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(keys.includes(k)){e.preventDefault();this.held.add(k);touch();}});
         window.addEventListener('keyup',e=>this.held.delete(e.key.toLowerCase()));
         window.addEventListener('blur',()=>this.held.clear());
     }
     render(w:SimWorld,realDt:number,dt:number,alpha:number){
+        this.entryEdges.visible=w.tick<w.deployEnd;
         this.gestures.update(realDt);
         const key=(a:string,b:string)=>Number(this.held.has(a)||this.held.has(b));
         const step=this.distance*.68*realDt;
-        if(this.held.size)this.panTo(this.goal.x+(key('d','arrowright')-key('a','arrowleft'))*step,this.goal.z+(key('s','arrowdown')-key('w','arrowup'))*step);
+        if(this.held.has('q')||this.held.has('e'))this.rotateBy(key('e','q')*realDt);
+        if(this.held.size)this.panView((key('d','arrowright')-key('a','arrowleft') )*step,(key('s','arrowdown')-key('w','arrowup'))*step);
         const smooth=1-Math.exp(-realDt*(performance.now()-this.userAt<1500?11:2.6));
         this.distance=T.MathUtils.lerp(this.distance,this.desired,smooth);this.target.lerp(this.goal,smooth);
         this.target.y=terrainHeight(this.target.x,this.target.z);
         const elevation=viewElevation(this.distance);
-        this.camera.position.copy(this.target);this.camera.position.y+=this.distance*Math.sin(elevation)+this.tracers.cameraKick(this.target.x,this.target.z,this.distance,w.tick+alpha);this.camera.position.z+=this.distance*Math.cos(elevation);this.camera.lookAt(this.target);
+        this.camera.position.copy(this.target);this.camera.position.y+=this.distance*Math.sin(elevation)+this.tracers.cameraKick(this.target.x,this.target.z,this.distance,w.tick+alpha);this.camera.position.z+=this.distance*Math.cos(elevation)*Math.cos(this.yaw);this.camera.position.x+=this.distance*Math.cos(elevation)*Math.sin(this.yaw);this.camera.lookAt(this.target);
         this.terrain.updateView(this.target.x,this.target.z,this.distance,this.camera.aspect);
         this.terrain.wind.value+=dt;this.lights.update(this.target,this.distance,this.camera.aspect,dt);
         this.strategy.update(w,this.distance,realDt,this.canvas.clientHeight,performance.now());

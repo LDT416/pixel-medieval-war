@@ -1,4 +1,6 @@
-import {CommandQueue, type Command, type CommandRecord, type ConfigRecord, type IntentPatch} from './commands';
+import {formationSnapshot} from './formationSnapshot';
+import {freshScenario,names,type Scenario,type Control} from './scenario';
+import {CommandQueue,nextCommand,type PlayerCommand, type Command, type CommandRecord, type ConfigRecord, type IntentPatch} from './commands';
 import {stateHash} from './stateHash';
 import {guard as isGuard,lineTroop as isLineTroop,artillery as isArtillery,standard as isStandard} from './units/abilities';
 import { simulationScales, type Scale, type Faction, type Kind, type Soldier, type BattleEvent, type Round, type Company, type Battalion, type General,
@@ -41,23 +43,40 @@ function recordPhase(profile: Record<string,number>, phase: string, start: numbe
 
 export class SimWorld {
     private readonly commands = new CommandQueue();
-    controller: ['ai'|'player', 'ai'|'player'] = ['ai','ai'];
+    controller: [Control,Control] = ['ai','ai'];
     autoFire = true;
     autoSquare = true;
-    private configMask = 12;
+    private configMask = 0;
+    private previousControl:[Control,Control]=['ai','ai'];
+    scenario:Scenario=freshScenario();
     private configChanges: ConfigRecord[] = [];
     private replayConfig?: Map<number, ConfigRecord[]>;
 
     get commandLog() { return this.commands.log; }
+    get formations(){return formationSnapshot(this);}
 
-    issue(cmd: Command) { return this.commands.issue(this, cmd); }
+    issue(faction:Faction,cmd:PlayerCommand):ReturnType<CommandQueue['issue']>;
+    issue(cmd:Command):ReturnType<CommandQueue['issue']>;
+    issue(value:Faction|Command,cmd?:PlayerCommand){
+        if(typeof value!=='number')return this.commands.issue(this,value);
+        if(!cmd)return {ok:false as const,reason:'Missing command'};
+        const next=nextCommand(value,this.tick+1,cmd);
+        if(cmd.kind==='withdraw' && cmd.x===undefined && cmd.y===undefined){
+            const selected=this.formations.filter(u=>u.faction===value && u.unitKind===cmd.unitKind && cmd.units?.includes(u.id));
+            if(!selected.length)return {ok:false as const,reason:'No units to withdraw'};
+            const center=selected.reduce((sum,u)=>sum+u.x,0)/selected.length;
+            next.x=Math.max(2,Math.min(this.layout.width-2,center+(value?350:-350)));
+            next.y=selected.reduce((sum,u)=>sum+u.y,0)/selected.length;
+        }
+        return this.commands.issue(this,next);
+    }
 
     applyAiIntent(unit: Company | Battalion, patch: IntentPatch) {
         return this.commands.applyAiIntent(this, unit, patch);
     }
 
-    setController(faction: Faction, mode: 'ai'|'player') {
-        if ((faction !== 0 && faction !== 1) || (mode !== 'ai' && mode !== 'player')) return false;
+    setController(faction: Faction, mode: Control) {
+        if ((faction !== 0 && faction !== 1) || (mode !== 'ai' && mode !== 'player' && mode !== 'none')) return false;
         if (this.replayConfig) return false;
         if (this.controller[faction] === mode) return true;
         this.controller[faction] = mode;
@@ -67,8 +86,9 @@ export class SimWorld {
 
     stateHash() { return stateHash(this); }
 
-    static replay(seed: number, scale: Scale, log: readonly CommandRecord[]) {
+    static replay(seed: number, scale: Scale, log: readonly CommandRecord[], scenario:Scenario=freshScenario()) {
         const world = new SimWorld(scale, seed);
+        world.reset(scale,seed,scenario);
         world.loadRecording(log);
         return world;
     }
@@ -76,7 +96,7 @@ export class SimWorld {
     replay(seed: number, scale: Scale, log: readonly CommandRecord[]) {
         // reset clears this world's journal, including when it is the input.
         const saved = log.slice();
-        this.reset(scale, seed);
+        this.reset(scale, seed,this.scenario);
         this.loadRecording(saved);
         return this;
     }
@@ -93,16 +113,15 @@ export class SimWorld {
     }
 
     private captureConfig(tick: number) {
-        const mask = Number(this.controller[0] === 'player') + 2 * Number(this.controller[1] === 'player') +
-            4 * Number(this.autoFire) + 8 * Number(this.autoSquare);
-        if (mask === this.configMask) return;
-        for (const faction of [0,1] as const) {
-            const bit = 1 << faction;
-            if ((mask & bit) === (this.configMask & bit)) continue;
-            const previous = this.configMask & bit ? 'player' : 'ai';
-            this.commands.releaseControl(this, faction, previous);
-            if (previous === 'ai') this.logistics.releaseControl(this, faction);
+        const mask = Number(this.autoFire)+2*Number(this.autoSquare);
+        if(mask===this.configMask && this.controller.every((c,f)=>c===this.previousControl[f]))return;
+        for(const f of [0,1] as const){
+            const previous=this.previousControl[f];
+            if(previous===this.controller[f])continue;
+            if(previous!=='none')this.commands.releaseControl(this,f,previous);
+            if(previous==='ai')this.logistics.releaseControl(this,f);
         }
+        this.previousControl=[...this.controller];
         this.configChanges.push({kind:'config', tick, controller:[...this.controller],
             autoFire:this.autoFire, autoSquare:this.autoSquare});
         this.configMask = mask;
@@ -122,7 +141,8 @@ export class SimWorld {
         this.commands.drain(this);
     }
 
-    readonly deployEnd=PACE.deploymentTicks;
+    deployEnd:number=PACE.deploymentTicks;
+    readonly stations=new Map<number,{x:number;y:number}>();
     rearGuard:[number|null,number|null]=[null,null];
     plans!: [BattlePlan,BattlePlan];
     private legacy?: LegacyDirector;
@@ -159,13 +179,16 @@ export class SimWorld {
     reinforcement: Reinforcement | null = null; openingOdds = .5;
     constructor(scale: Scale = 1200, seed = 1815, readonly legacySide:Faction|null=null) { this.reset(scale, seed); }
 
-    reset(scale: Scale = this.scale, seed = this.seed) {
+    reset(scale: Scale = this.scale, seed = this.seed, scenario:Scenario=freshScenario()) {
         if (!simulationScales.includes(scale)) throw new RangeError('Unsupported army scale');
+        this.stations.clear();
         this.commands.clear();
         this.replayConfig = undefined;
-        this.controller = ['ai','ai'];
+        this.scenario=structuredClone(scenario);
+        this.controller=[...scenario.controls];
+        this.previousControl=[...this.controller];
         this.autoFire = this.autoSquare = true;
-        this.configMask = 12;
+        this.configMask = 3;
         this.configChanges = [];
         this.sight=new BoardSight();this.ballistics=new Ballistics();this.earthworks.reset();this.scale = scale; this.seed = seed >>> 0; this.rng.state = this.seed;
         this.stationaryFrames=this.flips=this.toggles=this.slotMoves=0; this.tick = 0; this.winner = null; this.ended = false; this.endTick = -1; this.reason = '';
@@ -181,12 +204,20 @@ export class SimWorld {
         this.posture = [stance(this.generals[0].trait), stance(this.generals[1].trait)];
         if (this.posture[0] === 'defend' && this.posture[1] === 'defend') this.posture[this.rng.int(0, 1)] = 'attack';
         const defender: Faction | -1 = this.posture[0] === 'defend' ? 0 : this.posture[1] === 'defend' ? 1 : -1;
-        this.layout = createCampaignLayout(this.rng, defender); setLayout(this.layout);this.crowd.reset(this.layout);
+        this.layout = createCampaignLayout(this.rng, defender); if(scenario.map==='plain'){
+            const l=this.layout;
+            l.farms=[];l.farm=null;l.farmOwner=-1;l.woods=[];l.roads=[];l.bridges=[];l.river={points:[],width:0};
+            l.objectives=l.objectives.filter(o=>o.kind==='ridge').map((o,id)=>({...o,id}));
+        }
+        if(scenario.weather!=='random')this.weather=scenario.weather;
+        setLayout(this.layout);this.crowd.reset(this.layout);
         this.marchRoutes=new MarchRoutes(this.layout);
         this.marchCohesion.reset();
-        for (const f of [0, 1] as const) this.deploy(f, scale / 2);
+        if(scenario.mode==='sandbox')this.deploySandbox(scenario);
+        else for (const f of [0, 1] as const) this.deploy(f, scale / 2);
+        for(const o of scenario.orders)this.stations.set(o.company,{x:o.x*WIDTH,y:o.y*HEIGHT});
         this.reinforcement = null;
-        if (this.rng.next() < .42) {
+        if (scenario.mode!=='sandbox' && this.rng.next() < .42) {
             const f = this.rng.int(0, 1) as Faction;
             this.reinforcement = { faction: f, tick: this.rng.int(10000, 18000), arrived: false, count: Math.round(scale / 2 * .16),
                 name: f ? '普鲁士比洛军' : '格鲁希元帅的右翼军' };
@@ -202,17 +233,17 @@ export class SimWorld {
             this.rng.state=next;
         }
         this.logistics.reset(this);this.objectives.reset();
-        this.hash.rebuild(this.units);
+        this.hash.rebuild([]);
         this.openingOdds = this.odds();
 
     }
-    private company(f: Faction, kind: Kind, name: string, line: number, n: number, x: number, y: number, formation: Formation, order: Order, ranks: number) {
+    private company(f: Faction, kind: Kind, name: string, line: number, n: number, x: number, y: number, formation: Formation, order: Order, ranks: number, chosen?:Company['variant']) {
         const trait = this.generals[f].trait, face = f ? -1 : 1;
         const type=unitTypes[kind];
         const ordinal=this.companies.filter(c=>c.faction===f && c.kind===kind).length;
-        const variant=selectVariant(kind,f,line,ordinal);
+        const variant=chosen===undefined?selectVariant(kind,f,line,ordinal):chosen;
         const pace=variant?variants[variant].pace:1;
-        if(variant)name+=' · '+variants[variant].name[f];
+        if(variant && chosen===undefined)name+=' · '+variants[variant].name[f];
         let base = type.morale + this.rng.int(-7, 7);
         if (trait === 'aggressive') base += 4;
         if (trait === 'steadfast' && type.group!=='mounted') base += 9;
@@ -242,6 +273,46 @@ export class SimWorld {
         c.ammo+=u.ammo;c.members.push(u); c.alive++; c.peak++;
         this.units.push(u); this.alive[c.faction]++;
         return u;
+    }
+    private createBat(f:Faction, kind: Kind, name: string, lineNo: number, comps: Company[], bx: number, by: number, order: Order): Battalion {
+        const face=f?-1:1;
+        const bid = this.battalions.length;
+        const sec = Math.max(0, Math.min(2, Math.floor(by * 3 / HEIGHT))) as 0 | 1 | 2;
+        const b: Battalion = {
+            id: bid, faction: f, kind, name, sector: sec, line: lineNo,
+            companies: comps.map(c => c.id), skirmishers: [],
+            x: bx, y: by, hx: face, hy: 0, gx: bx, gy: by, homeX: bx, homeY: by,
+            order, fireMode: f === 1 ? 'platoon' : 'rank',
+            target: -1, targetCompany: -1,
+            fireSeq: 0, nextFireAt: 0, firingSince: -1, firstVolleyCount: 0,
+            stoppedAt: -1, aligned: false, closing: false,
+            smoke: 0, initialAmmo: comps.reduce((s, c) => s + c.ammo, 0),
+            refusedLeft: false, refusedRight: false, firstChargeAt: -1
+        };
+        this.battalions.push(b);
+        comps.forEach((c, idx) => {
+            c.battalion = bid; c.battalionSlot = idx; c.line = lineNo; c.order = order; c.sector = sec;
+        });
+        return b;
+    }
+
+    private deploySandbox(s:Scenario){
+        for(const [index,p] of s.placements.entries()){
+            const {kind,faction:f,variant}=p, spec=unitTypes[kind];
+            const battalion=(spec.group==='line'||spec.group==='guard')&&!variant;
+            const count=battalion?4:1, companies:Company[]=[];
+            const x=Math.min(WIDTH-180,Math.max(180,p.x*WIDTH));
+            const y=Math.min(HEIGHT-450,Math.max(450,p.y*HEIGHT));
+            const label=(variant?variants[variant].name[f]:names[kind])+' '+(index+1);
+            for(let i=0;i<count;i++){
+                const cy=y+(i-(count-1)/2)*200;
+                const formation=spec.group==='mounted'?'diamond':spec.group==='artillery'?'battery':variant?'skirmish':'line';
+                const line=spec.group==='mounted'?3:spec.group==='artillery'?4:0;
+                const c=this.company(f,kind,label,line,spec.capacity,x,cy,formation,'hold',f?2:3,variant);
+                companies.push(c);this.stations.set(c.id,{x,y:cy});this.start[f]+=c.alive;
+            }
+            if(battalion)this.createBat(f,kind,label,0,companies,x,y,'hold');
+        }
     }
     private deploy(f: Faction, total: number) {
         const g = this.generals[f], trait = g.trait, face = f ? -1 : 1, defending = this.layout.ridgeOwner === f;
@@ -300,31 +371,11 @@ export class SimWorld {
         const firstBatN = Math.max(1, Math.ceil(lineBatGroups.length * 0.65));
         const secondBatN = lineBatGroups.length - firstBatN;
         const lineBattalions: Battalion[] = [];
-        const createBat = (kind: Kind, name: string, lineNo: number, comps: Company[], bx: number, by: number, order: Order): Battalion => {
-            const bid = this.battalions.length;
-            const sec = Math.max(0, Math.min(2, Math.floor(by * 3 / HEIGHT))) as 0 | 1 | 2;
-            const b: Battalion = {
-                id: bid, faction: f, kind, name, sector: sec, line: lineNo,
-                companies: comps.map(c => c.id), skirmishers: [],
-                x: bx, y: by, hx: face, hy: 0, gx: bx, gy: by, homeX: bx, homeY: by,
-                order, fireMode: f === 1 ? 'platoon' : 'rank',
-                target: -1, targetCompany: -1,
-                fireSeq: 0, nextFireAt: 0, firingSince: -1, firstVolleyCount: 0,
-                stoppedAt: -1, aligned: false, closing: false,
-                smoke: 0, initialAmmo: comps.reduce((s, c) => s + c.ammo, 0),
-                refusedLeft: false, refusedRight: false, firstChargeAt: -1
-            };
-            this.battalions.push(b);
-            comps.forEach((c, idx) => {
-                c.battalion = bid; c.battalionSlot = idx; c.line = lineNo; c.order = order; c.sector = sec;
-            });
-            return b;
-        };
         lineBatGroups.forEach((group, bi) => {
             const first = bi < firstBatN, k = first ? bi : bi - firstBatN, m = first ? firstBatN : secondBatN;
             const y = CY + (k - (m - 1) / 2) * (band / Math.max(1, m));
             const x = frontX(y) - face * (first ? 0 : 500);
-            const b = createBat('line_infantry', f ? `第${bi + 1}步兵营` : `第${bi + 1}战列步兵营`, first ? 0 : 1, group, x, y, 'hold');
+            const b = this.createBat(f,'line_infantry', f ? `第${bi + 1}步兵营` : `第${bi + 1}战列步兵营`, first ? 0 : 1, group, x, y, 'hold');
             lineBattalions.push(b);
         });
         // 将轻步兵/来复枪连配属给一线战列步兵营（若无一线营则配给第一个营）
@@ -351,7 +402,7 @@ export class SimWorld {
         guardBatGroups.forEach((group, bi) => {
             const y = CY + (bi - (guardBatGroups.length - 1) / 2) * 900;
             const x = frontX(y) - face * 720;
-            createBat('guard_grenadier', f ? `第${bi + 1}近卫步兵营` : `老近卫军第${bi + 1}掷弹兵营`, 2, group, x, y, 'reserve');
+            this.createBat(f,'guard_grenadier', f ? `第${bi + 1}近卫步兵营` : `老近卫军第${bi + 1}掷弹兵营`, 2, group, x, y, 'reserve');
         });
         // 骑兵分列两翼（默认菱形队形准备冲锋）
         let cavNum = this.rng.int(1, 9);
@@ -454,14 +505,14 @@ export class SimWorld {
         if (rf && !rf.arrived && this.tick >= rf.tick && this.winner === null && !this.broken[rf.faction]) this.arrive(rf);
         this.logistics.step(this);
         if(profile)phaseStart=recordPhase(profile,'hash+logistics',phaseStart);
-        if (this.tick % 30 === 1 && this.winner === null){
+        if ((this.tick===this.deployEnd+1 || this.tick % 30 === 1) && this.winner === null){
             this.sight.scan(this);
             this.director.update(this);
             if(this.legacy && this.legacySide!==null && this.controller[this.legacySide]==='ai' && !this.broken[this.legacySide])this.legacy.army(this,this.legacySide);
         }
         if(profile)phaseStart=recordPhase(profile,'director',phaseStart);
         updateBattalions(this);
-        for (let i = this.tick % 6; i < this.companies.length; i += 6) updateCompany(this, this.companies[i]);
+        for (let i = this.tick % 6; i < this.companies.length; i += 6) if(this.controller[this.companies[i].faction]!=='none')updateCompany(this, this.companies[i]);
         for(const c of this.companies) if(c.status!=='gone' && c.status!=='rout'){c.x+=c.vx/30;c.y+=c.vy/30;}
         if(profile)phaseStart=recordPhase(profile,'companies',phaseStart);
         resolveRounds(this);
@@ -472,7 +523,7 @@ export class SimWorld {
             u.px=u.x; u.py=u.y;
             if (u.hp <= 0) continue;
             const c=this.companies[u.company], face=u.face, pose=u.pose;
-            advance(this,u);
+            if(this.controller[u.faction]!=='none')advance(this,u);
             if(!c.engaged && c.status!=='rout' && c.formUntil<=this.tick && c.vx===0 && c.vy===0){
                 this.stationaryFrames++;
                 if(face!==u.face)this.flips++;

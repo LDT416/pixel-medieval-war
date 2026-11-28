@@ -32,14 +32,14 @@ export class TacticalMiniMap {
         const ctx=this.ctx,W=this.canvas.width,H=this.canvas.height,sx=W/this.mapWidth,sy=H/this.mapHeight;
         ctx.drawImage(this.arena.mapSheet,0,0,W,H);
         for(const c of w.companies){
-            if(!c.alive||c.status==='gone')continue;
+            if(!c.alive||c.status==='gone'||c.x<0||c.x>w.layout.width)continue;
             ctx.fillStyle=c.faction?'#8c2925':'#234b83';ctx.fillRect(Math.round(c.x*sx)-1,Math.round(c.y*sy)-1,3,3);
         }
-        for(const v of w.logistics.wagons)if(!v.destroyed){
+        for(const v of w.logistics.wagons)if(w.tick>=w.deployEnd && !v.destroyed){
             ctx.fillStyle=v.faction?'#823a32':'#324e73';
             ctx.fillRect(v.x*sx-3,v.y*sy-2,6,4);ctx.fillStyle='#eadfab';ctx.fillRect(v.x*sx-2,v.y*sy-.5,4,1);
         }
-        for(const rider of w.logistics.couriers){
+        for(const rider of w.logistics.couriers)if(w.tick>=w.deployEnd){
             const x=rider.x*sx,y=rider.y*sy;ctx.fillStyle='#fff1bb';ctx.strokeStyle=rider.faction?'#823a32':'#324e73';
             ctx.beginPath();ctx.moveTo(x,y-3);ctx.lineTo(x+3,y+2);ctx.lineTo(x-3,y+2);ctx.closePath();ctx.fill();ctx.stroke();
         }

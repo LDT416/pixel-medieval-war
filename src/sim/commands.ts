@@ -4,6 +4,7 @@ import {unitTypes} from './units/unitTypes';
 import {setupTicks} from './units/roster';
 import {setFormation} from './strategy';
 import type {SimWorld} from './world';
+import type {Control} from './scenario';
 
 const kinds = ['move','attack','halt','hold','formation','fireMode','charge','retreat','face','limber','unlimber'] as const;
 const fireModes = ['volley','platoon','rank','free','holdFire'] as const;
@@ -20,9 +21,18 @@ export interface Command {
     unitKind: UnitKind;
     units: number[];
     kind: CommandKind;
-    x?: number; y?: number; facing?: number;
+    x?: number; y?: number; facing?: number; width?:number; run?:boolean; keepSpacing?:boolean;
     target?: number; targetKind?: UnitKind;
     formation?: Formation; fireMode?: FireMode;
+}
+
+export type PlayerCommand=Omit<Command,'tick'|'faction'|'source'|'kind'> & {
+    kind:CommandKind|'withdraw'|'holdFire'|'fireAtWill'; enabled?:boolean;
+};
+export function nextCommand(faction:Faction,tick:number,cmd:PlayerCommand):Command{
+    const kind=cmd.kind==='withdraw'?'retreat':cmd.kind==='fireAtWill'||cmd.kind==='holdFire'?'fireMode':cmd.kind;
+    const fireMode=cmd.kind==='holdFire'||cmd.kind==='fireAtWill'&&cmd.enabled===false?'holdFire':cmd.kind==='fireAtWill'?'free':cmd.fireMode;
+    return {...cmd,kind,tick,faction,fireMode};
 }
 
 export interface IntentPatch {
@@ -34,11 +44,12 @@ export interface IntentRecord {
     source: 'ai'; kind: 'intent'; patch: IntentPatch;
 }
 export interface ConfigRecord {
-    tick: number; kind: 'config'; controller: [Controller, Controller]; autoFire: boolean; autoSquare: boolean;
+    tick: number; kind: 'config'; controller: [Control,Control]; autoFire: boolean; autoSquare: boolean;
 }
 export type CommandRecord = (Command & {source: Controller}) | IntentRecord | ConfigRecord;
 export type CommandResult = {ok:true} | {ok:false; reason:string};
 export interface UnitIntent {
+    run?:boolean;
     movement?: 'hold' | 'move' | 'retreat' | 'attack' | 'charge';
     x?: number; y?: number; facing?: number; formation?: Formation;
     fireMode?: FireMode; limbered?: boolean;
@@ -93,6 +104,7 @@ function invalidCommand(w: SimWorld, cmd: Command, due: boolean): string | undef
             cmd.y! < 0 || cmd.y! >= w.layout.height) return 'Destination must be inside the map';
     }
     if ((cmd.kind === 'face' || cmd.facing !== undefined) && !Number.isFinite(cmd.facing)) return 'Expected finite facing angle';
+    if(cmd.width!==undefined && (!Number.isFinite(cmd.width)||cmd.width<=0))return 'Invalid frontage';
     if (cmd.kind === 'formation' && !cmd.formation) return 'Expected formation';
     if ((cmd.kind === 'fireMode' || cmd.fireMode !== undefined) && !fireModes.includes(cmd.fireMode!)) return 'Unknown fire mode';
     for (const id of cmd.units) {
@@ -113,7 +125,7 @@ function remember(unit: Unit, cmd: Command, x?: number, y?: number) {
     switch (cmd.kind) {
         case 'halt': case 'hold': case 'move': case 'retreat':
             state.movement = cmd.kind === 'halt' ? 'hold' : cmd.kind;
-            state.x = x; state.y = y; state.facing = cmd.facing;
+            state.run=cmd.run??false; state.x = x; state.y = y; state.facing = cmd.facing;
             break;
         case 'attack': case 'charge':
             state.movement = cmd.kind; state.x = undefined; state.y = undefined; state.facing = cmd.facing;
@@ -129,7 +141,7 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
     const x = cmd.x === undefined ? unit.x : Math.max(0, Math.min(w.layout.width - 1, cmd.x + dx));
     const y = cmd.y === undefined ? unit.y : Math.max(0, Math.min(w.layout.height - 1, cmd.y + dy));
     remember(unit, cmd, x, y);
-    if (cmd.facing !== undefined) { unit.hx = Math.cos(cmd.facing); unit.hy = Math.sin(cmd.facing); }
+
     switch (cmd.kind) {
         case 'halt': case 'hold': case 'move': case 'retreat':
             applyIntent(unit, {order: cmd.kind === 'move' ? 'advance' : cmd.kind === 'retreat' ? 'rally' : 'hold',
@@ -149,6 +161,23 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
     if (isBattalion(unit)) {
         if (cmd.kind === 'move' || cmd.kind === 'attack' || cmd.kind === 'charge') { unit.stoppedAt = -1; unit.aligned = false; }
     } else {
+        if(cmd.width!==undefined){
+            unit.frontage=cmd.width;unit.slotGeometry=undefined;
+            unit.ranks=Math.max(2,Math.min(4,Math.round(unit.capacity/(1+cmd.width/13))));
+            if(unit.formation==='line'){
+                unit.files=Math.ceil(unit.capacity/unit.ranks);
+                const facing=cmd.facing??Math.atan2(unit.hy,unit.hx),hx=Math.cos(facing),hy=Math.sin(facing);
+                // Assign the nearest rank, then keep soldiers in lateral order within each rank.
+                const roster=[...unit.members].sort((a,b)=>(b.x-a.x)*hx+(b.y-a.y)*hy);
+                for(let row=0;row<roster.length;row+=unit.files){
+                    roster.slice(row,row+unit.files).sort((a,b)=>(b.x-a.x)*hy+(a.y-b.y)*hx)
+                        .forEach((u,i)=>{u.slot=row+i;});
+                }
+            }
+        }
+        if(artillery(unit)&&cmd.kind==='move'&&!unit.limbered){
+            unit.limbered=true;unit.deployUntil=w.tick+setupTicks(unit);
+        }
         if (cmd.formation !== undefined) setFormation(w, unit, cmd.formation);
         if ((cmd.kind === 'limber' || cmd.kind === 'unlimber') && unit.limbered !== (cmd.kind === 'limber')) {
             unit.limbered = cmd.kind === 'limber'; unit.deployUntil = w.tick + setupTicks(unit);
@@ -160,11 +189,21 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
 
 export function applyCommand(w: SimWorld, cmd: Command) {
     const target = targetCompany(w, cmd);
-    for (const id of cmd.units) {
-        const unit = lookup(w, cmd.unitKind, id)!;
-        applyToUnit(w, cmd, unit, target);
-        if (isBattalion(unit)) {
-            for (const c of members(w,unit)) applyToUnit(w, cmd, c, target, c.x - unit.x, c.y - unit.y);
+    const units=cmd.units.map(id=>lookup(w,cmd.unitKind,id)!);
+    const cx=units.reduce((sum,u)=>sum+u.x,0)/units.length,cy=units.reduce((sum,u)=>sum+u.y,0)/units.length;
+    for(const unit of units){
+        const dx=cmd.keepSpacing===false?0:unit.x-cx,dy=cmd.keepSpacing===false?0:unit.y-cy;
+        applyToUnit(w,cmd,unit,target,dx,dy);
+        if(!isBattalion(unit))continue;
+        const companies=members(w,unit);
+        const facing=cmd.facing??Math.atan2(unit.hy,unit.hx);
+        const width=cmd.width===undefined?undefined:cmd.width/companies.length;
+        if(width!==undefined)companies.sort((a,b)=>(b.x-a.x)*Math.sin(facing)+(a.y-b.y)*Math.cos(facing));
+        for(const [index,c] of companies.entries()){
+            const offset=(index-(companies.length-1)/2)*(width??0);
+            applyToUnit(w,{...cmd,width},c,target,
+                dx+(width===undefined?c.x-unit.x:-Math.sin(facing)*offset),
+                dy+(width===undefined?c.y-unit.y:Math.cos(facing)*offset));
         }
     }
 }
@@ -176,7 +215,7 @@ type ExternalRecord = Command & {source: Controller};
 function copyCommand(cmd: Command): ExternalRecord {
     return {
         tick:cmd.tick, faction:cmd.faction, source:cmd.source ?? 'player', unitKind:cmd.unitKind,
-        units:[...cmd.units], kind:cmd.kind, x:cmd.x, y:cmd.y, facing:cmd.facing,
+        units:[...cmd.units], kind:cmd.kind, width:cmd.width,run:cmd.run,keepSpacing:cmd.keepSpacing, x:cmd.x, y:cmd.y, facing:cmd.facing,
         target:cmd.target, targetKind:cmd.targetKind, formation:cmd.formation, fireMode:cmd.fireMode
     };
 }

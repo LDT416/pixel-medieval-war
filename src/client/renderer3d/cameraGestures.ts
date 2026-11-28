@@ -5,6 +5,7 @@ interface GestureCamera {
     zoom:(d:number)=>void;
     move:(x:number,z:number)=>void;
     touch:()=>void;
+    rotate:(angle:number)=>void;
 }
 export function viewElevation(distance:number){
     const t=Math.min(1,Math.max(0,(distance-300)/600));return (39+32*t*t*(3-2*t))*Math.PI/180;
@@ -56,7 +57,10 @@ export class CameraGestures{
     };
     private move=(e:PointerEvent)=>{
         if(!this.fingers.has(e.pointerId))return;
+        const angle=()=>{const [a,b]=this.fingers.values();return b?Math.atan2(b.y-a.y,b.x-a.x):0;};
+        const before=angle();
         const prev=this.pair();this.fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});const next=this.pair();
+        if(this.fingers.size===2)this.camera.rotate(angle()-before);
         const d=this.camera.distance(),zoom=next.span>2&&prev.span>2?this.camera.clampZoom(d*prev.span/next.span):d;
         const from=this.offset(prev.p,d),to=this.offset(next.p,zoom);
         const dx=from.x-to.x,dz=from.z-to.z;

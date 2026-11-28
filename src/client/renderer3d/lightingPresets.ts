@@ -24,6 +24,13 @@ export class BattlefieldLight {
         const sky=new T.Mesh(new T.SphereGeometry(850,20,12),this.skyMat);sky.renderOrder=-5;
         scene.add(this.sun,this.sun.target,this.hemi,sky,...this.flashes);this.set('golden');
     }
+    setTime(time:'morning'|'noon'|'evening'){
+        if(time==='noon')this.direction.set(-.12,1,.18);
+        else if(time==='evening')this.direction.set(.85,.34,-.44);
+        else this.direction.set(-.8,.56,.54);
+        this.direction.normalize();this.right.crossVectors(new T.Vector3(0,1,0),this.direction).normalize();
+        this.up.crossVectors(this.direction,this.right);
+    }
     set(mode:Lighting){
         const p=presets[mode];this.mode=mode;this.rim.setHex(p.rim);
         this.sun.color.setHex(p.sun);this.sun.intensity=p.power;

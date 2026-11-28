@@ -1,3 +1,4 @@
+import {WIDTH} from '../../sim/maps';
 import * as T from 'three';
 import {PACE} from '../../sim/scale';
 import type {Company,Soldier} from '../../sim/arenaTypes';
@@ -62,6 +63,8 @@ export class Standees {
             const c=companies[u.company];
             const offset=u.officer && u.hp>0 && !c.engaged && c.status!=='rout' && (c.formation==='line'||c.formation==='column');
             const ox=offset?c.hx*6+c.hy*13:0,oy=offset?c.hy*6-c.hx*13:0;
+            const entryX=u.px+(u.x-u.px)*alpha;
+            if(entryX<0 || entryX>WIDTH)continue;
             const x=toX(ox+u.px+(u.x-u.px)*alpha),z=toZ(oy+u.py+(u.y-u.py)*alpha),h=terrainHeight(x,z);
             let state=this.unitGroups.get(u);
             if(!state){

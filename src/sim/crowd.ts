@@ -5,6 +5,8 @@ import type {Layout} from './maps';
 import {treesFor} from './sceneryLayout';
 
 const CELL=40,MAX_PUSH=1.5;
+// Extra columns hold arriving formations outside both map edges.
+const ENTRY_COLUMNS=16;
 // Every new arrival searches the same spiral. Keep the exact offsets used by the original search.
 const anchorX=new Float64Array(500),anchorY=new Float64Array(500);
 for(let i=0;i<anchorX.length;i++){
@@ -43,7 +45,7 @@ export class Crowd {
     private restCheckedAt:number[]=[];
     private nearWall:Uint8Array=new Uint8Array();
     reset(l:Layout){
-        this.layout=l;this.columns=Math.ceil(l.width/CELL)+2;
+        this.layout=l;this.columns=Math.ceil(l.width/CELL)+2+2*ENTRY_COLUMNS;
         this.changed=new Float64Array(this.columns*(Math.ceil(l.height/CELL)+2));
         this.nearWall=new Uint8Array(this.changed.length);this.clock=0;
         this.fixedAt=[];this.fixedGoalX=[];this.fixedGoalY=[];this.fixedLimit=[];this.blockers=[];
@@ -54,7 +56,7 @@ export class Crowd {
         const add=(o:Obstacle)=>{
             for(let j=Math.floor((o.y-o.halfY-14)/CELL);j<=Math.floor((o.y+o.halfY+14)/CELL);j++)
                 for(let i=Math.floor((o.x-o.halfX-14)/CELL);i<=Math.floor((o.x+o.halfX+14)/CELL);i++){
-                    const key=j*this.columns+i,list=this.scenery[key];
+                    const key=j*this.columns+i+ENTRY_COLUMNS,list=this.scenery[key];
                     if(list)list.push(o);else this.scenery[key]=[o];
                     for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++)this.nearWall[key+dj*this.columns+di]=1;
                 }
@@ -69,7 +71,7 @@ export class Crowd {
             for(const y of [-2.18,2.18])rect(-4.62,y,.25,2.55);
         }
     }
-    private key(x:number,y:number){return Math.floor(y/CELL)*this.columns+Math.floor(x/CELL);}
+    private key(x:number,y:number){return Math.floor(y/CELL)*this.columns+Math.floor(x/CELL)+ENTRY_COLUMNS;}
     private invalidate(key:number){
         const version=++this.clock, cols=this.columns, cells=this.changed;
         for(let start=key-cols-1;start<=key+cols-1;start+=cols){
@@ -127,7 +129,7 @@ export class Crowd {
         const left=Math.floor((x-reach)/CELL),right=Math.floor((x+reach)/CELL);
         const top=Math.floor((y-reach)/CELL),bottom=Math.floor((y+reach)/CELL);
         for(let row=top;row<=bottom;row++)for(let col=left;col<=right;col++){
-            const bin=this.bins[row*this.columns+col];if(!bin)continue;
+            const bin=this.bins[row*this.columns+col+ENTRY_COLUMNS];if(!bin)continue;
             for(const v of bin){
                 if(v===u)continue;
                 const limit=u.body.a+v.body.a;
@@ -181,7 +183,7 @@ export class Crowd {
         let clearance=1;
         const rows=Math.floor((y+radius)/CELL),cols=Math.floor((x+radius)/CELL);
         for(let j=Math.floor((y-radius)/CELL);j<=rows;j++)for(let i=Math.floor((x-radius)/CELL);i<=cols;i++){
-            const bin=this.bins[j*this.columns+i];if(!bin)continue;
+            const bin=this.bins[j*this.columns+i+ENTRY_COLUMNS];if(!bin)continue;
             for(const v of bin){
                 if(v===u)continue;
                 const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],limit=ua+v.body.a,d2=dx*dx+dy*dy;
@@ -286,7 +288,8 @@ export class Crowd {
                 if(parked)u.moving=false;
                 u.px=x;u.py=y;u.vx=0;u.vy=0;continue;
             }
-            const maxStep=(c.sprintUntil>w.tick?235:Math.max(114,u.speed))*1.05/30;
+            const entry=w.tick<=w.deployEnd;
+            const maxStep=(entry?u.speed:c.sprintUntil>w.tick?235:Math.max(114,u.speed))*1.05/30;
             if(this.fixedGoalX[u.id]===goalX && this.fixedGoalY[u.id]===goalY &&
                 this.fixedLimit[u.id]===maxStep && (this.fixedAt[u.id]===stamp ||
                 (this.witnessesUnchanged(u.id) && this.clearance(w,u,x,y,true)>=0))){
@@ -329,7 +332,12 @@ export class Crowd {
                 }
                 if(best<0 && weight(u,c))this.separate(w,u,c,nearWall);
             }
-            u.x=Math.max(2,Math.min(this.layout.width-2,u.x));u.y=Math.max(2,Math.min(this.layout.height-2,u.y));
+            if(entry){
+                // An obstacle correction and a stride share the same per-tick movement budget.
+                const travel=Math.hypot(u.x-x,u.y-y);
+                if(travel>maxStep){u.x=x+(u.x-x)*maxStep/travel;u.y=y+(u.y-y)*maxStep/travel;}
+            }else u.x=Math.max(2,Math.min(this.layout.width-2,u.x));
+            u.y=Math.max(2,Math.min(this.layout.height-2,u.y));
             if(this.key(u.x,u.y)!==k){const list=this.bins[k];list.splice(list.indexOf(u),1);this.insert(u);}
             const moved=Math.hypot(u.x-x,u.y-y);
             if(moved){
