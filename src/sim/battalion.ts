@@ -1,4 +1,4 @@
-import {applyIntent} from './commands';
+import {applyIntent, commandIntent, setFrontage, setIntentCoords} from './commands';
 import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted} from './units/abilities';
 import type {Battalion, Company, Soldier} from './arenaTypes';
 import type {SimWorld} from './world';
@@ -26,6 +26,10 @@ export function activeCompanies(w: SimWorld, b: Battalion): Company[] {
 
 export function companyHalfWidth(c: Company): number {
     const effFiles = Math.max(1, c.files - 2 * c.margin);
+    if (c.frontage && (c.formation === 'line' || c.formation === 'column' || c.formation === 'battery')) {
+        const denom = Math.max(1, c.files - 1);
+        return Math.max(12, c.frontage * 0.5 * Math.max(1, effFiles - 1) / denom);
+    }
     return Math.max(12, (effFiles - 1) * LINE_SPACING * 0.5);
 }
 
@@ -203,7 +207,7 @@ export function meetsAssaultConditions(w: SimWorld, b: Battalion, tBat: Battalio
 }
 
 /** 检测侧翼 60°～120° 方向、距离 < 800px 的敌军，触发端连钩形转向（D5）。 */
-function updateFlankRefusal(w: SimWorld, b: Battalion, comps: Company[]) {
+function updateFlankRefusal(w: SimWorld, b: Battalion, comps: Company[], isAi: boolean) {
     if (comps.length < 2) {
         b.refusedLeft = false; b.refusedRight = false;
         for (const c of comps) c.refuseAngle = 0;
@@ -243,7 +247,8 @@ function updateFlankRefusal(w: SimWorld, b: Battalion, comps: Company[]) {
         }
         b.refusedLeft = true;
         left.refuseAngle = diff;
-        w.applyAiIntent(left, {target: leftThreat.id});
+        if (isAi) w.applyAiIntent(left, {target: leftThreat.id});
+        else left.target = leftThreat.id;
     } else {
         b.refusedLeft = false;
         left.refuseAngle = 0;
@@ -259,7 +264,8 @@ function updateFlankRefusal(w: SimWorld, b: Battalion, comps: Company[]) {
         }
         b.refusedRight = true;
         right.refuseAngle = diff;
-        w.applyAiIntent(right, {target: rightThreat.id});
+        if (isAi) w.applyAiIntent(right, {target: rightThreat.id});
+        else right.target = rightThreat.id;
     } else {
         b.refusedRight = false;
         right.refuseAngle = 0;
@@ -275,6 +281,7 @@ function updateBattalionSkirmishers(w: SimWorld, b: Battalion, comps: Company[])
 
     for (let i = 0; i < skirms.length; i++) {
         const sc = skirms[i];
+        if (sc.entering) continue;
         if (sc.formation !== 'skirmish' && sc.formation !== 'square') setFormation(w, sc, 'skirmish');
         // 检查敌步兵 600px / 敌骑兵 900px 威胁，或本营当前停下准备对射/发起冲锋时退回营后让出火线
         const batStopped = b.stoppedAt >= 0 && Math.hypot(b.gx - b.x, b.gy - b.y) <= 28;
@@ -294,118 +301,180 @@ function updateBattalionSkirmishers(w: SimWorld, b: Battalion, comps: Company[])
         const px = Math.max(120, Math.min(WIDTH - 120, b.x + b.hx * fwd + tx * lat));
         const py = Math.max(120, Math.min(HEIGHT - 120, b.y + b.hy * fwd + ty * lat));
         applyIntent(sc, {homeX:px, homeY:py, order:'hold'});
+        setIntentCoords(sc, px, py);
         // 散兵在推进前出时保持在营前 315~485px，偏离该区间先快速归位再自由点射
         const curFwd = (sc.x - b.x) * b.hx + (sc.y - b.y) * b.hy;
         const catchingUp = !retreat && (curFwd < 325 || curFwd > 475);
-        if (!catchingUp && sc.formation === 'skirmish' && !sc.engaged && sc.ammo > 0 && w.tick >= sc.reloadAt) {
+        if (!catchingUp && commandIntent(b)?.fireMode !== 'holdFire' && sc.formation === 'skirmish' && !sc.engaged && sc.ammo > 0 && w.tick >= sc.reloadAt) {
             skirmishFire(w, sc);
         }
     }
 }
 
-/** 营级大脑：每 6 帧更新机动、队形、侧翼拒止与散兵协同；每帧检查精准 3 tick 齐射口令。 */
+/** 营级大脑（决策层仅 AI，操典与执行层 AI/玩家 100% 共享）：每 6 帧对齐协同，每帧检查 3 tick 齐射窗口。 */
 export function updateBattalions(w: SimWorld) {
     for (let bi = 0; bi < w.battalions.length; bi++) {
         const b = w.battalions[bi];
+        const controller = w.controller[b.faction];
         const fullUpdate = (w.tick + bi) % 6 === 0;
-        if (w.controller[b.faction] !== 'ai') {
-            // Player-controlled companies execute their own orders. The battalion is their reported position.
-            if (fullUpdate) {
-                const comps = activeCompanies(w, b);
-                if (comps.length) {
-                    b.x = comps.reduce((sum, c) => sum + c.x, 0) / comps.length;
-                    b.y = comps.reduce((sum, c) => sum + c.y, 0) / comps.length;
-                }
+        const comps = activeCompanies(w, b);
+        if (controller === 'none') {
+            if (fullUpdate && comps.length) {
+                b.x = comps.reduce((sum, c) => sum + c.x, 0) / comps.length;
+                b.y = comps.reduce((sum, c) => sum + c.y, 0) / comps.length;
             }
             continue;
         }
-        const wantFire = w.tick >= b.nextFireAt && b.order !== 'assault' && b.order !== 'rally';
-        if (!fullUpdate && !wantFire) continue;
-        const comps = activeCompanies(w, b);
         if (!comps.length) {
             if (fullUpdate) updateBattalionSkirmishers(w, b, comps);
             else b.nextFireAt = w.tick + 18;
             continue;
         }
+        const readyComps = comps.filter(c => !c.entering);
+        if (!readyComps.length) {
+            if (fullUpdate) {
+                b.x = comps.reduce((sum, c) => sum + c.x, 0) / comps.length;
+                b.y = comps.reduce((sum, c) => sum + c.y, 0) / comps.length;
+                b.hx = comps[0].hx; b.hy = comps[0].hy;
+            }
+            continue;
+        }
+        const isAi = controller === 'ai';
+        const bIntent = commandIntent(b);
+        const wantFire = w.tick >= b.nextFireAt && b.order !== 'assault' && b.order !== 'rally';
+        if (!fullUpdate && !wantFire) continue;
+
         if (fullUpdate) {
-            // 1. 硝烟消散
+            // 1. 硝烟消散（共享）
             b.smoke = Math.max(0, b.smoke - (w.weather === 'fog' ? 0.012 : 0.024));
-            for (const c of comps) c.smoke = Math.max(c.smoke, b.smoke);
+            for (const c of readyComps) c.smoke = Math.max(c.smoke, b.smoke);
 
-            // 2. 同步营命令：如果外部（传令兵/AI/测试脚本）改了营内过半连的命令，同步到营
-            const assaultCount = comps.filter(c => c.order === 'assault').length;
-            const advanceCount = comps.filter(c => c.order === 'advance').length;
-            const rallyCount = comps.filter(c => c.order === 'rally').length;
-            if (rallyCount >= Math.ceil(comps.length * 0.5)) { w.applyAiIntent(b, {order: 'rally'}); b.closing = false; }
-            else if (assaultCount > 0) { w.applyAiIntent(b, {order: 'assault'}); b.closing = false; }
-            else if (advanceCount >= Math.ceil(comps.length * 0.5) && b.order !== 'advance') { w.applyAiIntent(b, {order: 'advance'}); }
+            // 2. 决策层（仅 AI）：如果传令兵或 AI 修改了营内过半连命令，同步到营
+            if (isAi) {
+                const assaultCount = readyComps.filter(c => c.order === 'assault').length;
+                const advanceCount = readyComps.filter(c => c.order === 'advance').length;
+                const rallyCount = readyComps.filter(c => c.order === 'rally').length;
+                if (rallyCount >= Math.ceil(readyComps.length * 0.5)) { w.applyAiIntent(b, {order: 'rally'}); b.closing = false; }
+                else if (assaultCount > 0) { w.applyAiIntent(b, {order: 'assault'}); b.closing = false; }
+                else if (advanceCount >= Math.ceil(readyComps.length * 0.5) && b.order !== 'advance') { w.applyAiIntent(b, {order: 'advance'}); }
+            }
 
-            // 3. 选定目标（若彻底更换了新敌营目标且重新进入推进，则对新敌营允许再次进行首轮齐射）
+            // 3. 目标探测（共享；玩家不写 AI 日志）
             const prevTarget = b.target;
-            const picked = pickBattalionTarget(w, b, comps);
-            w.applyAiIntent(b, {target: picked.battalion?.id ?? -1, targetCompany: picked.company?.id ?? -1});
+            const picked = pickBattalionTarget(w, b, readyComps);
+            if (isAi) {
+                w.applyAiIntent(b, {target: picked.battalion?.id ?? -1, targetCompany: picked.company?.id ?? -1});
+            } else {
+                b.target = picked.battalion?.id ?? -1;
+                b.targetCompany = picked.company?.id ?? -1;
+            }
             if (prevTarget >= 0 && b.target >= 0 && b.target !== prevTarget && b.stoppedAt < 0 && b.firstVolleyCount > 0) {
                 b.firingSince = -1;
             }
             const tPos = picked.battalion ?? picked.company;
             const d = picked.d;
 
-            // 4. 更新营朝向（转向目标，平滑缓慢避免破坏横队）
+            // 4. 更新营朝向（共享；玩家明确指定 move/hold 朝向时直接转向目标朝向，避免先拐向走完再二次调头）
             const face = b.faction ? -1 : 1;
+            const playerCoordOrder = !isAi && (bIntent?.movement === 'move' || bIntent?.movement === 'hold' || bIntent?.movement === 'retreat');
             let ax = tPos ? tPos.x - b.x : face, ay = tPos ? tPos.y - b.y : 0;
-            if (b.order === 'rally' || b.order === 'reserve' || (!tPos || d > 2800)) { ax = face; ay = 0; }
+            let maxTurn = 0.08;
+            if (playerCoordOrder) {
+                const distHome = Math.hypot(b.homeX - b.x, b.homeY - b.y);
+                if (bIntent?.facing !== undefined && distHome <= 650) {
+                    ax = Math.cos(bIntent.facing); ay = Math.sin(bIntent.facing); maxTurn = 0.24;
+                } else if (distHome > 60) {
+                    ax = b.homeX - b.x; ay = b.homeY - b.y; maxTurn = 0.16;
+                } else if (bIntent?.facing !== undefined) {
+                    ax = Math.cos(bIntent.facing); ay = Math.sin(bIntent.facing); maxTurn = 0.24;
+                } else if (b.order === 'hold' && tPos && d <= RANGE.effective + 180) {
+                    ax = tPos.x - b.x; ay = tPos.y - b.y; maxTurn = 0.12;
+                } else {
+                    ax = b.hx; ay = b.hy;
+                }
+            } else if (!isAi && bIntent?.facing !== undefined && b.order === 'hold') {
+                ax = Math.cos(bIntent.facing); ay = Math.sin(bIntent.facing); maxTurn = 0.24;
+            } else if (b.order === 'rally' || b.order === 'reserve' || (!tPos || d > 2800)) {
+                ax = face; ay = 0;
+            }
             const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
             const cur = Math.atan2(b.hy, b.hx), want = Math.atan2(ay, ax);
             let delta = want - cur;
             while (delta > Math.PI) delta -= 2 * Math.PI;
             while (delta < -Math.PI) delta += 2 * Math.PI;
-            const turn = cur + Math.max(-0.08, Math.min(0.08, delta));
+            const turn = cur + Math.max(-maxTurn, Math.min(maxTurn, delta));
             b.hx = Math.cos(turn); b.hy = Math.sin(turn);
 
-            // 5. 推进 → 停下 → 整队 → 对射（D1 / D2 / D3）
+            // 5. AI 决策压近与刺刀冲锋（仅 AI；玩家只通过主动命令冲锋）
             const guardBat = b.kind === 'guard_grenadier';
-            const anySquare = comps.some(c => c.formation === 'square');
-            const anyEngaged = comps.some(c => c.engaged);
-
-            // 若已在对射中且满足 D4 优势条件，及时切换压近（closing）并在 <= 400px 发起刺刀冲锋
-            if (tPos && picked.company && !anySquare && !anyEngaged && !w.noAssault[b.faction] && (b.order === 'advance' || b.order === 'hold') && b.line !== 6) {
-                const avgM = comps.reduce((s, c) => s + c.morale, 0) / comps.length;
-                if (avgM >= 42 && !comps.some(c => w.tick < c.assaultReady) && picked.company.status !== 'rout' && !isMounted(picked.company)) {
-                    const readyCharge = b.firstVolleyCount >= 1 || d <= 220 || isFlankOrRear(b, picked.battalion ?? picked.company);
-                    if (readyCharge && meetsAssaultConditions(w, b, picked.battalion, picked.company)) {
-                        if (d <= 400) {
-                            w.applyAiIntent(b, {order: 'assault'}); b.closing = false;
-                            if (b.firstChargeAt < 0) b.firstChargeAt = w.tick;
-                            w.assaultOrders.push({tick: w.tick, battalion: b.id, company: comps[0].id, dist: d, sinceFirstFire: b.firingSince >= 0 ? w.tick - b.firingSince : 0});
-                            for (const c of comps) {
-                                w.applyAiIntent(c, {order: 'assault', forced: picked.company.id}); c.charges++;
-                                c.freshAtStart = picked.company.alive === picked.company.peak && picked.company.morale > 60;
+            const anySquare = readyComps.some(c => c.formation === 'square');
+            const anyEngaged = readyComps.some(c => c.engaged);
+            if (isAi) {
+                if (tPos && picked.company && !anySquare && !anyEngaged && !w.noAssault[b.faction] && (b.order === 'advance' || b.order === 'hold') && b.line !== 6) {
+                    const avgM = readyComps.reduce((s, c) => s + c.morale, 0) / readyComps.length;
+                    if (avgM >= 42 && !readyComps.some(c => w.tick < c.assaultReady) && picked.company.status !== 'rout' && !isMounted(picked.company)) {
+                        const readyCharge = b.firstVolleyCount >= 1 || d <= 220 || isFlankOrRear(b, picked.battalion ?? picked.company);
+                        if (readyCharge && meetsAssaultConditions(w, b, picked.battalion, picked.company)) {
+                            if (d <= 400) {
+                                w.applyAiIntent(b, {order: 'assault'}); b.closing = false;
+                                if (b.firstChargeAt < 0) b.firstChargeAt = w.tick;
+                                w.assaultOrders.push({tick: w.tick, battalion: b.id, company: readyComps[0].id, dist: d, sinceFirstFire: b.firingSince >= 0 ? w.tick - b.firingSince : 0});
+                                for (const c of readyComps) {
+                                    w.applyAiIntent(c, {order: 'assault', forced: picked.company.id}); c.charges++;
+                                    c.freshAtStart = picked.company.alive === picked.company.peak && picked.company.morale > 60;
+                                }
+                            } else if (d <= 1250 && (b.firingSince >= 0 || b.order === 'advance')) {
+                                b.closing = true;
+                                if (b.order === 'hold') { w.applyAiIntent(b, {order: 'advance'}); for (const c of readyComps) w.applyAiIntent(c, {order: 'advance'}); }
                             }
-                        } else if (d <= 1250 && (b.firingSince >= 0 || b.order === 'advance')) {
-                            b.closing = true;
-                            if (b.order === 'hold') { w.applyAiIntent(b, {order: 'advance'}); for (const c of comps) w.applyAiIntent(c, {order: 'advance'}); }
+                        } else {
+                            b.closing = false;
                         }
                     } else {
                         b.closing = false;
                     }
-                } else {
-                    b.closing = false;
                 }
+            } else {
+                b.closing = false;
             }
             const stopDist = b.closing ? 340 : (guardBat && b.firstVolleyCount === 0 ? 560 : 855);
 
-            if (b.order === 'assault' && tPos) {
+            // 6. 机动与停步整队坐标（AI & 玩家共享）
+            if (playerCoordOrder) {
+                b.gx = b.homeX; b.gy = b.homeY;
+                const distHome = Math.hypot(b.homeX - b.x, b.homeY - b.y);
+                if (distHome <= 80 && bIntent?.width !== undefined) {
+                    const finalFacing = bIntent.facing ?? Math.atan2(b.hy, b.hx);
+                    const perCompWidth = Math.max(26, (bIntent.width - COMPANY_GAP * Math.max(0, readyComps.length - 1)) / Math.max(1, readyComps.length));
+                    for (const c of readyComps) {
+                        if (c.formation !== 'line' && c.formation !== 'square') setFormation(w, c, 'line');
+                        setFrontage(c, perCompWidth, finalFacing);
+                        setIntentCoords(c, c.homeX, c.homeY, finalFacing, true);
+                    }
+                    setIntentCoords(b, b.homeX, b.homeY, bIntent.facing, true);
+                }
+                const facingReady = bIntent?.facing === undefined || Math.abs(delta) < 0.14;
+                if (distHome <= 20 && facingReady) {
+                    if (b.stoppedAt < 0) { b.stoppedAt = w.tick; b.aligned = false; }
+                } else {
+                    b.stoppedAt = -1; b.aligned = false;
+                }
+            } else if (b.order === 'assault' && tPos) {
                 b.stoppedAt = -1; b.aligned = false;
                 b.gx = tPos.x - (tPos.x - b.x) / Math.max(1, d) * 30;
                 b.gy = tPos.y - (tPos.y - b.y) / Math.max(1, d) * 30;
                 if (picked.company && (picked.company.status === 'rout' || picked.company.status === 'gone') && !anyEngaged && d < 260) {
-                    w.applyAiIntent(b, {order: 'hold', homeX:b.x, homeY:b.y});
-                    for (const c of comps) { w.applyAiIntent(c, {order:'hold', forced:-1}); c.assaultStage = 'idle'; }
+                    if (isAi) {
+                        w.applyAiIntent(b, {order: 'hold', homeX:b.x, homeY:b.y});
+                        for (const c of readyComps) { w.applyAiIntent(c, {order:'hold', forced:-1}); c.assaultStage = 'idle'; }
+                    } else {
+                        applyIntent(b, {order: 'hold', homeX:b.x, homeY:b.y});
+                        for (const c of readyComps) { applyIntent(c, {order:'hold', forced:-1}); c.assaultStage = 'idle'; }
+                    }
                 }
             } else if (b.order === 'advance') {
                 if (tPos) {
                     if (b.stoppedAt < 0) {
-                        // 二线/预备营推进时，如果正前方有本方其他营挡路，自动向侧翼空档横移展开
                         let sidestepY = 0;
                         for (const fb of w.battalions) {
                             if (fb === b || fb.faction !== b.faction || !activeCompanies(w, fb).length) continue;
@@ -427,7 +496,6 @@ export function updateBattalions(w: SimWorld) {
                             b.gy = Math.max(160, Math.min(HEIGHT - 160, b.y + (tPos.y - b.y) / d * moveD + tyDir * sidestepY));
                         }
                     } else {
-                        // 对射期间原地不动，除非敌人退到射程外或 AI 要求压近（D3）
                         const needMove = b.closing ? d > 385 : d > (guardBat && b.firstVolleyCount === 0 ? 640 : 1060);
                         if (needMove && !anySquare) {
                             b.stoppedAt = -1; b.aligned = false;
@@ -452,65 +520,86 @@ export function updateBattalions(w: SimWorld) {
                 b.stoppedAt = -1; b.aligned = false;
                 b.gx = b.homeX; b.gy = b.homeY;
                 if (b.order === 'rally' && Math.hypot(b.homeX - b.x, b.homeY - b.y) < 60) {
-                    const avgM = comps.reduce((s, c) => s + c.morale, 0) / comps.length;
-                    if (avgM > 55) w.applyAiIntent(b, {order:'hold'});
+                    const avgM = readyComps.reduce((s, c) => s + c.morale, 0) / readyComps.length;
+                    if (avgM > 55) {
+                        if (isAi) w.applyAiIntent(b, {order:'hold'});
+                        else applyIntent(b, {order:'hold'});
+                    }
                 }
             }
 
-            // 6. 队形决定：接近 1900px 以内展开连续横队（line），不再贴脸才变横队
-            for (const c of comps) {
+            // 7. 队形决定：尊重玩家手动变阵，默认接近展开横队
+            const explicitForm = !isAi ? bIntent?.formation : undefined;
+            for (const c of readyComps) {
                 if (c.formation === 'square') continue;
+                if (explicitForm) {
+                    if (c.formation !== explicitForm) setFormation(w, c, explicitForm);
+                    continue;
+                }
                 const sheltered = inRect(layout.farm, c.x, c.y, 20) || inWoods(c.x, c.y);
-                const wantCol = !sheltered && b.order === 'advance' && d > 2100 && Math.hypot(b.gx - b.x, b.gy - b.y) > 200;
+                const nearMoveGoal = !isAi && bIntent?.movement === 'move' && Math.hypot(b.gx - b.x, b.gy - b.y) <= 220;
+                const wantCol = !sheltered && !nearMoveGoal && b.order === 'advance' && d > 2100 && Math.hypot(b.gx - b.x, b.gy - b.y) > 200;
                 const wantForm = wantCol ? 'column' : 'line';
                 if (c.formation !== wantForm) setFormation(w, c, wantForm);
             }
 
-            // 7. 移动营中心（以营内最慢连的速度协调推进，并检查滞后防止撕裂横队）
-            const offsets = battalionOffsets(comps);
+            // 8. 移动营中心（以营内最慢连的速度协调推进，并检查滞后防止撕裂横队）
+            const offsets = battalionOffsets(readyComps);
             const tx = -b.hy, ty = b.hx;
             let maxLag = 0, minSpeed = Infinity;
-            for (let i = 0; i < comps.length; i++) {
-                const c = comps[i];
+            const runBoost = !isAi && bIntent?.run ? 1.35 : 1;
+            for (let i = 0; i < readyComps.length; i++) {
+                const c = readyComps[i];
                 c.battalionSlot = i;
                 const ex = b.x + tx * offsets[i], ey = b.y + ty * offsets[i];
-                // Companies with their own parking bay take a separate path on the final approach.
                 const parking = c.objectiveParking;
                 const separate = parking && (b.order==='hold'||b.order==='reserve') &&
                     parking.battalionX===b.homeX && parking.battalionY===b.homeY && !w.logistics.isCommitted(c);
                 const lag = separate ? 0 : Math.hypot(c.x - ex, c.y - ey);
                 if (lag > maxLag) maxLag = lag;
-                let sp = c.assaultStage === 'rush' ? PACE.footRush : b.closing ? c.speed * 1.25 : c.speed;
+                let sp = c.assaultStage === 'rush' ? PACE.footRush : b.closing ? c.speed * 1.25 : c.speed * runBoost;
                 if (c.formation === 'square') sp *= 0.55;
                 sp *= movementAt(c.x, c.y) * (1 - PACE.maxFatiguePenalty * c.fatigue);
                 if (c.formUntil > w.tick && c.formation !== 'column') sp *= 0.35;
                 if (sp < minSpeed) minSpeed = sp;
             }
-            const waiting = w.marchCohesion.shouldWait(w,b,comps,offsets);
-            const transit = b.order === 'hold' || b.order === 'reserve' || b.order === 'rally' || (b.order === 'advance' && !tPos);
+            const waiting = playerCoordOrder ? false : w.marchCohesion.shouldWait(w,b,readyComps,offsets);
+            const transit = b.order === 'hold' || b.order === 'reserve' || b.order === 'rally' || (b.order === 'advance' && (!tPos || playerCoordOrder));
             let stepX = b.gx, stepY = b.gy;
-            if (transit && !anySquare && !anyEngaged && !waiting && Math.hypot(stepX-b.x,stepY-b.y)>2) {
+            if (transit && !anySquare && !anyEngaged && !waiting && Math.hypot(stepX-b.x,stepY-b.y)>24) {
                 const next=w.marchRoutes.waypoint(b.id,b.x,b.y,stepX,stepY,w.tick,w.companies,b.faction);
                 if (next) { stepX=next.x; stepY=next.y; }
             }
             const gd = Math.hypot(stepX - b.x, stepY - b.y);
-            if (gd > 2 && !anySquare && !anyEngaged && !waiting && maxLag < 130) {
-                const damp = maxLag > 75 ? Math.max(0.45, (130 - maxLag) / 55) : 1;
+            const lagCap = playerCoordOrder ? 900 : 130;
+            if (gd > 0.5 && !anySquare && !anyEngaged && !waiting && maxLag < lagCap) {
+                const damp = playerCoordOrder ? 1 : (maxLag > 75 ? Math.max(0.45, (130 - maxLag) / 55) : 1);
                 const step = Math.min(gd, minSpeed * damp * 6 / 30);
-                b.x = Math.max(120, Math.min(WIDTH - 120, b.x + (stepX - b.x) / gd * step));
-                b.y = Math.max(120, Math.min(HEIGHT - 120, b.y + (stepY - b.y) / gd * step));
+                if (gd <= step) {
+                    b.x = Math.max(120, Math.min(WIDTH - 120, stepX));
+                    b.y = Math.max(120, Math.min(HEIGHT - 120, stepY));
+                } else {
+                    b.x = Math.max(120, Math.min(WIDTH - 120, b.x + (stepX - b.x) / gd * step));
+                    b.y = Math.max(120, Math.min(HEIGHT - 120, b.y + (stepY - b.y) / gd * step));
+                }
             } else if (anyEngaged) {
-                // 白刃中营中心跟随存活连质心
-                b.x = comps.reduce((s, c) => s + c.x, 0) / comps.length;
-                b.y = comps.reduce((s, c) => s + c.y, 0) / comps.length;
+                b.x = readyComps.reduce((s, c) => s + c.x, 0) / readyComps.length;
+                b.y = readyComps.reduce((s, c) => s + c.y, 0) / readyComps.length;
             }
 
-            // 8. 侧翼暴露钩形转向（D5）
-            updateFlankRefusal(w, b, comps);
+            // 9. 侧翼暴露钩形转向（D5）：玩家指定显式朝向到位前暂不折转，以免干扰玩家布阵
+            if (isAi || (b.stoppedAt >= 0 && b.aligned && bIntent?.facing === undefined)) {
+                updateFlankRefusal(w, b, readyComps, isAi);
+            } else {
+                b.refusedLeft = false; b.refusedRight = false;
+                for (const c of readyComps) c.refuseAngle = 0;
+            }
 
-            // 9. 给营内各连下发统一的目标位置、朝向与命令
-            for (let i = 0; i < comps.length; i++) {
-                const c = comps[i];
+            // 10. 给营内各连下发统一的目标位置、朝向与命令（保证紧密对齐不散架）
+            const anchorX = playerCoordOrder && b.stoppedAt >= 0 ? b.homeX : b.x;
+            const anchorY = playerCoordOrder && b.stoppedAt >= 0 ? b.homeY : b.y;
+            for (let i = 0; i < readyComps.length; i++) {
+                const c = readyComps[i];
                 if (w.logistics.isCommitted(c)) continue;
                 applyIntent(c, {order:b.order});
                 const parking=c.objectiveParking;
@@ -524,41 +613,45 @@ export function updateBattalions(w: SimWorld) {
                 if (b.order === 'assault') {
                     if (picked.company && c.forced < 0) applyIntent(c, {forced:picked.company.id});
                 }
+                let hxGoal: number, hyGoal: number;
                 if (Math.abs(c.refuseAngle) > 0.1) {
-                    // 钩形转向端连：以内侧端点为轴略向后折转
                     const sign = i === 0 ? -1 : 1;
                     const hw = companyHalfWidth(c);
                     const pivotOffset = offsets[i] - sign * hw;
-                    const px = b.x + tx * pivotOffset, py = b.y + ty * pivotOffset;
+                    const px = anchorX + tx * pivotOffset, py = anchorY + ty * pivotOffset;
                     const ang = Math.atan2(b.hy, b.hx) + c.refuseAngle;
                     const nhx = Math.cos(ang), nhy = Math.sin(ang);
                     const ntx = -nhy, nty = nhx;
-                    applyIntent(c, {homeX:Math.max(80, Math.min(WIDTH - 80, px + ntx * sign * hw)),
-                        homeY:Math.max(80, Math.min(HEIGHT - 80, py + nty * sign * hw))});
+                    hxGoal = Math.max(80, Math.min(WIDTH - 80, px + ntx * sign * hw));
+                    hyGoal = Math.max(80, Math.min(HEIGHT - 80, py + nty * sign * hw));
                 } else {
-                    applyIntent(c, {homeX:Math.max(80, Math.min(WIDTH - 80, b.x + tx * offsets[i])),
-                        homeY:Math.max(80, Math.min(HEIGHT - 80, b.y + ty * offsets[i]))});
+                    hxGoal = Math.max(80, Math.min(WIDTH - 80, anchorX + tx * offsets[i]));
+                    hyGoal = Math.max(80, Math.min(HEIGHT - 80, anchorY + ty * offsets[i]));
                 }
+                applyIntent(c, {homeX: hxGoal, homeY: hyGoal});
+                if (!isAi) setIntentCoords(c, hxGoal, hyGoal, Math.atan2(b.hy, b.hx) + c.refuseAngle);
             }
 
-            // 10. 检查停步整队完成（D2：全部对齐或最多等 60 tick）
+            // 11. 检查停步整队完成（D2：全部对齐或最多等 60 tick）
             if (b.stoppedAt >= 0 && !b.aligned) {
-                const allLine = comps.every(c => c.formation === 'line' && c.formUntil <= w.tick);
+                const wantForm = explicitForm ?? 'line';
+                const allLine = readyComps.every(c => (c.formation === wantForm || c.formation === 'line') && c.formUntil <= w.tick);
                 const cont = measureBattalionContinuity(w, b);
-                const atBays=comps.every(c=>!c.objectiveParking || Math.hypot(c.x-c.homeX,c.y-c.homeY)<24);
-                const alignedNow = allLine && (cont.total === 0 || cont.ok === cont.total) && maxLag < 24;
-                if (atBays && (alignedNow || w.tick - b.stoppedAt >= 60)) {
+                const atBays=readyComps.every(c=>!c.objectiveParking || Math.hypot(c.x-c.homeX,c.y-c.homeY)<24);
+                const facingOk = !isAi && bIntent?.facing !== undefined ? Math.abs(delta) < 0.14 : true;
+                const alignedNow = allLine && facingOk && (cont.total === 0 || cont.ok === cont.total) && maxLag < 24;
+                if (atBays && facingOk && (alignedNow || w.tick - b.stoppedAt >= 60)) {
                     b.aligned = true;
                 }
             }
 
-            // 11. 同步轻步兵/来复枪散兵连
-            updateBattalionSkirmishers(w, b, comps);
+            // 12. 同步轻步兵/来复枪散兵连
+            updateBattalionSkirmishers(w, b, readyComps);
         }
 
-        // ---- 营级射击操典（每帧检查，保证精确 3 tick 齐射窗口） ----
+        // ---- 营级射击操典（AI 与玩家 100% 共享，每帧检查保证精确 3 tick 齐射窗口） ----
         if (wantFire) {
-            fireBattalion(w, b, comps);
+            fireBattalion(w, b, readyComps);
         }
     }
 }
@@ -576,6 +669,8 @@ function pickCompanyAimTarget(w: SimWorld, c: Company, tBat: Battalion | null, f
 }
 
 function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
+    const bIntent = commandIntent(b);
+    if (!w.autoFire || bIntent?.fireMode === 'holdFire') { b.nextFireAt = w.tick + 12; return; }
     const tBat = b.target >= 0 ? w.battalions[b.target] : null;
     const tComp = b.targetCompany >= 0 ? w.companies[b.targetCompany] : null;
     if (!tComp || tComp.alive <= 0 || tComp.status === 'gone') { b.nextFireAt = w.tick + 12; return; }
@@ -589,8 +684,8 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
     const moving = Math.hypot(b.gx - b.x, b.gy - b.y) > 28;
     if (moving || !b.aligned) { b.nextFireAt = w.tick + 6; return; }
 
-    // 筛选本营参与横队齐射的连（不含方阵、白刃中或正在钩形转向的端连）
-    const lineComps = comps.filter(c => !c.engaged && c.formation !== 'square' && c.ammo > 0 && Math.abs(c.refuseAngle) < 0.1 && c.assaultStage !== 'rush');
+    // 筛选本营参与横队齐射的连（不含方阵、散兵、白刃中或正在钩形转向的端连）
+    const lineComps = comps.filter(c => !c.engaged && c.formation !== 'square' && c.formation !== 'skirmish' && c.ammo > 0 && Math.abs(c.refuseAngle) < 0.1 && c.assaultStage !== 'rush');
     if (!lineComps.length) { b.nextFireAt = w.tick + 12; return; }
 
     // 射击纪律：目标区域混有己方士兵（白刃中）或前方有己方友军营挡住火线则不开火
@@ -622,13 +717,12 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
     const avgFatigue = clearLineComps.reduce((s, c) => s + c.fatigue, 0) / clearLineComps.length;
     const cycle = Math.round(164 * (guardBat ? 0.9 : 1) * (1 + 0.15 * avgFatigue + (w.weather === 'rain' ? 0.15 : 0)));
 
+    const forcedMode = bIntent?.fireMode;
     const first = b.firingSince < 0;
-    // C3：自由射击只在动摇、弹药 < 25% 时触发（方阵和散兵走各自逻辑）
-    const isFree = !first && (avgMorale < 40 || totalAmmo < b.initialAmmo * 0.25);
+    const isFree = forcedMode === 'free' || (!forcedMode && !first && (avgMorale < 40 || totalAmmo < b.initialAmmo * 0.25));
 
-    if (first) {
-        // C1 首轮齐射：全营所有装填完毕且静止的射手在同一个 3 tick 窗口内开火。
-        // 三列横队采用史实两列齐射操典（第一列跪姿，第二列站立开火，第三列装填递枪不开火），避免第三列误伤第二列。
+    if (first || forcedMode === 'volley') {
+        // C1 首轮齐射（或玩家指定全营齐射）：全营所有装填完毕且静止的射手在同一个 3 tick 窗口内开火。
         const batch: {c: Company; t: Company; shooters: Soldier[]}[] = [];
         let totalReady = 0, totalEligible = 0;
         for (const c of clearLineComps) {
@@ -644,7 +738,7 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
             return;
         }
         b.fireMode = 'first';
-        b.firingSince = w.tick;
+        if (first) b.firingSince = w.tick;
         b.firstVolleyCount++;
         b.smoke = Math.min(1, b.smoke + 0.16);
         for (const item of batch) {
@@ -652,7 +746,7 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
                 const rank = Math.floor(u.slot / Math.max(1, item.c.files)) % Math.max(1, item.c.ranks);
                 if (rank === 0) u.kneelUntil = w.tick + 18;
             }
-            battalionFireWindow(w, item.c, item.t, item.shooters, 'first', b.id, guardBat);
+            battalionFireWindow(w, item.c, item.t, item.shooters, 'first', b.id, guardBat && first);
         }
         b.fireSeq = 0;
         b.nextFireAt = w.tick + cycle;
@@ -674,8 +768,8 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         return;
     }
 
-    // C2 后续射击：英军默认分排轮射（platoon），法军默认分列轮射（rank）
-    const mode = b.faction === 1 ? 'platoon' : 'rank';
+    // C2 后续射击：尊重玩家显式指定的排/列射，默认英军分排轮射（platoon），法军分列轮射（rank）
+    const mode = forcedMode === 'platoon' || forcedMode === 'rank' ? forcedMode : (b.faction === 1 ? 'platoon' : 'rank');
     b.fireMode = mode;
 
     if (mode === 'platoon') {
@@ -683,7 +777,6 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         const c = clearLineComps[idx];
         const eligible = c.members.filter(u => u.hp > 0 && u.ammo > 0 && (c.formation !== 'column' || u.slot < c.files * 2) && (c.ranks < 3 || Math.floor(u.slot / Math.max(1, c.files)) % c.ranks < 2));
         const ready = eligible.filter(u => !u.moving && u.loadedAt <= w.tick && u.fireAt <= w.tick);
-        // 若单连有效射手 < 28 人，合并下一相邻连齐射，保证每次排射出膛充足（>= 8 发）
         const fireList: {c: Company; ready: Soldier[]}[] = [{c, ready}];
         let sumReady = ready.length, sumEligible = eligible.length;
         let advanceSeq = 1;
@@ -709,9 +802,8 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         }
         b.smoke = Math.min(1, b.smoke + 0.05);
         b.fireSeq = (idx + advanceSeq) % clearLineComps.length;
-        b.nextFireAt = w.tick + 12; // 相邻两连间隔 12 tick（8～15 tick）
+        b.nextFireAt = w.tick + 12;
     } else {
-        // 分列轮射：全营按列轮流开火，各列间隔 = 装填周期 / 列数
         const ranks = Math.max(1, clearLineComps[0].ranks);
         const rank = b.fireSeq % ranks;
         const batch: {c: Company; t: Company; shooters: Soldier[]}[] = [];

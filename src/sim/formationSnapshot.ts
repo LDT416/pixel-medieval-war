@@ -6,7 +6,7 @@ import type {Variant} from './units/roster';
 export interface Footprint {x:number;y:number;heading:number;width:number;depth:number}
 export interface UnitView extends Footprint {
     key:string;id:number;unitKind:UnitKind;kind:Kind;unitType:Kind;variant:Variant|null;faction:Faction;name:string;
-    alive:number;peak:number;morale:number;maxMorale:number;maxAmmo:number;ammo:number;fatigue:number;status:string;firing:boolean;
+    alive:number;peak:number;morale:number;maxMorale:number;maxAmmo:number;ammo:number;ammoDisplay:string;fatigue:number;status:string;firing:boolean;
     condition:Status;actionLabel:string;kills:number;underFire:boolean;running:boolean;fireAtWill:boolean;
     formation:Formation;order:Order;footprints:Footprint[];staff:boolean;limbered:boolean;
 }
@@ -40,8 +40,16 @@ export function formationSnapshot(w:SimWorld,faction?:Faction):UnitView[]{
             hd=Math.max(hd,Math.abs(dx*Math.cos(heading)+dy*Math.sin(heading))+(p.depth*cos+p.width*sin)/2);
         }
         const firing=intent?.fireMode!=='holdFire';
+        const ammo=companies.reduce((n,co)=>n+co.ammo,0);
+        const maxAmmo=companies.reduce((n,co)=>n+co.members.reduce((a,u)=>{
+            if(u.kind==='line_infantry'||u.kind==='guard_grenadier')return a+40;
+            if(u.kind==='field_cannon')return a+60;
+            return a;
+        },0),0);
+        const shooters=companies.reduce((n,co)=>n+co.members.filter(u=>u.hp>0&&(u.kind==='line_infantry'||u.kind==='guard_grenadier')).length,0);
+        const ammoDisplay=c.line===5||c.kind==='cuirassier'?'':c.kind==='field_cannon'?`${ammo} 发`:`${ammo<=0?0:Math.max(1,Math.round(ammo/Math.max(1,shooters)))} 轮`;
         views.push({key:unitKind+id,id,unitKind,name,kind:c.kind,unitType:c.kind,variant:c.variant,faction:c.faction,x,y,heading,width:hw*2,depth:hd*2,
-            peak,alive,maxAmmo:companies.reduce((n,c)=>n+c.members.reduce((a,u)=>a+((u.kind==='line_infantry'||u.kind==='guard_grenadier')?40:0),0),0),morale:avg('morale'),maxMorale:avg('base'),fatigue:avg('fatigue'),ammo:companies.reduce((n,c)=>n+c.ammo,0),status,condition,firing,fireAtWill:firing,
+            peak,alive,maxAmmo,morale:avg('morale'),maxMorale:avg('base'),fatigue:avg('fatigue'),ammo,ammoDisplay,status,condition,firing,fireAtWill:firing,
             actionLabel:status,kills:companies.reduce((n,c)=>n+c.kills,0),underFire:companies.some(c=>c.underFire>w.tick),formation:c.formation,order:c.order,
             running:!!intent?.run,staff:c.line===5,limbered:c.limbered,footprints});
     }

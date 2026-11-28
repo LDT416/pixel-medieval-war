@@ -134,6 +134,7 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company) {
 
 export function advance(w: SimWorld, u: Soldier) {
     const c = w.companies[u.company];
+    if (c.entering) return;
     if (u.cooldown > 0) u.cooldown--;
     if (u.fireAt === w.tick) shoot(w, u, c);
     if (c.status === 'rout') { flee(w, u, c); return; }
@@ -196,7 +197,8 @@ function pickTarget(w: SimWorld, c: Company) {
     };
     const forced = w.companies[c.forced];
     if (forced && forced.status !== 'gone' && forced.alive > 0 && (forced.line!==5 || isMounted(c) && c.order==='charge') && visible(forced)) return forced;
-    c.forced = -1;
+    const lockedOrder = commandIntent(c)?.movement === 'attack' || commandIntent(c)?.movement === 'charge';
+    if (!lockedOrder || !forced || forced.status === 'gone' || forced.alive <= 0) c.forced = -1;
     const reach = isArtillery(c) ? gunRange(w) : w.weather === 'fog' ? 1400 : 7500;
     let best: Company | undefined, score = Infinity;
     for (const o of w.companies) {
@@ -302,7 +304,7 @@ export function rout(w: SimWorld, c: Company, quiet = false) {
 
 /** 连队大脑，每 6 帧轮询一次：士气、目标、队形、移动、开火。 */
 export function updateCompany(w: SimWorld, c: Company) {
-    if (c.status === 'gone') return;
+    if (c.status === 'gone' || c.entering) return;
     const reserved=c.objectiveParking;
     if(reserved && (c.order!=='hold' && c.order!=='reserve' || c.homeX!==reserved.x || c.homeY!==reserved.y))c.objectiveParking=undefined;
     c.smoke=Math.max(0,c.smoke-(w.weather==="fog"?.012:.024));
@@ -350,6 +352,9 @@ export function updateCompany(w: SimWorld, c: Company) {
     const t = pickTarget(w, c);
     c.target = t ? t.id : -1;
     const d = t ? dist(c, t) : Infinity;
+    const forcedAlive = c.forced >= 0 && (intent?.movement === 'attack' || intent?.movement === 'charge') ? w.companies[c.forced] : undefined;
+    const approachTarget = t ?? (forcedAlive && forcedAlive.alive > 0 && forcedAlive.status !== 'gone' ? forcedAlive : undefined);
+    const approachDist = approachTarget ? dist(c, approachTarget) : Infinity;
     // ---- 队形 ----
     if (isLineTroop(c) || isGuard(c)) {
         const sheltered = inRect(layout.farm, c.x, c.y, 20) || inWoods(c.x, c.y);
@@ -408,30 +413,58 @@ export function updateCompany(w: SimWorld, c: Company) {
         // I2：骑炮兵在炮火准备结束后可跟随友方骑兵机动部署；普通炮兵随一线推进前移
         if (!player && !intent?.movement && !c.limbered && w.tick >= c.deployUntil) {
             const face = c.faction ? -1 : 1;
-            const readyMove = w.tick > Math.max(w.deployEnd + 900, w.director.cannonadeEnd[c.faction] + 900);
-            if (c.variant === 'horse_battery' && readyMove && c.members.some(g => g.hp > 0 && g.crew > 2)) {
-                const friendCav = w.companies.find(p => p.faction === c.faction && isMounted(p) && p.line !== 5 && p.alive >= 6 && p.status !== 'rout' && p.status !== 'gone');
-                if (friendCav && Math.hypot(friendCav.x - c.x, friendCav.y - c.y) > 1800) {
+            const hasInRange = w.companies.some(o => o.faction !== c.faction && o.alive > 0 && o.status !== 'gone' && o.line !== 5 && w.sight.canSee(w, c, o) && dist(c, o) < gunRange(w));
+            const fogWait = w.weather === 'fog' ? 60 : 900;
+            const readyMove = w.weather === 'fog' && !hasInRange
+                ? w.tick > w.deployEnd + fogWait && (w.director.advanced[c.faction] || w.tick > w.deployEnd + 600)
+                : w.tick > Math.max(w.deployEnd + fogWait, w.director.cannonadeEnd[c.faction] + fogWait);
+            if (c.variant === 'horse_battery' && w.weather !== 'fog' && readyMove && c.members.some(g => g.hp > 0 && g.crew > 2)) {
+                const friendCav = w.companies.find(p => p.faction === c.faction && isMounted(p) && p.line !== 5 && p.alive >= 6 && p.status !== 'rout' && p.status !== 'gone' && (p.order === 'charge' || p.order === 'advance'));
+                if (friendCav && Math.hypot(friendCav.x - c.x, friendCav.y - c.y) > 1800 && (friendCav.x - c.x) * face > 0) {
                     const tx = Math.max(220, Math.min(WIDTH - 220, friendCav.x - face * 720));
                     const ty = Math.max(220, Math.min(HEIGHT - 220, friendCav.y));
                     if (Math.hypot(tx - c.x, ty - c.y) > 550) {
                         c.homeX = tx; c.homeY = ty; c.limbered = true; c.deployUntil = w.tick + setupTicks(c);
                     }
                 }
-            } else if (!c.relocated && readyMove && c.members.some(g => g.hp > 0 && g.crew > 2)) {
-                let sum = 0, count = 0;
-                for (const p of w.companies) if (p.faction === c.faction && p.line === 0 && p.alive && p.status !== 'rout') { sum += p.x; count++; }
-                const front = sum / count;
-                if (count && (front - c.initialFront) * face > 900) {
-                    c.homeX = front - face * 260; c.limbered = true; c.relocated = true; c.deployUntil = w.tick + setupTicks(c);
+            } else if ((!c.relocated || (w.weather === 'fog' && !hasInRange && w.tick >= c.deployUntil + 120)) && w.posture[c.faction] === 'attack' && readyMove && c.members.some(g => g.hp > 0 && g.crew > 2)) {
+                const anchorAll = w.companies.filter(p => p.faction === c.faction && p.line === 0 && p.alive > 0 && p.status !== 'rout');
+                const sectorAnchors = w.weather === 'fog' ? anchorAll.filter(p => p.sector === c.sector || Math.abs(p.y - c.y) < 1500) : anchorAll;
+                const anchors = sectorAnchors.length ? sectorAnchors : anchorAll;
+                let sumX = 0, leadX = -Infinity * face, leadY = c.y;
+                for (const p of anchors) {
+                    sumX += p.x;
+                    if ((p.x - leadX) * face > 0) { leadX = p.x; leadY = p.y; }
+                }
+                if (anchors.length) {
+                    const frontX = sumX / anchors.length;
+                    const forwardGain = (leadX - c.initialFront) * face;
+                    const fogStepAhead = w.weather === 'fog' && !hasInRange && (leadX - c.x) * face > 220;
+                    const tx = Math.max(220, Math.min(WIDTH - 220, w.weather === 'fog' ? leadX + face * 40 : frontX - face * 220));
+                    const ty = w.weather === 'fog' ? Math.max(220, Math.min(HEIGHT - 220, c.homeY * 0.45 + leadY * 0.55 + (c.id % 2 ? 140 : -140))) : c.homeY;
+                    if ((forwardGain > (w.weather === 'fog' ? 220 : 750) || fogStepAhead) && Math.hypot(tx - c.x, ty - c.y) > 200) {
+                        c.homeX = tx; c.homeY = ty;
+                        c.limbered = true; c.relocated = true; c.deployUntil = w.tick + setupTicks(c);
+                    }
                 }
             }
-        } else if (c.limbered && !intent?.limbered && Math.hypot(c.x - c.homeX, c.y - c.homeY) < 12) {
-            c.limbered = false; c.deployUntil = w.tick + setupTicks(c);
-            const face = c.faction ? -1 : 1;
-            c.hx = face; c.hy = 0;
-            for (const g of c.members) if (g.hp > 0) { g.aim = Math.atan2(c.hy, c.hx); g.reaimTargetAim = g.aim; g.reaimKind = 'none'; g.shotsOnTarget = 0; }
-            w.earthworks.dig(w, c.id);
+        } else if (c.limbered && !intent?.limbered) {
+            const wantUnlimber = intent?.movement === 'attack'
+                ? (!approachTarget || dist(c, approachTarget) <= gunRange(w) * 0.85)
+                : Math.hypot(c.x - c.homeX, c.y - c.homeY) < 12;
+            if (wantUnlimber) {
+                c.limbered = false; c.deployUntil = w.tick + setupTicks(c);
+                c.homeX = c.x; c.homeY = c.y; c.vx = 0; c.vy = 0;
+                const face = c.faction ? -1 : 1;
+                const aimAng = intent?.movement === 'attack' && approachTarget
+                    ? Math.atan2(approachTarget.y - c.y, approachTarget.x - c.x)
+                    : (intent?.facing ?? (face > 0 ? 0 : Math.PI));
+                c.hx = Math.cos(aimAng); c.hy = Math.sin(aimAng);
+                for (const g of c.members) if (g.hp > 0) { g.aim = aimAng; g.reaimTargetAim = aimAng; g.reaimKind = 'none'; g.shotsOnTarget = 0; }
+                w.earthworks.dig(w, c.id);
+            }
+        } else if (player && !c.limbered && intent?.movement === 'attack' && approachTarget && approachDist > gunRange(w) * 0.85) {
+            c.limbered = true; c.deployUntil = w.tick + setupTicks(c);
         }
     }
     let gx = c.homeX, gy = c.homeY;
@@ -440,14 +473,14 @@ export function updateCompany(w: SimWorld, c: Company) {
     const cavStep = stepCavalryCompany(w, c, t, d);
     const inBatLine = c.battalion >= 0 && c.battalionSlot >= 0 && !w.logistics.isCommitted(c);
     const fixedGoal = intent?.movement === 'move' || intent?.movement === 'hold' || intent?.movement === 'retreat';
-    if (fixedGoal) {
-        gx = c.homeX; gy = c.homeY;
+    if (fixedGoal || (isArtillery(c) && !c.limbered)) {
+        gx = fixedGoal ? c.homeX : c.x; gy = fixedGoal ? c.homeY : c.y;
     } else if (cavStep) {
         gx = cavStep.gx; gy = cavStep.gy;
-    } else if (!player && inBatLine && c.order !== 'assault' && c.order !== 'rally') {
+    } else if (inBatLine && c.order !== 'assault' && c.order !== 'rally') {
         gx = c.homeX; gy = c.homeY;
-    } else if (t && c.order === 'advance') {
-        if (d > range) { const k = (d - range) / d; gx = c.x + (t.x - c.x) * k; gy = c.y + (t.y - c.y) * k; }
+    } else if (approachTarget && c.order === 'advance') {
+        if (approachDist > range) { const k = (approachDist - range) / approachDist; gx = c.x + (approachTarget.x - c.x) * k; gy = c.y + (approachTarget.y - c.y) * k; }
         else { gx = c.x; gy = c.y; }
 
     } else if (t && c.order === 'assault') {
@@ -508,17 +541,18 @@ export function updateCompany(w: SimWorld, c: Company) {
     const face = c.faction ? -1 : 1;
     let ax = t ? t.x - c.x : face, ay = t ? t.y - c.y : 0;
     let turnRate = 0.1;
-    if (intent?.facing !== undefined && (!fixedGoal||gd<=25)) {
-        ax = Math.cos(intent.facing); ay = Math.sin(intent.facing);
-    } else if ((cavStep||fixedGoal) && gd > 10) {
-        ax = gx - c.x; ay = gy - c.y; turnRate = 0.28;
-    } else if (!player && inBatLine && c.order !== 'assault' && c.order !== 'rally') {
+    if (inBatLine && c.order !== 'assault' && c.order !== 'rally') {
         const b = w.battalions[c.battalion];
         if (b) {
             const ang = Math.atan2(b.hy, b.hx) + c.refuseAngle;
             ax = Math.cos(ang); ay = Math.sin(ang);
-            if (Math.abs(c.refuseAngle) > 0.1) turnRate = 0.25;
+            if (Math.abs(c.refuseAngle) > 0.1 || !player) turnRate = 0.25;
+            else turnRate = 0.28;
         }
+    } else if (intent?.facing !== undefined && (!fixedGoal||gd<=25)) {
+        ax = Math.cos(intent.facing); ay = Math.sin(intent.facing);
+    } else if ((cavStep||fixedGoal) && gd > 10) {
+        ax = gx - c.x; ay = gy - c.y; turnRate = 0.28;
     } else if (c.order === 'rally' || c.order === 'reserve' || (c.order === 'hold' && (!t || d > 1200))) { ax = face; ay = 0; }
     const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
     const cur = Math.atan2(c.hy, c.hx), want = Math.atan2(ay, ax);
@@ -563,7 +597,7 @@ export function updateCompany(w: SimWorld, c: Company) {
             const directed = (intent?.movement === 'attack' || intent?.movement === 'charge') && t?.id === c.forced;
             const pool = directed && t ? [t] : activeEnemies.length ? activeEnemies : visibleEnemies;
             for (const gun of c.members) {
-                if (gun.hp <= 0 || gun.crew <= 0 || gun.captured || gun.moving) continue;
+                if (gun.hp <= 0 || gun.crew <= 0 || gun.captured || gun.moving || gun.ammo <= 0) continue;
                 // 完成正在进行的撬炮尾/挂车转向
                 if (gun.reaimKind !== 'none') {
                     if (w.tick < gun.reaimUntil) continue;
@@ -586,7 +620,10 @@ export function updateCompany(w: SimWorld, c: Company) {
                     });
                     let fired = false;
                     for (const o of inArc.slice(0, 4)) {
-                        if (gunFire(w, gun, c, o)) { fired = true; break; }
+                        if (gunFire(w, gun, c, o)) {
+                            if (gun.ammo > 0) { gun.ammo--; c.ammo = Math.max(0, c.ammo - 1); }
+                            fired = true; break;
+                        }
                     }
                     if (fired) continue;
                 }
@@ -620,7 +657,7 @@ export function updateCompany(w: SimWorld, c: Company) {
         }
     } else if (player && c.formation === 'skirmish' && w.tick >= c.reloadAt) {
         skirmishFire(w, c);
-    } else if (t && !isMounted(c) && c.formation !== 'skirmish' && (player || !inBatLine || c.formation === 'square' || Math.abs(c.refuseAngle) > 0.1) && c.assaultStage!=='rush' && c.assaultStage!=='melee' && !c.engaged && d < MUSKET && w.tick >= c.reloadAt && c.order !== 'charge') {
+    } else if (t && !isMounted(c) && c.formation !== 'skirmish' && (!inBatLine || c.formation === 'square' || Math.abs(c.refuseAngle) > 0.1) && c.assaultStage!=='rush' && c.assaultStage!=='melee' && !c.engaged && d < MUSKET && w.tick >= c.reloadAt && c.order !== 'charge') {
         volley(w, c, t);
     }
 }

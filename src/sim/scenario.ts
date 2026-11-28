@@ -13,10 +13,52 @@ export interface Scenario {
     orders:{company:number;x:number;y:number;facing?:number;width?:number}[];
 }
 export const names:Record<Kind,string>={line_infantry:'战列步兵营',guard_grenadier:'近卫步兵营',cuirassier:'胸甲骑兵连',field_cannon:'野战炮兵连',bannerman:'旗手'};
+export type SandboxPresetKind='combined'|'line_duel'|'cavalry_clash'|'artillery_duel';
 export const freshScenario=(mode:Scenario['mode']='spectator'):Scenario=>({
-    mode,controls:mode==='command'?['player','ai']:['ai','ai'],map:mode==='sandbox'?'plain':'campaign',
+    mode,controls:mode==='spectator'?['ai','ai']:['player','ai'],map:mode==='sandbox'?'plain':'campaign',
     historicalEntry:mode==='command',light:'auto',time:'morning',weather:'random',free:false,placements:[],orders:[]
 });
+/**
+ * 沙盒标准预设阵位（基于 16000×8000 战场坐标归一化 0..1）：
+ * - 双方初始交战间距 1520～1984px（进场即在火炮射程内，步兵推进 8～12 秒进入火枪对射）；
+ * - 步兵营（4 连横队全宽约 600～830px）、野战炮（约 248px）、胸甲骑兵（约 132px）之间净距 ≥ 320px，杜绝穿模；
+ * - 炮兵部署于步兵侧翼纵深通道，确保开火不遮挡友军。
+ */
+export function createSandboxPreset(kind:SandboxPresetKind='combined'):Placement[]{
+    const list:Placement[]=[];
+    if(kind==='line_duel'){
+        for(const f of [0,1] as const){
+            const x=f?.548:.452, facing=f?Math.PI:0;
+            list.push({faction:f,kind:'line_infantry',variant:null,x,y:.40,facing});
+            list.push({faction:f,kind:'line_infantry',variant:null,x,y:.60,facing});
+        }
+        return list;
+    }
+    if(kind==='cavalry_clash'){
+        for(const f of [0,1] as const){
+            const x=f?.555:.445, facing=f?Math.PI:0;
+            list.push({faction:f,kind:'cuirassier',variant:null,x,y:.42,facing});
+            list.push({faction:f,kind:'cuirassier',variant:f?'hussar':'lancer',x,y:.58,facing});
+        }
+        return list;
+    }
+    if(kind==='artillery_duel'){
+        for(const f of [0,1] as const){
+            const x=f?.562:.438, facing=f?Math.PI:0;
+            list.push({faction:f,kind:'field_cannon',variant:null,x,y:.44,facing});
+            list.push({faction:f,kind:'field_cannon',variant:f?'howitzer':'horse_battery',x,y:.56,facing});
+            list.push({faction:f,kind:'line_infantry',variant:null,x:f?.555:.445,y:.28,facing});
+        }
+        return list;
+    }
+    for(const f of [0,1] as const){
+        const facing=f?Math.PI:0;
+        list.push({faction:f,kind:'line_infantry',variant:null,x:f?.555:.445,y:.50,facing});
+        list.push({faction:f,kind:'field_cannon',variant:null,x:f?.562:.438,y:.37,facing});
+        list.push({faction:f,kind:'cuirassier',variant:null,x:f?.558:.442,y:.63,facing});
+    }
+    return list;
+}
 export function validSandbox(value:unknown):value is Scenario{
     if(!value||typeof value!=='object')return false;
     const s=value as Scenario;

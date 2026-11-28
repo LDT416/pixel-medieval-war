@@ -4,7 +4,9 @@ import {CommandQueue,nextCommand,invalidCommand,type SimCommand,type ReferencedC
 import {stateHash} from './stateHash';
 import {guard as isGuard,lineTroop as isLineTroop,artillery as isArtillery,standard as isStandard} from './units/abilities';
 import { simulationScales, type Scale, type Faction, type Kind, type Soldier, type BattleEvent, type Round, type Company, type Battalion, type General,
-    type Sample, type TurningPoint, type News, type Trait, type Weather, type Posture, type Formation, type Order, type Reinforcement } from './arenaTypes';
+    type Sample, type TurningPoint, type News, type Trait, type Weather, type Posture, type Formation, type Order, type Reinforcement,
+    type EnvironmentWind, type TheatreMode } from './arenaTypes';
+import { createDefaultWind } from './schema/worldWindows';
 import { WIDTH, HEIGHT, CX, CY, LINE_GAP, layout as activeLayout, createCampaignLayout, setLayout, ridgeLine, type Layout } from './maps';
 import { Rng } from './rng';
 import {BoardSight} from './boardSight';
@@ -16,11 +18,11 @@ import {MarchRoutes} from './marchRoutes';
 import { SpatialHash } from './spatialHash';
 import { Director } from './aiDirector';
 import { LegacyDirector } from './legacyDirector';
-import { prepareDeployment, marchDeployment, type BattlePlan } from './deployment';
+import { prepareDeployment, marchDeployment, finishAllDeployments, type BattlePlan } from './deployment';
 import { CampaignLogistics } from './campaignLogistics';
 import { CampaignObjectives } from './campaignObjectives';
 import { advance, updateCompany, formUp, rout } from './strategy';
-import { alignBattalionCompanies, updateBattalions, isSkirmisherCompany } from './battalion';
+import { alignBattalionCompanies, battalionOffsets, updateBattalions, isSkirmisherCompany } from './battalion';
 import { resolveRounds, shake } from './combat';
 
 export const ARMY = ['法兰西帝国', '反法同盟'] as const;
@@ -192,6 +194,8 @@ export class SimWorld {
         return {flipsPerSec:this.flips/seconds, poseTogglesPerSec:this.toggles/seconds, slotSwapsPerDeath:this.slotMoves/Math.max(1,this.dead[0]+this.dead[1])};
     }
     tick = 0; scale: Scale = 1200; seed = 1815;
+    theatre?: TheatreMode = 'land';
+    wind?: EnvironmentWind = createDefaultWind();
     weather: Weather = 'clear'; posture: [Posture, Posture] = ['attack', 'defend']; layout!: Layout;
     reinforcement: Reinforcement | null = null; openingOdds = .5;
     constructor(scale: Scale = 1200, seed = 1815, readonly legacySide:Faction|null=null) { this.reset(scale, seed); }
@@ -232,6 +236,11 @@ export class SimWorld {
                 {width:65,points:[{x:x(410),y},{x:x(850),y:y+185},{x:x(1400),y:y+340},{x:x(1950),y:y+365}]});
         }
         if(scenario.weather!=='random')this.weather=scenario.weather;
+        const windRng = new Rng(this.seed ^ 0x77696e64);
+        const windAng = windRng.next() * Math.PI * 2;
+        const windSpeed = this.weather === 'rain' ? 34 + windRng.next() * 22 : this.weather === 'fog' ? 6 + windRng.next() * 8 : 18 + windRng.next() * 14;
+        const windGust = this.weather === 'rain' ? 0.45 + windRng.next() * 0.35 : this.weather === 'fog' ? 0.08 + windRng.next() * 0.12 : 0.2 + windRng.next() * 0.2;
+        this.wind = { dirX: Math.cos(windAng), dirY: Math.sin(windAng), speed: windSpeed, gustiness: windGust };
         setLayout(this.layout);this.crowd.reset(this.layout);
         this.marchRoutes=new MarchRoutes(this.layout);
         this.marchCohesion.reset();
@@ -247,6 +256,11 @@ export class SimWorld {
         this.plans=prepareDeployment(this);
         this.crowd.step(this);
         this.director.reset(this);
+        if (this.weather === 'fog') {
+            for (const f of [0, 1] as const) {
+                this.director.cannonadeEnd[f] = Math.min(this.director.cannonadeEnd[f], this.deployEnd + 300);
+            }
+        }
         if(this.legacySide!==null){
             const next=this.rng.state;
             this.legacy=new LegacyDirector();this.legacy.reset(this);
@@ -279,14 +293,14 @@ export class SimWorld {
             chargeCount: 0, restUntil: 0, rallyStartAt: 0,
             pursueStartX: 0, pursueStartY: 0, pursueStartTick: 0,
             threatenUntil: 0, threatenTarget: -1, flankWaypoint: null,
-            losses:0,volleys:0,routs:0,charges:0,captures:0,rallies:0,wooded:false, kills: 0, underFire: 0, speed: type.speed * pace * (line === 5 ? .8 : 1), colors: 0, rallied: 0 };
+            losses:0,volleys:0,routs:0,charges:0,captures:0,rallies:0,wooded:false, kills: 0, underFire: 0, speed: type.speed * pace * (line === 5 ? .8 : 1), colors: 0, rallied: 0, entering: false };
         this.companies.push(c);
         for (let i = 0; i < n; i++) this.soldier(c, kind);
         return c;
     }
     private soldier(c: Company, kind: Kind) {
         const u: Soldier = { body:footprints[unitTypes[kind].frame], id: this.units.length, faction: c.faction, kind, company: c.id, slot: c.members.length, x: c.x, y: c.y, vx: 0, vy: 0,
-            ammo:isLineTroop({kind})||isGuard({kind})?40:0,shotsFired:0,loadedAt:0,shotTarget:-1,kneelUntil:0,hp: unitTypes[kind].hp, face: c.hx, moving: false, pose: 'stand', hitAt: -999, firedAt: -999, fireAt: -1,
+            ammo:isLineTroop({kind})||isGuard({kind})?40:isArtillery({kind})?60:0,shotsFired:0,loadedAt:0,shotTarget:-1,kneelUntil:0,hp: unitTypes[kind].hp, face: c.hx, moving: false, pose: 'stand', hitAt: -999, firedAt: -999, fireAt: -1,
             stride: this.rng.int(0, 15), speed: unitTypes[kind].speed * (c.variant && c.kind===kind?variants[c.variant].pace:1) * (.97 + this.rng.next() * .06), cooldown: this.rng.int(0, 90), foe: -1,
             aimTarget:-1, aimX:0, aimY:0, rangeError:0, shotsOnTarget:0,
             aim: Math.atan2(c.hy, c.hx), crew: isArtillery({kind}) ? 6 : 0, reaimUntil: 0, reaimTargetAim: Math.atan2(c.hy, c.hx), reaimKind: 'none', captured: false,
@@ -325,15 +339,36 @@ export class SimWorld {
             const count=battalion?4:1, companies:Company[]=[];
             const x=Math.min(WIDTH-180,Math.max(180,p.x*WIDTH));
             const y=Math.min(HEIGHT-450,Math.max(450,p.y*HEIGHT));
+            const angle=p.facing??(f?Math.PI:0);
             const label=(variant?variants[variant].name[f]:names[kind])+' '+(index+1);
+            const compWidth=p.width===undefined?undefined:Math.max(26,(p.width-16*Math.max(0,count-1))/count);
             for(let i=0;i<count;i++){
-                const cy=y+(i-(count-1)/2)*200;
                 const formation=spec.group==='mounted'?'diamond':spec.group==='artillery'?'battery':variant?'skirmish':'line';
                 const line=spec.group==='mounted'?3:spec.group==='artillery'?4:0;
-                const c=this.company(f,kind,label,line,spec.capacity,x,cy,formation,'hold',f?2:3,variant);
-                companies.push(c);this.stations.set(c.id,{x,y:cy,facing:p.facing,width:p.width===undefined?undefined:p.width/count});this.start[f]+=c.alive;
+                const ranks=f?2:3;
+                const c=this.company(f,kind,label,line,spec.capacity,x,y,formation,'hold',ranks,variant);
+                c.hx=Math.cos(angle);c.hy=Math.sin(angle);
+                if(compWidth!==undefined){c.frontage=compWidth;c.ranks=Math.max(2,Math.min(4,Math.round(c.capacity/(1+compWidth/13))));}
+                formUp(c);
+                companies.push(c);
+                this.start[f]+=c.alive;
             }
-            if(battalion)this.createBat(f,kind,label,0,companies,x,y,'hold');
+            if(battalion){
+                const offsets=battalionOffsets(companies);
+                const tx=-Math.sin(angle), ty=Math.cos(angle);
+                companies.forEach((c,i)=>{
+                    const cx=Math.min(WIDTH-80,Math.max(80,x+tx*offsets[i]));
+                    const cy=Math.min(HEIGHT-80,Math.max(80,y+ty*offsets[i]));
+                    c.x=c.homeX=c.gx=cx;c.y=c.homeY=c.gy=cy;
+                    formUp(c);
+                    this.stations.set(c.id,{x:cx,y:cy,facing:p.facing,width:compWidth});
+                });
+                const bat=this.createBat(f,kind,label,0,companies,x,y,'hold');
+                bat.hx=Math.cos(angle);bat.hy=Math.sin(angle);
+            }else{
+                const c=companies[0];
+                this.stations.set(c.id,{x,y,facing:p.facing,width:p.width});
+            }
         }
     }
     private deploy(f: Faction, total: number) {
@@ -504,6 +539,12 @@ export class SimWorld {
 
     profile: Record<string, number> | null = null;
 
+    skipDeployment(){
+        if(!this.companies.some(c=>c.entering)&&this.tick>=this.deployEnd)return;
+        finishAllDeployments(this);
+        if(!this.earthworks.dug){this.earthworks.dug=true;this.earthworks.dig(this);}
+    }
+
     step() {
         this.events.length = 0;
         if (this.ended) return;
@@ -512,39 +553,56 @@ export class SimWorld {
         if(activeLayout!==this.layout)setLayout(this.layout);
         this.tick++;
         this.beginCommandTick();
-        if(this.tick<=this.deployEnd){
-            marchDeployment(this);
-            if(profile)phaseStart=recordPhase(profile,'companies',phaseStart);
-            this.crowd.step(this);
-            if(profile)phaseStart=recordPhase(profile,'crowd',phaseStart);
-            if(this.tick%30===0)this.sampleTimeline();
-            if(profile)recordPhase(profile,'director',phaseStart);
-            return;
+        if(!this.scenario.historicalEntry && this.tick>this.deployEnd){
+            for(const c of this.companies)if(c.entering)c.entering=false;
         }
+        const wasEntering=this.companies.map(c=>!!c.entering);
+        if(this.tick<=this.deployEnd && this.companies.some(c=>c.entering)){
+            marchDeployment(this);
+        }else if(this.tick>this.deployEnd){
+            for(const c of this.companies)if(c.entering)c.entering=false;
+        }
+        if(this.tick<this.deployEnd && !this.companies.some(c=>c.entering)){
+            this.deployEnd=this.tick;
+        }
+        const skipAfterEntry=(c:Company)=>!!c.entering || (wasEntering[c.id] && this.tick<=this.deployEnd);
         this.hash.rebuild(this.units);
-        if(!this.earthworks.dug){this.earthworks.dug=true;this.earthworks.dig(this);}
+        if(!this.earthworks.dug){
+            if(this.tick>this.deployEnd){
+                this.earthworks.dug=true;this.earthworks.dig(this);
+            }else{
+                for(const c of this.companies)if(isArtillery(c)&&!c.entering&&!c.limbered)this.earthworks.dig(this,c.id);
+            }
+        }
         const rf = this.reinforcement;
         if (rf && !rf.arrived && this.tick >= rf.tick && this.winner === null && !this.broken[rf.faction]) this.arrive(rf);
         this.logistics.step(this);
         if(profile)phaseStart=recordPhase(profile,'hash+logistics',phaseStart);
-        if ((this.tick===this.deployEnd+1 || this.tick % 30 === 1) && this.winner === null){
+        if ((this.tick===this.deployEnd+1 || (this.tick>this.deployEnd && this.tick % 30 === 1)) && this.winner === null){
             this.sight.scan(this);
             this.director.update(this);
             if(this.legacy && this.legacySide!==null && this.controller[this.legacySide]==='ai' && !this.broken[this.legacySide])this.legacy.army(this,this.legacySide);
+        }else if(this.tick<=this.deployEnd && this.tick%30===1 && this.winner===null){
+            this.sight.scan(this);
         }
         if(profile)phaseStart=recordPhase(profile,'director',phaseStart);
         updateBattalions(this);
-        for (let i = this.tick % 6; i < this.companies.length; i += 6) if(this.controller[this.companies[i].faction]!=='none')updateCompany(this, this.companies[i]);
-        for(const c of this.companies) if(c.status!=='gone' && c.status!=='rout'){c.x+=c.vx/30;c.y+=c.vy/30;}
+        for (let i = this.tick % 6; i < this.companies.length; i += 6){
+            const c=this.companies[i];
+            if(!skipAfterEntry(c) && this.controller[c.faction]!=='none')updateCompany(this, c);
+        }
+        for(const c of this.companies) if(!skipAfterEntry(c) && c.status!=='gone' && c.status!=='rout'){c.x+=c.vx/30;c.y+=c.vy/30;}
         if(profile)phaseStart=recordPhase(profile,'companies',phaseStart);
         resolveRounds(this);
         if(profile)phaseStart=recordPhase(profile,'rounds',phaseStart);
         const n = this.units.length, start = this.tick % 2 * (n >> 1);
         for (let i = 0; i < n; i++) {
             const u = this.units[(i + start) % n];
+            const c=this.companies[u.company];
+            if(skipAfterEntry(c))continue;
             u.px=u.x; u.py=u.y;
             if (u.hp <= 0) continue;
-            const c=this.companies[u.company], face=u.face, pose=u.pose;
+            const face=u.face, pose=u.pose;
             if(this.controller[u.faction]!=='none')advance(this,u);
             if(!c.engaged && c.status!=='rout' && c.formUntil<=this.tick && c.vx===0 && c.vy===0){
                 this.stationaryFrames++;

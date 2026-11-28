@@ -81,7 +81,7 @@ function walkAcross() {
     }
     for (const y of [588, 600, 612]) add(790, y, 2);
     const walkers = units.slice(-3);
-    const world = { units, companies, tick: 0, deployEnd: 0 };
+    const world = { units, companies, tick: 0, deployEnd: 0, layout };
     crowd.step(world);
     for (let tick = 1; tick <= 230; tick++) {
         world.tick = tick;

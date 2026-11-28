@@ -2,6 +2,9 @@ import type {Battalion, Company, Faction, Formation, Order} from './arenaTypes';
 import {artillery, mounted} from './units/abilities';
 import {unitTypes} from './units/unitTypes';
 import {setupTicks} from './units/roster';
+import {gunRange} from './combat';
+import {battalionOffsets} from './battalion';
+import {exitDeployment, isInsideEntryBounds} from './deployment';
 import {setFormation} from './strategy';
 import type {SimWorld} from './world';
 import type {Control} from './scenario';
@@ -133,7 +136,9 @@ function remember(unit: Unit, cmd: Command, x?: number, y?: number) {
     switch (cmd.kind) {
         case 'halt': case 'hold': case 'move': case 'retreat':
             state.movement = cmd.kind === 'halt' ? 'hold' : cmd.kind;
-            state.width=cmd.width;state.run=cmd.run??false; state.x = x; state.y = y; state.facing = cmd.facing;
+            if (cmd.width !== undefined) state.width = cmd.width; else delete state.width;
+            if (cmd.run !== undefined) state.run = cmd.run; else delete state.run;
+            state.x = x; state.y = y; state.facing = cmd.facing;
             break;
         case 'attack': case 'charge':
             state.movement = cmd.kind; state.x = undefined; state.y = undefined; state.facing = cmd.facing;
@@ -145,20 +150,27 @@ function remember(unit: Unit, cmd: Command, x?: number, y?: number) {
     if (cmd.kind === 'limber' || cmd.kind === 'unlimber') state.limbered = cmd.kind === 'limber';
     intents.set(unit, state);
 }
-function setFrontage(unit:Company,width:number,facing:number){
-            unit.frontage=width;unit.slotGeometry=undefined;
-            unit.ranks=Math.max(2,Math.min(4,Math.round(unit.capacity/(1+width/13))));
-            if(unit.formation==='line'){
-                unit.files=Math.ceil(unit.capacity/unit.ranks);
-                const hx=Math.cos(facing),hy=Math.sin(facing);
-                // Assign the nearest rank, then keep soldiers in lateral order within each rank.
-                const roster=[...unit.members].sort((a,b)=>(b.x-a.x)*hx+(b.y-a.y)*hy);
-                for(let row=0;row<roster.length;row+=unit.files){
-                    roster.slice(row,row+unit.files).sort((a,b)=>(b.x-a.x)*hy+(a.y-b.y)*hx)
-                        .forEach((u,i)=>{u.slot=row+i;});
-                }
-            }
+export function setFrontage(unit:Company,width:number,facing:number){
+    unit.frontage=width;unit.slotGeometry=undefined;
+    unit.ranks=Math.max(2,Math.min(4,Math.round(unit.capacity/(1+width/13))));
+    if(unit.formation==='line'){
+        unit.files=Math.ceil(unit.capacity/unit.ranks);
+        const hx=Math.cos(facing),hy=Math.sin(facing);
+        // Assign the nearest rank, then keep soldiers in lateral order within each rank.
+        const roster=[...unit.members].sort((a,b)=>(b.x-a.x)*hx+(b.y-a.y)*hy);
+        for(let row=0;row<roster.length;row+=unit.files){
+            roster.slice(row,row+unit.files).sort((a,b)=>(b.x-a.x)*hy+(a.y-b.y)*hx)
+                .forEach((u,i)=>{u.slot=row+i;});
         }
+    }
+}
+export function setIntentCoords(unit:Unit,x:number,y:number,facing?:number,clearWidth=false){
+    const state=intents.get(unit);
+    if(!state)return;
+    state.x=x;state.y=y;
+    if(facing!==undefined)state.facing=facing;
+    if(clearWidth)state.width=undefined;
+}
 export function deployOrderedFront(c:Company){
     const state=intents.get(c);
     if(state?.width===undefined||state.x===undefined||state.y===undefined||Math.hypot(c.x-state.x,c.y-state.y)>20)return;
@@ -188,9 +200,18 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
     if (isBattalion(unit)) {
         if (cmd.kind === 'move' || cmd.kind === 'attack' || cmd.kind === 'charge') { unit.stoppedAt = -1; unit.aligned = false; }
     } else {
+        if (cmd.source !== 'ai' && unit.entering && isInsideEntryBounds(w, unit)) {
+            exitDeployment(w, unit, !cmd.formation);
+        }
         if(cmd.width!==undefined && cmd.kind!=='move')setFrontage(unit,cmd.width,cmd.facing??Math.atan2(unit.hy,unit.hx));
         if(artillery(unit)&&cmd.kind==='move'&&!unit.limbered){
             unit.limbered=true;unit.deployUntil=w.tick+setupTicks(unit);
+        }
+        if(artillery(unit)&&cmd.kind==='attack'&&target){
+            const st=intents.get(unit);if(st)st.limbered=undefined;
+            if(Math.hypot(target.x-unit.x,target.y-unit.y)>gunRange(w)*0.85 && !unit.limbered){
+                unit.limbered=true;unit.deployUntil=w.tick+setupTicks(unit);
+            }
         }
         if (cmd.formation !== undefined) setFormation(w, unit, cmd.formation);
         if ((cmd.kind === 'limber' || cmd.kind === 'unlimber') && unit.limbered !== (cmd.kind === 'limber')) {
@@ -210,14 +231,23 @@ export function applyCommand(w: SimWorld, cmd: Command) {
         applyToUnit(w,cmd,unit,target,dx,dy);
         if(!isBattalion(unit))continue;
         const companies=members(w,unit);
+        const lineComps=companies.filter(c=>c.battalionSlot>=0);
         const facing=cmd.facing??Math.atan2(unit.hy,unit.hx);
-        const width=cmd.width===undefined?undefined:cmd.width/companies.length;
-        if(width!==undefined)companies.sort((a,b)=>(b.x-a.x)*Math.sin(facing)+(a.y-b.y)*Math.cos(facing));
-        for(const [index,c] of companies.entries()){
-            const offset=(index-(companies.length-1)/2)*(width??0);
+        const width=cmd.width===undefined?undefined:Math.max(26,(cmd.width-16*Math.max(0,lineComps.length-1))/Math.max(1,lineComps.length));
+        if(cmd.kind==='move' || cmd.facing!==undefined || width!==undefined){
+            lineComps.sort((a,b)=>(b.x-a.x)*Math.sin(facing)+(a.y-b.y)*Math.cos(facing));
+            const activeIds=new Set(lineComps.map(c=>c.id));
+            unit.companies=[...lineComps.map(c=>c.id),...unit.companies.filter(id=>!activeIds.has(id))];
+        }
+        const offsets=battalionOffsets(lineComps);
+        lineComps.forEach((c,index)=>{c.battalionSlot=index;
+            const offset=width===undefined?offsets[index]:(index-(lineComps.length-1)/2)*(width+16);
             applyToUnit(w,{...cmd,width},c,target,
-                dx+(width===undefined?c.x-unit.x:-Math.sin(facing)*offset),
-                dy+(width===undefined?c.y-unit.y:Math.cos(facing)*offset));
+                dx-Math.sin(facing)*offset,
+                dy+Math.cos(facing)*offset);
+        });
+        for(const sc of companies)if(sc.battalionSlot<0){
+            applyToUnit(w,{...cmd,width:undefined},sc,target,dx,dy);
         }
     }
 }

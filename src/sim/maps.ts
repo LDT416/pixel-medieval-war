@@ -20,6 +20,7 @@ export interface Layout {
     ridges:Ridge[]; objectives:Objective[];
 }
 export const CAMPAIGN_SIZE={width:16000,height:8000};
+export const COMPACT_SIZE={width:8400,height:4400};
 const CLASSIC_SIZE={width:6400,height:3200};
 type Size=typeof CLASSIC_SIZE;
 function empty(size:Size):Layout {
@@ -45,16 +46,16 @@ export function riverAt(y:number,l=layout){
 /** 新地图只在开局取随机数，通行地表随后由同一份几何数据派生。 */
 export function createCampaignLayout(rng:Rng,defender:Faction|-1,size:Size=CAMPAIGN_SIZE):Layout{
     const l=empty(size),{width,height}=l,cx=width/2,cy=height/2,orientation=defender===0?-1:1;
-    l.seed=rng.next()*100;l.lineGap=rng.int(2250,2950);
+    l.seed=rng.next()*100;l.lineGap=rng.int(1100,1400);
     l.ridgeOwner=defender;l.ridgeWidth=rng.int(330,460);
     l.ridgeX=cx+orientation*l.lineGap;
     l.ridges.push({x:l.ridgeX,y:cy,width:l.ridgeWidth,length:height*.48});
-    if(rng.next()<.65)l.ridges.push({x:cx-orientation*rng.int(1000,1700),y:height*(rng.next()<.5?.2:.8),width:260,length:height*.17});
-    const channels=24,offset=rng.int(-450,450);
+    if(rng.next()<.65)l.ridges.push({x:cx-orientation*rng.int(850,1450),y:height*(rng.next()<.5?.2:.8),width:260,length:height*.17});
+    const channels=24,offset=rng.int(-360,360);
     l.river.width=rng.int(75,120);
     for(let i=0;i<=channels;i++){
         const t=i/channels,phase=l.seed;
-        l.river.points.push({x:cx+offset+410*Math.sin(t*7.3+phase)+155*Math.sin(t*17.8+phase*.63),y:t*height});
+        l.river.points.push({x:cx+offset+320*Math.sin(t*7.3+phase)+120*Math.sin(t*17.8+phase*.63),y:t*height});
     }
     const crossings=rng.int(1,2),bridgeNames=['磨坊桥','石滩渡'];
     for(let i=0;i<crossings;i++){
@@ -65,7 +66,7 @@ export function createCampaignLayout(rng:Rng,defender:Faction|-1,size:Size=CAMPA
     const count=rng.int(2,3),sectors=count===2?[0,2]:[0,1,2];
     for(let i=0;i<count;i++){
         const y=height*(sectors[i]+.38+rng.next()*.24)/3;
-        const f:Rect={x:cx+orientation*rng.int(510,1430),y,w:rng.int(186,207),h:rng.int(135,150)};
+        const f:Rect={x:cx+orientation*rng.int(260,Math.max(420,l.lineGap-180)),y,w:rng.int(186,207),h:rng.int(135,150)};
         l.farms.push(f);landmark(l,f,['圣安娜农庄','白桦村','风车庄园'][sectors[i]],'farm',defender);
     }
     l.farm=l.farms[Math.floor(count/2)];l.farmOwner=defender;
@@ -73,7 +74,7 @@ export function createCampaignLayout(rng:Rng,defender:Faction|-1,size:Size=CAMPA
     const nWoods=rng.int(2,4);
     for(let i=0;i<nWoods;i++){
         const y=(i+.4+.2*rng.next())*height/nWoods,r=rng.int(245,445);
-        let x=cx+(rng.next()-.5)*3500;
+        let x=cx+(rng.next()-.5)*2800;
         if(Math.abs(x-riverAt(y,l))<r+120)x=riverAt(y,l)+r+160;
         l.woods.push({x,y,r});
     }

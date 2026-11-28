@@ -85,7 +85,9 @@ export interface Company {
     pursueStartX: number; pursueStartY: number; pursueStartTick: number;
     threatenUntil: number; threatenTarget: number;
     flankWaypoint: {x: number; y: number} | null;
-    losses:number; volleys:number; routs:number; charges:number; captures:number; wooded:boolean; rallies:number; kills: number; underFire: number; speed: number; colors: number; rallied: number;
+    losses:number;volleys:number;routs:number;charges:number;captures:number;wooded:boolean;rallies:number;kills: number; underFire: number; speed: number; colors: number; rallied: number;
+    /** 逐连独立入场标志：true 表示正沿部署/入场轨行军，进入地图且收到命令或接敌即解除。 */
+    entering?: boolean;
     /** R5-01 扩展窗口（可选）：数据驱动阵营 ID、体型、理智档案、伤害通道与海战舰体。 */
     factionId?: string;
     scaleTier?: ScaleTier;
