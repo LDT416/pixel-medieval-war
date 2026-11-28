@@ -1,5 +1,6 @@
 import {applyIntent} from './commands';
 import {travelFatigue,restRecovery} from './units/roster';
+import {reserveObjectiveStop} from './objectivePassage';
 import {supportOptions} from './units/support';
 import {guard as isGuard, lineTroop as isLineTroop, mounted as isMounted, standard as isStandard} from './units/abilities';
 import type {Company,Faction,Order} from './arenaTypes';
@@ -160,7 +161,15 @@ export class CampaignLogistics{
             if(!pending || !present(c) || !present(w.companies[pending[0]]))return;
             if(distance(c,w.companies[pending[0]])>105){pending[1].retireSent=-1;return;}
         }
-        w.applyAiIntent(c, m.point ? {order:m.order,forced:m.target,homeX:m.point.x,homeY:m.point.y} : {order:m.order,forced:m.target});
+        w.applyAiIntent(c,{order:m.order,forced:m.target});
+        const point=m.point;
+        const site=point && m.order==='hold' && m.target<0 && !m.relief && !m.returning && rifle(c)
+            ? w.layout.objectives.find(p=>p.x===point.x && p.y===point.y) : undefined;
+        if(!site || c.objectiveParking?.site!==site.id)c.objectiveParking=undefined;
+        if(point){
+            const home=site ? reserveObjectiveStop(w,c,site,c)??c : point;
+            w.applyAiIntent(c,{homeX:home.x,homeY:home.y});
+        }
         if(m.order==='assault'||m.order==='charge')c.chargeAt=w.tick;
         if(m.returning){
             c.line=1;this.resting.set(c.id,w.tick);

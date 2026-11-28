@@ -68,9 +68,10 @@ export class CommandPlan {
                 const b=w.battalions[c.battalion];
                 const ord: 'hold'|'advance' = contact ? 'advance' : 'hold';
                 w.applyAiIntent(b, point && !contact ? {order: ord, homeX: point.x, homeY: point.y} : {order: ord});
+                if(point && !contact){b.stoppedAt=-1;b.aligned=false;}
                 for(const id of b.companies){
                     const m=w.companies[id];
-                    if(m&&active(m)){this.assign(w,m,'reserve',ord,contact?.id??-1);this.used.add(m.id);}
+                    if(m&&active(m)){this.assign(w,m,'reserve',ord,contact?.id??-1,contact?undefined:point);this.used.add(m.id);}
                 }
                 plan.reserveAt??=w.tick;
                 w.say(w.generals[f].name+'投入'+b.name+'，增援'+names[sector],f,b.x,b.y,3);
