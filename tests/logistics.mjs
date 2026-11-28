@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {mkdirSync,writeFileSync} from 'node:fs';
 const packed=await build({stdin:{contents:"export * from './src/sim/world';export * from './src/sim/maps';export * from './src/sim/rng';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
-const {SimWorld,createCampaignLayout,movementAt,riverAt,Rng}=await import('data:text/javascript;base64,'+Buffer.from(packed.outputFiles[0].text).toString('base64'));
+const {SimWorld,createVillageLayout:createCampaignLayout,movementAt,riverAt,Rng}=await import('data:text/javascript;base64,'+Buffer.from(packed.outputFiles[0].text).toString('base64'));
 const report={maps:0,deployed:0};
 for(let seed=1;seed<=80;seed++){
     const l=createCampaignLayout(new Rng(seed*7919),seed%2);

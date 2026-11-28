@@ -1,7 +1,7 @@
 import {guard as isGuard,lineTroop as isLineTroop,artillery as isArtillery,standard as isStandard} from './units/abilities';
 import { scales, type Scale, type Faction, type Kind, type Soldier, type BattleEvent, type Round, type Company, type General,
     type Sample, type TurningPoint, type News, type Trait, type Weather, type Posture, type Formation, type Order, type Reinforcement } from './arenaTypes';
-import { WIDTH, HEIGHT, CX, CY, LINE_GAP, layout as activeLayout, createCampaignLayout, setLayout, ridgeLine, type Layout } from './maps';
+import { WIDTH, HEIGHT, CX, CY, LINE_GAP, layout as activeLayout, createCampaignLayout, setLayout, uphillFactor, ridgeLine, type Layout } from './maps';
 import { Rng } from './rng';
 import {BoardSight} from './boardSight';
 import {Ballistics} from './projectiles';
@@ -233,7 +233,10 @@ export class SimWorld {
             if(this.legacy && this.legacySide!==null && !this.broken[this.legacySide])this.legacy.army(this,this.legacySide);
         }
         for (let i = this.tick % 6; i < this.companies.length; i += 6) updateCompany(this, this.companies[i]);
-        for(const c of this.companies) if(c.status!=='gone' && c.status!=='rout'){c.x+=c.vx/30;c.y+=c.vy/30;}
+        for(const c of this.companies) if(c.status!=='gone' && c.status!=='rout'){
+            const terrain=uphillFactor(c.x,c.y,c.vx,c.vy,this.layout);
+            c.x+=terrain*c.vx/30;c.y+=terrain*c.vy/30;
+        }
         resolveRounds(this);
         const n = this.units.length, start = this.tick % 2 * (n >> 1);
         for (let i = 0; i < n; i++) {

@@ -1,8 +1,9 @@
 import type { Faction, Kind } from './types';
 export type { Faction, Kind };
 export const kinds: Kind[] = ['line_infantry','guard_grenadier','cuirassier','bannerman','field_cannon'];
-export type Scale = 1200 | 2400 | 3600;
-export const scales: Scale[] = [1200,2400,3600];
+import {battleScales} from './scale';
+export type Scale = 1200 | 3600 | typeof battleScales[number];
+export const scales: Scale[] = [1200,3600,...battleScales];
 export const TICKS = 30;
 export type Action = 'stand'|'march'|'run'|'aim'|'load'|'thrust'|'recoil'|'kneel'|'kneelLoad';
 /** 连队队形：线列火力最强，纵队行军快，方阵克骑兵但怕炮。 */

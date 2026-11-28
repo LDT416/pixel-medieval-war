@@ -1,3 +1,6 @@
+export const battleScales = [2400,4800,8000] as const;
+export const playbackSpeeds = [.25,1,2,4] as const;
+
 export const PACE={
     footMarch:64, guardMarch:66, footRush:114, footFlee:90,
     horseWalk:70, horseTrot:140, horseSprint:235, sprintTicks:120,

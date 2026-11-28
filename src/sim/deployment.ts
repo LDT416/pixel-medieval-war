@@ -1,6 +1,6 @@
 import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted} from './units/abilities';
 import type {Company,Faction,Formation,Order} from './arenaTypes';
-import {sectorOf,type Layout,type Objective,type Sector} from './maps';
+import {spreadPlainFront,sectorOf,type Layout,type Objective,type Sector} from './maps';
 import {PACE} from './scale';
 import {Rng} from './rng';
 import {formUp} from './strategy';
@@ -121,6 +121,7 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
     });
     const staff=own.find(c=>c.line===5);
     if(staff){const y=center(1,l);add(staff,frontX(y)-face*1290,y,'staff','staff');}
+    spreadPlainFront(plan.destinations,l);
     return plan;
 }
 

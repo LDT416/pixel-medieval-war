@@ -13,6 +13,7 @@ export interface Objective extends Point {
     owner:Faction|-1; heldTicks:[number,number];
 }
 export interface Layout {
+    plain?:{columns:number;rows:number;heights:Float32Array};
     seed:number; width:number; height:number; lineGap:number;
     ridgeOwner:Faction|-1; ridgeX:number; ridgeWidth:number;
     farm:Rect|null; farmOwner:Faction|-1; woods:Grove[];
@@ -43,7 +44,93 @@ export function riverAt(y:number,l=layout){
     return p[i].x+(p[i+1].x-p[i].x)*(t-i);
 }
 /** 新地图只在开局取随机数，通行地表随后由同一份几何数据派生。 */
+export type BattleMap = 'plain'|'village';
+let selectedMap:BattleMap='plain';
+// Restrict the setting to synchronous world creation/reset, including replay.
+export function withBattleMap<T>(map:BattleMap, create:()=>T):T {
+    const previous=selectedMap;
+    selectedMap=map;
+    try{return create();}finally{selectedMap=previous;}
+}
 export function createCampaignLayout(rng:Rng,defender:Faction|-1,size:Size=CAMPAIGN_SIZE):Layout{
+    if(selectedMap==='village')return createVillageLayout(rng,defender,size);
+    const l=empty(size);
+    l.seed=rng.next()*100;
+    l.lineGap=rng.int(860,1090);
+    l.ridgeX=l.width/2+(defender===0?-1:1)*l.lineGap;
+    const columns=Math.ceil(l.width/125)+1,rows=Math.ceil(l.height/125)+1;
+    const heights=new Float32Array(columns*rows);
+    const phases=Array.from({length:3},()=>rng.next()*Math.PI*2);
+    for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
+        const x=i*l.width/(columns-1),y=j*l.height/(rows-1);
+        heights[j*columns+i]=54*Math.sin(x*.0012+y*.00025+phases[0])
+            +37*Math.sin(y*.00095-x*.00027+phases[1])+18*Math.cos(x*.0007-y*.0005+phases[2]);
+    }
+    l.plain={columns,rows,heights};
+    for(let sector=0;sector<3;sector++){
+        const y=l.height*(sector+.5)/3;
+        let bestX=l.width*.36;
+        for(let x=bestX;x<=l.width*.64;x+=125)if(plainHeight(x,y,l)>plainHeight(bestX,y,l))bestX=x;
+        landmark(l,{x:bestX,y},['北岗','中央草坡','南岗'][sector],'ridge',defender);
+    }
+    return l;
+}
+// Heights are stored in the same pixel units as horizontal map coordinates.
+export function plainHeight(x:number,y:number,l=layout){
+    const field=l.plain;
+    if(!field)return 0;
+    const {columns,rows,heights}=field;
+    const gx=Math.max(0,Math.min(columns-1,x*(columns-1)/l.width));
+    const gy=Math.max(0,Math.min(rows-1,y*(rows-1)/l.height));
+    const i=Math.min(columns-2,Math.floor(gx)),j=Math.min(rows-2,Math.floor(gy));
+    const dx=gx-i,dy=gy-j,k=i+j*columns;
+    return (1-dy)*(heights[k]+dx*(heights[k+1]-heights[k]))
+        +dy*(heights[k+columns]+dx*(heights[k+columns+1]-heights[k+columns]));
+}
+// On an open map use the width of the army, keeping the relative order of the front.
+export function spreadPlainFront(destinations:{x:number;y:number;sector:Sector;role:string}[],l:Layout){
+    if(!l.plain)return;
+    const front=destinations.filter(d=>d.role==='front').sort((a,b)=>a.y-b.y);
+    if(front.length<2)return;
+    const span=Math.min(l.height*.72,Math.max(l.height*.36,(front.length-1)*245));
+    for(let i=0;i<front.length;i++){
+        front[i].y=l.height/2+span*(i/(front.length-1)-.5);
+        front[i].sector=sectorOf(front[i].y,l);
+    }
+}
+type SightSample={ax:number;ay:number;bx:number;by:number;clear:boolean};
+const sightSamples=new WeakMap<Layout,WeakMap<Point,WeakMap<Point,SightSample>>>();
+export function visibleAcrossPlain(a:Point,b:Point,l:Layout){
+    if(!l.plain)return true;
+    const dx=b.x-a.x,dy=b.y-a.y;
+    // A marker is two board cells above the surface. Short rays cannot intersect
+    // the ground given the field's maximum gradient, even between grid vertices.
+    const clearance=2*CELL;
+    if(dx*dx+dy*dy<400*400)return true;
+    let byObserver=sightSamples.get(l);
+    if(!byObserver){byObserver=new WeakMap();sightSamples.set(l,byObserver);}
+    let byTarget=byObserver.get(a);
+    if(!byTarget){byTarget=new WeakMap();byObserver.set(a,byTarget);}
+    let sample=byTarget.get(b);
+    if(sample && sample.ax===a.x && sample.ay===a.y && sample.bx===b.x && sample.by===b.y)return sample.clear;
+    if(!sample){sample={ax:a.x,ay:a.y,bx:b.x,by:b.y,clear:true};byTarget.set(b,sample);}
+    else{sample.ax=a.x;sample.ay=a.y;sample.bx=b.x;sample.by=b.y;sample.clear=true;}
+    const start=plainHeight(a.x,a.y,l)+clearance,end=plainHeight(b.x,b.y,l)+clearance;
+    const steps=Math.ceil(Math.max(Math.abs(dx)*(l.plain.columns-1)/l.width,
+        Math.abs(dy)*(l.plain.rows-1)/l.height)*2);
+    for(let i=1;i<steps;i++){
+        const t=i/steps;
+        if(plainHeight(a.x+dx*t,a.y+dy*t,l)>start+(end-start)*t){sample.clear=false;break;}
+    }
+    return sample.clear;
+}
+export function uphillFactor(x:number,y:number,dx:number,dy:number,l:Layout){
+    if(!l.plain || (!dx && !dy))return 1;
+    const length=Math.hypot(dx,dy);
+    const rise=plainHeight(x+dx*32/length,y+dy*32/length,l)-plainHeight(x,y,l);
+    return 1/(1+Math.max(0,rise)/32);
+}
+export function createVillageLayout(rng:Rng,defender:Faction|-1,size:Size=CAMPAIGN_SIZE):Layout{
     const l=empty(size),{width,height}=l,cx=width/2,cy=height/2,orientation=defender===0?-1:1;
     l.seed=rng.next()*100;l.lineGap=rng.int(860,1090);
     l.ridgeOwner=defender;l.ridgeWidth=rng.int(330,460);
@@ -152,6 +239,7 @@ export function movementAt(x:number,y:number,l=layout){
     return onRoad(x,y,l)?1.3:1;
 }
 export function terrainText(l:Layout,names:[string,string]){
+    if(l.plain)return '起伏大平原，北岗、中央草坡和南岗贯穿草地。';
     if(l.river.points.length)return `左翼、中央与右翼共有 ${l.farms.length} 处村庄农庄、${l.ridges.length} 道山脊与 ${l.bridges.length} 处渡口。沿道路行军更快。`;
     const parts=[];
     parts.push(l.ridgeOwner>=0?`${names[l.ridgeOwner===1?1:0]}据守一道山脊，可藏在反斜面躲避炮击`:'开阔原野，双方正面遭遇');

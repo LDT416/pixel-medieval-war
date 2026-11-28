@@ -1,8 +1,9 @@
+import {groundOffset,viewElevation} from './cameraGestures';
 import {Paths3d} from './paths3d';
 import {Scenery} from './scenery3d';
 import * as T from 'three';
 import { Rng } from '../../sim/rng';
-import { WIDTH, HEIGHT, layout, ridge, inRect, riverAt, onRoad } from '../../sim/maps';
+import { WIDTH, HEIGHT, layout, plainHeight, ridge, inRect, riverAt, onRoad } from '../../sim/maps';
 
 /** 模拟像素 → 场景单位（0.05）。场地中心为原点。 */
 export const SCALE=.05;
@@ -11,8 +12,12 @@ export const toZ=(y:number)=>(y-HEIGHT/2)*SCALE;
 export const fromX=(x:number)=>x/SCALE+WIDTH/2;
 export const fromZ=(z:number)=>z/SCALE+HEIGHT/2;
 export let HALF_W=WIDTH/2*SCALE, HALF_H=HEIGHT/2*SCALE;
+// Padded ground projection of the camera frustum. Include tall sprites and terrain relief.
+export const spriteView={minX:-Infinity,maxX:Infinity,minZ:-Infinity,maxZ:Infinity,distance:0,
+    cosTilt:1,sinTilt:0};
 const RIDGE=3.8;
 export function terrainHeight(x:number,z:number) {
+    if(layout.plain)return plainHeight(fromX(x),fromZ(z))*SCALE;
     return .71*Math.sin(x*.048+z*.033)+.43*Math.cos(z*.083-x*.017)+.23*Math.sin(x*.093+z*.069)+RIDGE*ridge(fromX(x),fromZ(z));
 }
 export function normalAt(x:number,z:number,out:T.Vector3) {
@@ -111,6 +116,14 @@ export function createTerrain(scene:T.Scene) {
         mesh.receiveShadow=true;scene.add(mesh);return mesh;
     }
     function updateView(x:number,z:number,distance:number,aspect:number){
+        const nearEdge=groundOffset(1,-1,distance,aspect),farEdge=groundOffset(1,1,distance,aspect);
+        const padding=22,halfWidth=Math.max(nearEdge.x,farEdge.x)+padding;
+        spriteView.minX=x-halfWidth;spriteView.maxX=x+halfWidth;
+        spriteView.minZ=z+Math.min(nearEdge.z,farEdge.z)-padding;
+        spriteView.maxZ=z+Math.max(nearEdge.z,farEdge.z)+padding;
+        spriteView.distance=distance;
+        const tilt=viewElevation(distance);
+        spriteView.cosTilt=Math.cos(tilt);spriteView.sinTilt=Math.sin(tilt);
         const ix=Math.floor((x+HALF_W)/chunk),iz=Math.floor((z+HALF_H)/chunk);
         const rx=Math.max(1,Math.ceil(distance*.52*aspect/chunk)+1),rz=Math.max(1,Math.ceil(distance*.65/chunk)+1);
         const near=distance<360,key=[ix,iz,rx,rz,near].join('/');

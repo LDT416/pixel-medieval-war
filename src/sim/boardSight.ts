@@ -1,3 +1,4 @@
+import {visibleAcrossPlain} from './maps';
 import type {Company, Faction} from './arenaTypes';
 import type {SimWorld} from './world';
 
@@ -13,7 +14,7 @@ export class BoardSight {
             observer.status === 'gone' || observer.status === 'rout' || other.status === 'gone') return false;
         const radius = w.weather === 'fog' ? 9 : w.weather === 'rain' ? 17 : 22;
         return Math.abs(Math.floor(observer.x/TILE) - Math.floor(other.x/TILE)) <= radius &&
-            Math.abs(Math.floor(observer.y/TILE) - Math.floor(other.y/TILE)) <= radius;
+            Math.abs(Math.floor(observer.y/TILE) - Math.floor(other.y/TILE)) <= radius && visibleAcrossPlain(observer,other,w.layout);
     }
 
     visibleToArmy(w:SimWorld, faction:Faction) {
