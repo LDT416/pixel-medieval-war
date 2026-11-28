@@ -49,7 +49,7 @@ export class CameraGestures{
         return b?{p:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},span:Math.hypot(a.x-b.x,a.y-b.y)}:{p:a,span:0};
     }
     private down=(e:PointerEvent)=>{
-        if(e.button!==0 && e.button!==2)return;
+        if(e.pointerType==='mouse' && e.button!==1)return;
         this.camera.touch();const p={x:e.clientX,y:e.clientY};
         this.fingers.set(e.pointerId,p);this.canvas.setPointerCapture(e.pointerId);
         this.initial=this.fingers.size===1?p:null;this.multi=this.fingers.size>1;
@@ -73,7 +73,7 @@ export class CameraGestures{
         if(this.fingers.size){this.initial=null;this.velocity={x:0,z:0};return;}
         this.canvas.classList.remove('dragging');
         const p={x:e.clientX,y:e.clientY};
-        if(!cancel && !this.multi && this.initial && Math.hypot(p.x-this.initial.x,p.y-this.initial.y)<7){
+        if(e.pointerType!=='mouse' && !cancel && !this.multi && this.initial && Math.hypot(p.x-this.initial.x,p.y-this.initial.y)<7){
             if(this.lastTap && e.timeStamp-this.lastTap.time<340 && Math.hypot(p.x-this.lastTap.p.x,p.y-this.lastTap.p.y)<32){
                 const delta=this.offset(p,this.camera.distance());this.camera.move(delta.x,delta.z);
                 this.camera.zoom(this.camera.clampZoom(this.camera.distance()*.58));this.lastTap=null;

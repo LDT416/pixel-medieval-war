@@ -1,6 +1,6 @@
 import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted, standard as isStandard} from './units/abilities';
 import type { Soldier, Company, Formation } from './arenaTypes';
-import {commandIntent} from './commands';
+import {commandIntent,deployOrderedFront} from './commands';
 import type { SimWorld } from './world';
 import { WIDTH, HEIGHT, movementAt, behindCrest, inWoods, inRect, layout } from './maps';
 import { MUSKET, CANISTER, gunRange, dist, shake, emit, volley, skirmishFire, shoot, strike, gunFire, angleDiffRad } from './combat';
@@ -343,7 +343,7 @@ export function updateCompany(w: SimWorld, c: Company) {
     if (c.morale < breakAt) { rout(w, c); return; }
     c.status = c.morale < 40 ? 'shaken' : 'steady';
     const player = w.controller[c.faction] === 'player';
-    const intent = commandIntent(c);
+    const intent = commandIntent(c);deployOrderedFront(c);
     if (c.line === 5) return updateStaff(w, c, near.d, player);
 
     // ---- 目标 ----
@@ -508,9 +508,9 @@ export function updateCompany(w: SimWorld, c: Company) {
     const face = c.faction ? -1 : 1;
     let ax = t ? t.x - c.x : face, ay = t ? t.y - c.y : 0;
     let turnRate = 0.1;
-    if (intent?.facing !== undefined) {
+    if (intent?.facing !== undefined && (!fixedGoal||gd<=25)) {
         ax = Math.cos(intent.facing); ay = Math.sin(intent.facing);
-    } else if (cavStep && gd > 10) {
+    } else if ((cavStep||fixedGoal) && gd > 10) {
         ax = gx - c.x; ay = gy - c.y; turnRate = 0.28;
     } else if (!player && inBatLine && c.order !== 'assault' && c.order !== 'rally') {
         const b = w.battalions[c.battalion];

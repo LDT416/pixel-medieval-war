@@ -13,7 +13,7 @@ export class TacticalMiniMap {
     constructor(root:HTMLElement,private arena:ArenaRenderer3d){
         this.wrap.className='tactical-map glass';this.wrap.setAttribute('aria-label','战区小地图');
         this.button.type='button';this.button.className='map-toggle';this.button.textContent='战区图';this.button.title='展开或收起小地图';
-        this.wrap.classList.toggle('collapsed',arena.mobileMode);this.button.setAttribute('aria-expanded',String(!arena.mobileMode));
+        this.wrap.classList.add('collapsed');this.button.setAttribute('aria-expanded','false');
         this.button.onclick=()=>this.button.setAttribute('aria-expanded',String(!this.wrap.classList.toggle('collapsed')));
         this.canvas.width=320;this.canvas.height=160;this.canvas.tabIndex=0;this.canvas.setAttribute('aria-label','点击或拖动小地图移动视野');
         this.ctx=this.canvas.getContext('2d')!;this.objectives.className='map-vps';this.wrap.append(this.button,this.canvas,this.objectives);root.append(this.wrap);

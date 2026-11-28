@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
  try{for(const touch of [false,true]){
     const width=touch?412:1200,height=touch?915:780,page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch});
     await page.goto(server.resolvedUrls.local[0]+'?seed=7919');await page.waitForFunction(()=>!!window.__arenaDebug);
-    await page.locator('.mode-links').getByText('沙盒',{exact:true}).click();await page.selectOption('#c0','player');
+    await page.locator('[data-mode=sandbox]').click();await page.selectOption('#c0','player');
     const r=await page.locator('#board').boundingBox();
     for(const y of [.45,.54])await page.mouse.click(r.x+.40*r.width,r.y+y*r.height);
     await page.selectOption('#side','1');await page.mouse.click(r.x+.6*r.width,r.y+.5*r.height);await page.locator('#begin').click();
@@ -20,10 +20,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
         // Put both formations inside the same unobstructed viewport, then select on the canvas.
         await page.evaluate(()=>{const d=window.__arenaDebug;d.panTo(-80,0);d.zoomTo(325);});await page.waitForTimeout(900);
         const positions=await page.evaluate(()=>window.__arenaDebug.world.formations.filter(u=>u.faction===0).map(u=>{
-            const p=window.__arenaDebug.project(u.x,u.y);return {x:(1+p.x)*innerWidth/2,y:(1-p.y)*innerHeight/2};
+            const p=window.__arenaDebug.project(u.x,u.y,.12);return {x:(1+p.x)*innerWidth/2,y:(1-p.y)*innerHeight/2};
         }));
         const [a,b]=positions;
-        await page.mouse.click(a.x,a.y);assert.equal(await chosen.count(),1);
+        await page.mouse.click(a.x,a.y);await page.waitForFunction(()=>document.querySelector('.unit-card[aria-pressed=true]'));assert.equal(await chosen.count(),1);
         await page.mouse.dblclick(a.x,a.y);assert.equal(await chosen.count(),2);
         await page.mouse.move(Math.min(a.x,b.x)-15,Math.min(a.y,b.y)-15);await page.mouse.down();
         await page.mouse.move(Math.max(a.x,b.x)+15,Math.max(a.y,b.y)+15,{steps:12});await page.mouse.up();assert.equal(await chosen.count(),2);
@@ -56,9 +56,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
         await send('touchStart',[{id:1,x:140,y:400},{id:2,x:250,y:400}]);
         await send('touchMove',[{id:1,x:100,y:375},{id:2,x:290,y:425}]);await send('touchEnd',[]);await page.waitForTimeout(350);
         const pinch=await snapshot();assert.ok(pinch.cam.desired<pan.cam.desired);
-        await cards.first().tap();const buttons=page.locator('.command-bar nav button');for(const b of await buttons.all()){const box=await b.boundingBox();assert.ok(box.width>=44&&box.height>=44);}
+        await cards.first().tap();const buttons=page.locator(' .command-bar nav button:visible');for(const b of await buttons.all()){const box=await b.boundingBox();assert.ok(box.width>=44&&box.height>=44);}
         rows.push({platform:'touch',pan:true,pinch:true,actionButtons44:true});
     }
-    await page.close();fs.writeFileSync('docs/shots/T21/inputs.json',JSON.stringify(rows,null,2));console.log(rows.at(-1));
+    await page.close();fs.writeFileSync('docs/tests/R4/inputs.json',JSON.stringify(rows,null,2));console.log(rows.at(-1));
  }}finally{await browser.close();await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

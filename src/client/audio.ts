@@ -20,7 +20,7 @@ export class BattleAudio {
 
     setMuted(muted: boolean) {
         this.muted = muted;
-        if (this.bus && this.ctx) this.bus.gain.setTargetAtTime(muted ? 0 : .22, this.ctx.currentTime, .025);
+        if (this.bus && this.ctx) this.bus.gain.setTargetAtTime(muted ? 0 : .22*Number(localStorage.getItem('1815-volume')??80)/100, this.ctx.currentTime, .025);
     }
 
     setMusicMode(mode: MusicMode) {
@@ -52,7 +52,7 @@ export class BattleAudio {
     unlock() {
         if (!this.ctx) {
             const a = this.ctx = new AudioContext(), g = this.bus = a.createGain(), lim = a.createDynamicsCompressor();
-            g.gain.value = this.muted ? 0 : .22;
+            g.gain.value = this.muted ? 0 : .22*Number(localStorage.getItem('1815-volume')??80)/100;
             this.musicBus = a.createGain();
             this.musicBus.connect(g);
             g.connect(lim);

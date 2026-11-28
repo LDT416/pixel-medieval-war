@@ -4,18 +4,18 @@ import {unitTypes} from './units/unitTypes';
 
 export type Control='ai'|'player'|'none';
 export interface Placement {
-    faction:Faction; kind:Kind; variant:Variant|null; x:number; y:number;
+    faction:Faction; kind:Kind; variant:Variant|null; x:number; y:number; facing?:number; width?:number;
 }
 export interface Scenario {
     mode:'spectator'|'command'|'sandbox'; controls:[Control,Control];
     map:'campaign'|'plain'; weather:Weather|'random'; light:'auto'|'golden'|'storm'|'fog';
-    time?:'morning'|'noon'|'evening';free:boolean; placements:Placement[];
+    historicalEntry?:boolean; scale?:number; time?:'morning'|'noon'|'evening';free:boolean; placements:Placement[];
     orders:{company:number;x:number;y:number;facing?:number;width?:number}[];
 }
 export const names:Record<Kind,string>={line_infantry:'战列步兵营',guard_grenadier:'近卫步兵营',cuirassier:'胸甲骑兵连',field_cannon:'野战炮兵连',bannerman:'旗手'};
 export const freshScenario=(mode:Scenario['mode']='spectator'):Scenario=>({
     mode,controls:mode==='command'?['player','ai']:['ai','ai'],map:mode==='sandbox'?'plain':'campaign',
-    light:'auto',time:'morning',weather:'random',free:false,placements:[],orders:[]
+    historicalEntry:mode==='command',light:'auto',time:'morning',weather:'random',free:false,placements:[],orders:[]
 });
 export function validSandbox(value:unknown):value is Scenario{
     if(!value||typeof value!=='object')return false;
@@ -26,5 +26,5 @@ export function validSandbox(value:unknown):value is Scenario{
         && Array.isArray(s.orders)&&s.orders.length===0&&Array.isArray(s.placements)&&s.placements.length<=40
         && s.placements.every(p=>p && (p.faction===0||p.faction===1) && Object.hasOwn(unitTypes,p.kind)
             && (p.variant===null||(Object.hasOwn(variants,p.variant)&&variants[p.variant].base===p.kind))
-            && Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1);
+            && (p.facing===undefined||Number.isFinite(p.facing)) && (p.width===undefined||(Number.isFinite(p.width)&&p.width>=26&&p.width<=1200)) && Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1);
 }

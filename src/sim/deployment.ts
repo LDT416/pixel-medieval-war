@@ -1,6 +1,7 @@
 import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted} from './units/abilities';
 import type {Company,Faction,Formation,Order} from './arenaTypes';
 import {sectorOf,type Layout,type Objective,type Sector} from './maps';
+import {PACE} from './scale';
 import {Rng} from './rng';
 import {formUp} from './strategy';
 import {battalionOffsets, companyHalfWidth} from './battalion';
@@ -16,7 +17,7 @@ export interface BattlePlan{
     destinations:Destination[];phases:{name:string;trigger:number;orders:Order}[];intel:SectorIntel[];breakthrough:Sector|null;reserveAt:number|null;
 }
 type DeploymentWorld=SimWorld & {legacySide?:Faction|null;deployEnd?:number};
-type Route={c:Company;d:Destination;points:Point[];cumulative:number[];length:number;delay:number;stop:number;
+type Route={c:Company;d:Destination;points:Point[];cumulative:number[];length:number;delay:number;stop:number;arrival:number;
     march:Float32Array;station:Float32Array;finished:boolean;angle:number;files:number};
 const routes=new WeakMap<SimWorld,Route[]>();
 const zones=[0,1,2] as const,zoneNames=['左翼','中央','右翼'];
@@ -177,7 +178,7 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
     return plan;
 }
 
-type MarchTraffic=Pick<Company,'id'|'faction'|'alive'|'status'|'x'|'y'> & {wave:number};
+type MarchTraffic=Pick<Company,'id'|'faction'|'alive'|'status'|'x'|'y'> & {wave:number;setback?:number};
 function openingStart(w:DeploymentWorld,d:Destination,i:number,count:number):MarchTraffic {
     const c=w.companies[d.company];
     // Give each column a separate gate, in the same lateral order as its destination.
@@ -188,8 +189,10 @@ function openingStart(w:DeploymentWorld,d:Destination,i:number,count:number):Mar
 }
 function setupRoute(w:DeploymentWorld,d:Destination,i:number,legacy:boolean,start:MarchTraffic,traffic:MarchTraffic[]):Route{
     const c=w.companies[d.company],f=c.faction,face=f?-1:1;
-    const delay=(i%5)*6;
-    const path=w.marchRoutes.path(start.x,start.y,d.x,d.y,traffic,f,c.id);
+    const historic=!!w.scenario.historicalEntry;
+    const delay=historic?Math.floor(i/3)*5:(i%5)*6;
+    const fork=historic?{x:f?w.layout.width-410:410,y:start.y}:start;
+    const path=w.marchRoutes.path(fork.x,fork.y,d.x,d.y,traffic,f,c.id);
     // If a custom destination is enclosed, stop at the last reachable approach.
     if(!path.length){
         const dx=d.x-start.x,dy=d.y-start.y;
@@ -201,10 +204,11 @@ function setupRoute(w:DeploymentWorld,d:Destination,i:number,legacy:boolean,star
         const end=path.at(-1)??start;
         d.x=end.x;d.y=end.y;
     }
-    const setback=24+start.wave*96;
-    const points=[{x:f?w.layout.width+setback:-setback,y:start.y},start,...path];
+    const setback=start.setback??(24+start.wave*96);
+    const points=[{x:f?w.layout.width+setback:-setback,y:start.y},start,...(historic?[fork]:[]),...path];
     const cumulative=[0];for(let j=1;j<points.length;j++)cumulative[j]=cumulative[j-1]+dist(points[j],points[j-1]);
-    const stop=delay+Math.ceil(30*cumulative[cumulative.length-1]/c.speed);
+    const pace=historic?Math.min(c.speed,PACE.footMarch):c.speed;
+    const stop=delay+Math.ceil(30*cumulative[cumulative.length-1]/pace);
     c.homeX=c.x=d.x;c.homeY=c.y=d.y;c.hx=face;c.hy=0;c.sector=d.sector;c.initialFront=c.homeX+face*170;
     if(!legacy){
         if(d.role==='garrison'){
@@ -219,7 +223,7 @@ function setupRoute(w:DeploymentWorld,d:Destination,i:number,legacy:boolean,star
             }
         }
     }
-    const edit=w.scenario.orders.find(o=>o.company===c.id);
+    const edit=w.scenario.orders.find(o=>o.company===c.id)??w.stations.get(c.id);
     const angle=edit?.facing??(f?Math.PI:0);
     c.hx=Math.cos(angle);c.hy=Math.sin(angle);
     if(edit?.width){c.frontage=edit.width;c.ranks=clamp(Math.round(c.capacity/(1+edit.width/13)),2,4);}
@@ -230,7 +234,15 @@ function setupRoute(w:DeploymentWorld,d:Destination,i:number,legacy:boolean,star
     const files=c.files;
     const finalLine=c.line;c.line=0;c.formation=isArtillery(c)?'battery':finalLine===5?'staff':'column';formUp(c,false);c.line=finalLine;
     for(const [k,u] of c.members.entries()){march[2*k]=(u.x-d.x)*face;march[2*k+1]=(u.y-d.y)*face;}
-    return {c,d,points,cumulative,length:cumulative[cumulative.length-1],delay,stop,march,station,angle,files,finished:false};
+    if(historic){const files=isMounted(c)?2:3;const gap=isMounted(c)?16:10;
+        for(let k=0;k<c.members.length;k++){march[2*k]=-Math.floor(k/files)*gap;march[2*k+1]=(k%files-(files-1)/2)*(isMounted(c)?13:9);}
+    }
+    let unfoldTicks=0;
+    if(historic)for(const [k,u] of c.members.entries()){
+        const travel=Math.hypot(march[2*k]*face-station[2*k],march[2*k+1]*face-station[2*k+1]);
+        unfoldTicks=Math.max(unfoldTicks,Math.ceil(45*travel/u.speed));
+    }
+    return {c,d,points,cumulative,length:cumulative[cumulative.length-1],delay,arrival:stop,stop:stop+unfoldTicks,march,station,angle,files,finished:false};
 }
 /** 保持炮兵连 4～6 门炮编制完整，不拆成 1 门孤炮。 */
 function detachBridgeGuns(_w:DeploymentWorld){
@@ -255,8 +267,37 @@ export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
                 b.sector=sectorOf(b.y,w.layout);
             }
         }
-        const sorted=[...p.destinations].sort((a,b)=>a.y-b.y||a.company-b.company);
-        const traffic=sorted.map((d,i)=>openingStart(w,d,i,sorted.length));
+        if(w.scenario.historicalEntry && w.scenario.mode==='command'){
+            const groups=new Map<string,Destination[]>();
+            for(const d of p.destinations){
+                if(w.stations.has(d.company))continue;
+                const c=w.companies[d.company],key=c.battalion<0?'c'+c.id:'b'+c.battalion;
+                const group=groups.get(key)??[];group.push(d);groups.set(key,group);
+            }
+            let index=0;
+            for(const group of groups.values()){
+                const lead=w.companies[group[0].company],lane=index%5-2;
+                const distance=lead.line===5?600:isMounted(lead)?630:950+Math.floor(index/5)*185;
+                group.forEach((d,j)=>{d.x=p.faction?w.layout.width-distance:distance;
+                    d.y=clamp(w.layout.height/2+lane*210+(j-(group.length-1)/2)*120,180,w.layout.height-180);
+                    d.sector=sectorOf(d.y,w.layout);delete d.objectiveId;});
+                index++;
+            }
+            for(const b of w.battalions.filter(b=>b.faction===p.faction)){
+                const ds=p.destinations.filter(d=>b.companies.includes(d.company));
+                if(ds.length){b.x=b.homeX=b.gx=ds.reduce((n,d)=>n+d.x,0)/ds.length;b.y=b.homeY=b.gy=ds.reduce((n,d)=>n+d.y,0)/ds.length;}
+            }
+        }
+        const priority=(d:Destination)=>d.role==='staff'?4:d.role==='horse'||d.formation==='skirmish'?0:d.role==='front'?1:d.role==='battery'?2:3;
+        const sorted=[...p.destinations].sort((a,b)=>(w.scenario.historicalEntry?priority(a)-priority(b):0)||a.y-b.y||a.company-b.company);
+        const queueDepth=[24,24,24];
+        const traffic=sorted.map((d,i)=>{
+            const start=openingStart(w,d,i,sorted.length);
+            if(!w.scenario.historicalEntry)return start;
+            const lane=i%3,c=w.companies[d.company],horse=isMounted(c),setback=queueDepth[lane];
+            queueDepth[lane]+=(Math.ceil(c.members.length/(horse?2:3))-1)*(horse?16:10)+25;
+            return {...start,wave:Math.floor(i/3),setback,y:w.layout.height/2+(lane-1)*38};
+        });
         return sorted.map((d,i)=>setupRoute(w,d,i,p.legacy,traffic[i],traffic));
 
     }));
@@ -275,11 +316,12 @@ export function marchDeployment(w:DeploymentWorld){
         if(route.finished)continue;
         const {c,d,points,march,station}=route;
         const t=route.length===0?1:clamp((w.tick-route.delay)/(route.stop-route.delay),0,1);
-        const s=t*route.length;let j=1;
+        const travel=clamp((w.tick-route.delay)/Math.max(1,route.arrival-route.delay),0,1);
+        const s=travel*route.length;let j=1;
         while(j<points.length-1&&route.cumulative[j]<s)j++;
         const a=points[j-1],b=points[j],length=Math.max(.001,route.cumulative[j]-route.cumulative[j-1]);
         const u=clamp((s-route.cumulative[j-1])/length,0,1),dx=(b.x-a.x)/length,dy=(b.y-a.y)/length;
-        const x=a.x+(b.x-a.x)*u,y=a.y+(b.y-a.y)*u,unfold=clamp((t-.82)/.18,0,1);
+        const x=a.x+(b.x-a.x)*u,y=a.y+(b.y-a.y)*u,unfold=route.arrival<route.stop?clamp((w.tick-route.arrival)/(route.stop-route.arrival),0,1):clamp((t-.82)/.18,0,1);
         const blend=unfold*unfold*(3-2*unfold),face=c.faction?-1:1;
         c.vx=w.tick?(x-c.x)*30:0;c.vy=w.tick?(y-c.y)*30:0;c.x=x;c.y=y;c.hx=dx;c.hy=dy;
         if(t===1){c.formation=d.formation;c.hx=Math.cos(route.angle);c.hy=Math.sin(route.angle);c.files=route.files;c.vx=c.vy=0;route.finished=true;if(isArtillery(c)){const a=Math.atan2(c.hy,c.hx);for(const g of c.members){g.aim=a;g.reaimTargetAim=a;g.reaimKind='none';}}}

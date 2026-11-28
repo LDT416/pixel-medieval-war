@@ -11,9 +11,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
     await page.goto(server.resolvedUrls.local[0]+'?seed=15838');await page.waitForFunction(()=>!!window.__arenaDebug);
     await page.evaluate(()=>window.__arenaDebug.setScale(1200));
-    if(mode==='spectator')await page.locator('[data-side="-1"]').click();
+    if(mode==='spectator'){await page.click('[data-mode=spectator]');await page.locator('[data-side="-1"]').click();}
     else{
-        await page.locator('.mode-links').getByText(mode==='sandbox'?'沙盒':'指挥会战',{exact:true}).click();
+        await page.locator('[data-mode='+mode+']').click();
         if(mode==='sandbox'){
             await page.selectOption('#c1','none');const r=await page.locator('#board').boundingBox();
             await page.mouse.click(r.x+r.width*.46,r.y+r.height*.5);await page.selectOption('#side','1');
@@ -39,6 +39,6 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     if(mode==='sandbox'){assert.ok(final.deaths[1]>0,'active side engages the stationary army');}
     const replay=page.locator('#victory button').filter({hasText:/重演|重播|重放/}).first();
     await replay.click();const repeated=await finish();assert.deepEqual(repeated,final);assert.deepEqual(errors,[]);
-    rows.push({mode,...final,replay:true,errors});console.log(rows.at(-1));fs.writeFileSync('docs/shots/T21/terminal.json',JSON.stringify(rows,null,2));await page.close();
+    rows.push({mode,...final,replay:true,errors});console.log(rows.at(-1));fs.writeFileSync('docs/tests/R4/terminal.json',JSON.stringify(rows,null,2));await page.close();
  }}finally{await browser.close();await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -16,7 +16,7 @@ if(process.argv.includes('--scales')){
             cases.push({scale,seed:w.seed,units:w.units.length,intruders});
         }
     }
-    writeFileSync('docs/shots/T21/entry-scales.json',JSON.stringify(cases,null,2));
+    writeFileSync('docs/tests/R4/entry-scales.json',JSON.stringify(cases,null,2));
     const failed=cases.filter(c=>c.intruders);
     assert.deepEqual(failed,[]);console.log(cases.length+' scale/seed setups passed');process.exit(0);
 }
@@ -50,5 +50,5 @@ for(let seed=1;seed<=24;seed++){
     rows.push({seed:w.seed,mode,soldiers:w.units.length,first:ticks,last,deployEnd:w.deployEnd,maxJump,maxSpeedRatio});
  }
  console.log('seed',seed,rows.at(-1).deployEnd);
- writeFileSync('docs/shots/T21/offmap-entry.json',JSON.stringify(rows,null,2));
+ writeFileSync('docs/tests/R4/offmap-entry.json',JSON.stringify(rows,null,2));
 }

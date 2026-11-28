@@ -4,7 +4,8 @@ import {freshScenario, type Scenario} from './sim/scenario';
 import {setLayout} from './sim/maps';
 import './style.css';
 import './client/mobileHud.css';
-import {CompanyFollow} from './client/companyFollow';
+import './client/modes/battle.css';
+
 import {BattleSound} from './client/battleSound';
 import {TacticalMiniMap} from './client/tacticalMiniMap';
 import { atlasPreview } from './client/renderer3d/spriteAtlas';
@@ -41,23 +42,28 @@ async function start(){
         auto:()=>{auto=!auto;controls();},bet:placeBet});
     const miniMap=new TacticalMiniMap(document.querySelector('#hud')!,arena);
     arena.tracers.installControl();const sound=new BattleSound(arena);
-    const companyFollow=new CompanyFollow(world,arena,canvas,()=>!scenario.controls.includes('player'));
+
+    const preferences=()=>{const mode=localStorage.getItem('1815-tracers');if(mode==='off'||mode==='clear'||mode==='subtle')arena.tracers.mode=mode;
+        arena.setQuality(localStorage.getItem('1815-quality')==='low');};
+    window.addEventListener('1815-preferences',preferences);preferences();
     const commands=new CommandPanel(canvas,arena,(u,cmd)=>{
         const x=cmd.x===undefined?undefined:Math.max(2,Math.min(world.layout.width-2,cmd.x));
         const y=cmd.y===undefined?undefined:Math.max(2,Math.min(world.layout.height-2,cmd.y));
-        return world.issue({...cmd,x,y,tick:Math.max(world.tick+1,world.deployEnd+1),faction:u.faction,unitKind:u.unitKind,units:[u.id]}).ok;
+        return world.issue({...cmd,x,y,tick:world.tick+1,faction:u.faction,unitKind:u.unitKind,units:[u.id]}).ok;
     });
-    const menu=new ModeMenu(seed=>{
-        const preview=new SimWorld(world.scale,seed);
+    const menu=new ModeMenu((seed,setup)=>{
+        const preview=new SimWorld(world.scale,seed);preview.reset((setup.scale??2400) as Scale,seed,setup);
         const stations=preview.plans.flatMap(plan=>plan.destinations.map(d=>({company:d.company,faction:plan.faction,name:preview.companies[d.company].name,x:d.x/preview.layout.width,y:d.y/preview.layout.height})));
         setLayout(world.layout);return stations;
-    },draft=>{scenario=draft.scenario;reset(world.scale,draft.seed);if(scenario.mode!=='spectator')placeBet(-1,0);},()=>{paused=true;controls();});
+    },draft=>{scenario=draft.scenario;reset((scenario.scale??world.scale) as Scale,draft.seed);if(scenario.mode!=='spectator')placeBet(-1,0);},()=>{paused=true;controls();},(s,seed)=>{const preview=new SimWorld(1200,seed);preview.reset(1200,seed,s);setLayout(world.layout);return preview.layout;});
     function openMode(mode:Scenario['mode']|'menu'|'settings'){menu.open(mode,{scenario,seed:world.seed});}
     function restartMode(){if(scenario.mode==='spectator')reset(world.scale,newSeed());else openMode(scenario.mode);}
     function replayBattle(){
         const record=structuredClone(world.commandLog);
         reset(world.scale,world.seed);world.replay(world.seed,world.scale,record);replaying=true;commands.reset([]);placeBet(-1,0);
     }
+    const news=document.createElement('button');news.className='news-toggle';news.textContent='战报';news.onclick=()=>document.body.classList.toggle('news-open');document.querySelector('#hud')!.append(news);
+    const settings=document.createElement('button');settings.textContent='设置';settings.onclick=()=>openMode('settings');document.querySelector('#hud nav.controls')!.append(settings);
     const modesButton=document.createElement('button');modesButton.className='labeled';modesButton.textContent='模式';modesButton.onclick=()=>openMode('menu');
     document.querySelector('#hud nav.controls')?.prepend(modesButton);
     function menuLinks(){
@@ -87,10 +93,11 @@ async function start(){
     };
     function controls(){
         skipDeployment.hidden=hud.intelOpen || world.tick>=world.deployEnd;
-        hud.controls(world.scale,arena.lighting,paused,deploymentPlayback?4:speed,auto,purse,bet);
+        document.body.classList.toggle('game-paused',paused);document.body.classList.toggle('in-battle',!hud.intelOpen);
+        hud.controls(world.scale,arena.lighting,paused,speed,auto,purse,bet);
     }
     function reset(scale:Scale,seed:number){
-        deploymentPlayback=false;skipEntry=false;replaying=false;skipping=false;world.reset(scale,seed,scenario);arena.reset();
+        speed=1;deploymentPlayback=false;skipEntry=false;replaying=false;skipping=false;world.reset(scale,seed,scenario);arena.reset();
         hud.hideVictory();commands.reset(([0,1] as const).filter(f=>scenario.controls[f]==='player'));
         auto=scenario.mode==='spectator';
         arena.setLighting(world.weather==='rain'?'storm':world.weather==='fog'?'fog':'golden');
@@ -110,7 +117,7 @@ async function start(){
         const faction: Faction=scenario.controls[1]==='player' && scenario.controls[0]!=='player'?1:0;
         const candidates=world.companies.filter(c=>c.faction===faction && c.line!==5);
         const first=candidates.sort((a,b)=>Math.abs(a.y-world.layout.height/2)-Math.abs(b.y-world.layout.height/2))[0];
-        if(first){openingCompany=first.id;arena.entryCamera(first.x,first.y);}
+        if(first){openingCompany=first.id;if(faction)arena.rotateBy(Math.PI);const margin=scenario.historicalEntry?680:290;arena.entryCamera(faction?world.layout.width-margin:margin,scenario.historicalEntry?world.layout.height/2:first.y,scenario.historicalEntry?85:130);}
     }
     function placeBet(side:Faction|-1,stake:number){
         if(side!==-1 && stake>0 && stake<=purse.points){
@@ -143,7 +150,7 @@ async function start(){
     function cycleLighting(){arena.setLighting(lightings[(lightings.indexOf(arena.lighting)+1)%lightings.length]);controls();}
     function setLighting(mode:Lighting){if(lightings.includes(mode)){arena.setLighting(mode);controls();}}
     function setScale(n:number){if(scenario.mode==='sandbox'||!simulationScales.includes(n as Scale))return;reset(n as Scale,world.seed);if(scenario.mode==='command')openMode('command');}
-    function setSpeed(n:number){deploymentPlayback=false;skipping=false;if(n===0){paused=true;controls();return;}if([.25,1,2,4].includes(n)){speed=n;if(!hud.intelOpen)paused=false;controls();}}
+    function setSpeed(n:number){deploymentPlayback=false;skipping=false;if(n===0){paused=true;controls();return;}if([.5,1,2,4].includes(n)){speed=n;if(!hud.intelOpen)paused=false;controls();}}
     window.addEventListener('keydown',e=>{
         if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return;
         if(e.code==='Space'){e.preventDefault();if(hud.intelOpen)placeBet(-1,0);else toggle();}
@@ -154,7 +161,7 @@ async function start(){
     function director(now:number){
         if(world.tick<world.deployEnd){
             const c=world.companies[openingCompany];
-            if(c&&!paused&&now-arena.userAt>8000)arena.focus(c.x,c.y);
+            if(c&&!paused&&auto&&!scenario.historicalEntry&&now-arena.userAt>8000)arena.focus(c.x,c.y);
             return;
         }
         for(const e of world.events)if(e.type==='death'){hotX+=(e.x-hotX)*.03;hotY+=(e.y-hotY)*.03;}
@@ -164,7 +171,7 @@ async function start(){
             if(p)queue.push({n,p});
         }
         for(let i=queue.length-1;i>=0;i--)if(queue[i].n.tick<world.tick-300)queue.splice(i,1);
-        if(companyFollow.selected>=0 || !auto || paused || now-arena.userAt<8000)return;
+        if(!auto || paused || now-arena.userAt<8000)return;
         queue.sort((a,b)=>b.p-a.p || a.n.tick-b.n.tick);
         if(queue.length && (now>=focusUntil || queue[0].p>priority)){
             const {n,p}=queue.shift()!;priority=p;follow=-1;
@@ -177,25 +184,25 @@ async function start(){
         if(now>=focusUntil){follow=-1;priority=0;}
         if(now>focusUntil){focusUntil=now+1200;arena.focus(hotX,hotY,Math.max(170,Math.min(260,arena.zoom)));}
     }
-    const debug={atlas:()=>atlasPreview().toDataURL(),getState:()=>({tick:world.tick,jitter:world.jitter,camera:arena.cameraInfo,fps:Math.round(fps),drawCalls:arena.drawCalls,tracers:arena.tracers.stats,chargeDrums:sound.drums,following:companyFollow.selected,alive:[...world.alive],dead:[...world.dead],fled:[...world.fled],
+    const debug={atlas:()=>atlasPreview().toDataURL(),getState:()=>({tick:world.tick,jitter:world.jitter,camera:arena.cameraInfo,fps:Math.round(fps),drawCalls:arena.drawCalls,tracers:arena.tracers.stats,chargeDrums:sound.drums,following:-1,alive:[...world.alive],dead:[...world.dead],fled:[...world.fled],
         winner:world.winner,ended:world.ended,seed:world.seed,weather:world.weather,scale:world.scale,lighting:arena.lighting,activeSmoke:arena.smoke.count,
         odds:world.odds(),morale:[world.armyMorale(0),world.armyMorale(1)],news:world.news.length,...arena.gore.stats}),
         setScale,setLighting,setSpeed,restart:()=>reset(world.scale,newSeed()),replay:(seed:number)=>reset(world.scale,seed),startBattle:()=>placeBet(-1,0),
         issue:(cmd:Parameters<SimWorld['issue']>[0])=>world.issue(cmd),
         setController:(faction:Faction,mode:'ai'|'player')=>world.setController(faction,mode),
         commandLog:()=>structuredClone(world.commandLog),
-        world,openMode,project:(x:number,y:number)=>arena.screen(x,y),stepFrames:(n:number)=>{
+        world,openMode,focus:(x:number,y:number,d:number)=>arena.focus(x,y,d),project:(x:number,y:number,height?:number)=>arena.screen(x,y,height),stepFrames:(n:number)=>{
             if(!paused || !Number.isFinite(n))return;
             for(let i=0;i<Math.min(15000,n) && !world.ended;i++){world.step();arena.events(world);arena.advanceEffects(world,1/TICKS);}
             if(world.ended)settle();
             hud.update(world,performance.now());
         },panTo:(x:number,z:number)=>{arena.userAt=performance.now();arena.panTo(x,z);},zoomTo:(d:number)=>{arena.userAt=performance.now();arena.zoomTo(d);}};
     Object.assign(window,{__arenaDebug:debug});
-    reset(arena.mobileMode?1200:2400,world.seed);document.getElementById('notice')!.hidden=true;
+    reset(arena.mobileMode?1200:2400,world.seed);document.getElementById('notice')!.hidden=true;openMode('menu');
     let last=performance.now();
     function frame(now:number){
         const elapsed=Math.max(0,(now-last)/1000);last=now;
-        const real=Math.min(.2,elapsed);let dt=paused?0:real*(deploymentPlayback?4:speed);
+        const real=Math.min(.2,elapsed);let dt=paused?0:real*(speed);
         if(world.winner!==null && !world.ended && !paused){slowmo+=elapsed;if(slowmo<1.8)dt=real*.3;}
         if(now<slowUntil && !paused)dt=real*.3;else document.body.classList.remove("commander-down");
         if(skipEntry&&!paused){
@@ -220,11 +227,11 @@ async function start(){
             else if(accumulator>=1)accumulator%=1;
         }
         if(world.ended)settle();
-        companyFollow.tick(now);director(now);sound.update(real,paused||hud.intelOpen||(world.ended&&world.winner===null),world);
-        commands.edgePan(real);arena.render(world,real,world.ended?real:dt,accumulator);
+        director(now);sound.update(real,paused||hud.intelOpen||(world.ended&&world.winner===null),world);
+        commands.edgePan(real);arena.render(world,real,world.ended?real:dt,accumulator);if(!hud.intelOpen)commands.redraw();
         fpsTime+=elapsed;frameCount++;
         if(fpsTime>=.5){fps=frameCount/fpsTime;arena.observeFps(fps);fpsTime=frameCount=0;}
-        hudTime+=elapsed;if(hudTime>.15){hud.update(world,now);miniMap.update(world);if(!replaying && scenario.controls.includes('player'))commands.update(world.formations);hudTime=0;
+        hudTime+=elapsed;if(hudTime>.15){hud.update(world,now);miniMap.update(world);if(!replaying && !hud.intelOpen)commands.update(world.formations);hudTime=0;
             const host=document.getElementById('labels')!;
             host.replaceChildren();
             if(arena.zoom<90 && !world.ended && !hud.intelOpen){

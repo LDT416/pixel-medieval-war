@@ -29,6 +29,7 @@ export class BattleSound {
             button.setAttribute('aria-label', this.audio.muted ? '打开战场声音' : '静音');
             button.setAttribute('aria-pressed', String(!this.audio.muted));
         };
+        window.addEventListener('1815-preferences',()=>this.audio.setMuted(this.audio.muted));
         this.audio.setMuted(localStorage.getItem('1815-sound') === 'off');
         refresh();
 

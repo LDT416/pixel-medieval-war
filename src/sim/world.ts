@@ -1,6 +1,6 @@
 import {formationSnapshot} from './formationSnapshot';
 import {freshScenario,names,type Scenario,type Control} from './scenario';
-import {CommandQueue,nextCommand,type PlayerCommand, type Command, type CommandRecord, type ConfigRecord, type IntentPatch} from './commands';
+import {CommandQueue,nextCommand,invalidCommand,type SimCommand,type ReferencedCommand, type Command, type CommandRecord, type ConfigRecord, type IntentPatch} from './commands';
 import {stateHash} from './stateHash';
 import {guard as isGuard,lineTroop as isLineTroop,artillery as isArtillery,standard as isStandard} from './units/abilities';
 import { simulationScales, type Scale, type Faction, type Kind, type Soldier, type BattleEvent, type Round, type Company, type Battalion, type General,
@@ -55,11 +55,28 @@ export class SimWorld {
     get commandLog() { return this.commands.log; }
     get formations(){return formationSnapshot(this);}
 
-    issue(faction:Faction,cmd:PlayerCommand):ReturnType<CommandQueue['issue']>;
+    issue(faction:Faction,cmd:SimCommand|ReferencedCommand):ReturnType<CommandQueue['issue']>;
     issue(cmd:Command):ReturnType<CommandQueue['issue']>;
-    issue(value:Faction|Command,cmd?:PlayerCommand){
+    issue(value:Faction|Command,cmd?:SimCommand|ReferencedCommand){
         if(typeof value!=='number')return this.commands.issue(this,value);
         if(!cmd)return {ok:false as const,reason:'Missing command'};
+        if(!('unitKind' in cmd)){
+            if(!cmd.units.length)return {ok:false as const,reason:'No units selected'};
+            const units=this.formations;
+            const refs=cmd.units.map(ref=>units.find(u=>u.unitKind===ref.kind&&u.id===ref.id&&u.faction===value));
+            if(refs.some(u=>!u))return {ok:false as const,reason:'Unknown unit'};
+            const selected=refs.filter((u):u is NonNullable<typeof u>=>!!u);
+            const cx=selected.reduce((n,u)=>n+u.x,0)/selected.length,cy=selected.reduce((n,u)=>n+u.y,0)/selected.length;
+            const foe=cmd.kind==='attack'||cmd.kind==='charge'?cmd.target??(cmd.kind==='charge'?units.filter(u=>u.alive&&u.faction!==value&&u.condition!=='gone').sort((a,b)=>Math.hypot(a.x-cx,a.y-cy)-Math.hypot(b.x-cx,b.y-cy))[0]:undefined):undefined;
+            const orders=selected.map(u=>({...cmd,unitKind:u.unitKind,units:[u.id],target:foe?.id,targetKind:foe&&('unitKind' in foe?foe.unitKind:foe.kind),
+                ...(cmd.kind==='move'?{x:cmd.x+(cmd.keepFormation===false?0:u.x-cx),y:cmd.y+(cmd.keepFormation===false?0:u.y-cy)}:{})}));
+            for(const [i,order] of orders.entries()){
+                if(order.kind==='withdraw')Object.assign(order,{x:Math.max(2,Math.min(this.layout.width-2,selected[i].x+(value?350:-350))),y:selected[i].y});
+                const reason=invalidCommand(this,nextCommand(value,this.tick+1,order),false);if(reason)return {ok:false as const,reason};
+            }
+            for(const order of orders){const result=this.issue(value,order);if(!result.ok)return result;}
+            return {ok:true as const};
+        }
         const next=nextCommand(value,this.tick+1,cmd);
         if(cmd.kind==='withdraw' && cmd.x===undefined && cmd.y===undefined){
             const selected=this.formations.filter(u=>u.faction===value && u.unitKind===cmd.unitKind && cmd.units?.includes(u.id));
@@ -142,7 +159,7 @@ export class SimWorld {
     }
 
     deployEnd:number=PACE.deploymentTicks;
-    readonly stations=new Map<number,{x:number;y:number}>();
+    readonly stations=new Map<number,{x:number;y:number;facing?:number;width?:number}>();
     rearGuard:[number|null,number|null]=[null,null];
     plans!: [BattlePlan,BattlePlan];
     private legacy?: LegacyDirector;
@@ -208,6 +225,11 @@ export class SimWorld {
             const l=this.layout;
             l.farms=[];l.farm=null;l.farmOwner=-1;l.woods=[];l.roads=[];l.bridges=[];l.river={points:[],width:0};
             l.objectives=l.objectives.filter(o=>o.kind==='ridge').map((o,id)=>({...o,id}));
+        }
+        for(const f of [0,1]){
+            const l=this.layout,x=(d:number)=>f?l.width-d:d,y=l.height/2;
+            l.roads.push({width:110,points:[{x:x(-900),y:y+24},{x:x(0),y},{x:x(410),y},{x:x(780),y:y-35},{x:x(1400),y:y-150},{x:x(2100),y:y-180},{x:x(3200),y:y-370}]},
+                {width:65,points:[{x:x(410),y},{x:x(850),y:y+185},{x:x(1400),y:y+340},{x:x(1950),y:y+365}]});
         }
         if(scenario.weather!=='random')this.weather=scenario.weather;
         setLayout(this.layout);this.crowd.reset(this.layout);
@@ -309,7 +331,7 @@ export class SimWorld {
                 const formation=spec.group==='mounted'?'diamond':spec.group==='artillery'?'battery':variant?'skirmish':'line';
                 const line=spec.group==='mounted'?3:spec.group==='artillery'?4:0;
                 const c=this.company(f,kind,label,line,spec.capacity,x,cy,formation,'hold',f?2:3,variant);
-                companies.push(c);this.stations.set(c.id,{x,y:cy});this.start[f]+=c.alive;
+                companies.push(c);this.stations.set(c.id,{x,y:cy,facing:p.facing,width:p.width===undefined?undefined:p.width/count});this.start[f]+=c.alive;
             }
             if(battalion)this.createBat(f,kind,label,0,companies,x,y,'hold');
         }

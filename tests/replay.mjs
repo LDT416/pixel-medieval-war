@@ -26,5 +26,5 @@ for(let k=1;k<=24;k++){
  while(!copy.ended){copy.step();assert.equal(copy.stateHash(),hashes[copy.tick-1],'seed '+seed+' tick '+copy.tick);}
  assert.equal(copy.tick,w.tick);assert.equal(copy.winner,w.winner);
  rows.push({seed,commands:200,ticks:w.tick,winner:w.winner,hash:hashes.at(-1)});console.log(seed,w.tick);
- writeFileSync('docs/shots/T21/replay.json',JSON.stringify(rows,null,2));
+ writeFileSync('docs/tests/R4/replay.json',JSON.stringify(rows,null,2));
 }

@@ -60,6 +60,7 @@ export class ArenaRenderer3d{
             return {x:fromX(this.target.x+p.x),y:fromZ(this.target.z+p.z)};
         });
     }
+    setQuality(low:boolean){this.quality=low?3:0;this.renderer.shadowMap.enabled=!low;this.resize();}
     observeFps(fps:number){
         if(!this.mobile || this.quality>=3)return;
         this.slowSamples=fps<30?this.slowSamples+1:0;
@@ -95,7 +96,7 @@ export class ArenaRenderer3d{
         this.renderer.setPixelRatio(dpr);this.renderer.setSize(w,h,false);this.post.size(Math.floor(w*dpr),Math.floor(h*dpr));
         this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
     }
-    screen(x:number,y:number){const sx=toX(x),sz=toZ(y);return new T.Vector3(sx,terrainHeight(sx,sz)+3,sz).project(this.camera);}
+    screen(x:number,y:number,height=3){const sx=toX(x),sz=toZ(y);return new T.Vector3(sx,terrainHeight(sx,sz)+height,sz).project(this.camera);}
     panTo(x:number,z:number){this.goal.set(T.MathUtils.clamp(x,-WIDTH*SCALE/2,WIDTH*SCALE/2),0,T.MathUtils.clamp(z,-HEIGHT*SCALE/2,HEIGHT*SCALE/2));}
     private limitZoom(d:number){
         const full=Math.max(1050,WIDTH*SCALE*2.65/this.camera.aspect,HEIGHT*SCALE*1.9);
@@ -106,7 +107,7 @@ export class ArenaRenderer3d{
     viewPoint(x:number,y:number){this.userAt=performance.now();this.focus(x,y);}
     /** 自动导播：平滑推到模拟坐标 (x,y)。 */
     focus(x:number,y:number,d?:number){this.panTo(toX(x),toZ(y));if(d)this.zoomTo(d);}
-    entryCamera(x:number,y:number){this.focus(x,y,130);this.target.copy(this.goal);this.distance=this.desired;this.userAt=-1e9;}
+    entryCamera(x:number,y:number,d=130){this.focus(x,y,d);this.target.copy(this.goal);this.distance=this.desired;this.userAt=-1e9;}
     home(world:SimWorld){const p=world.frontline();this.panTo(toX(p.x),toZ(p.y));}
     setLighting(mode:Lighting){this.lights.set(mode);this.standees.rim.value.copy(this.lights.rim);}
     /** 新一局：地形随地图种子重建，清空残留。 */
@@ -141,7 +142,7 @@ export class ArenaRenderer3d{
         this.gestures.update(realDt);
         const key=(a:string,b:string)=>Number(this.held.has(a)||this.held.has(b));
         const step=this.distance*.68*realDt;
-        if(this.held.has('q')||this.held.has('e'))this.rotateBy(key('e','q')*realDt);
+        if(this.held.has('q')||this.held.has('e'))this.rotateBy((Number(this.held.has('e'))-Number(this.held.has('q')))*realDt);
         if(this.held.size)this.panView((key('d','arrowright')-key('a','arrowleft') )*step,(key('s','arrowdown')-key('w','arrowup'))*step);
         const smooth=1-Math.exp(-realDt*(performance.now()-this.userAt<1500?11:2.6));
         this.distance=T.MathUtils.lerp(this.distance,this.desired,smooth);this.target.lerp(this.goal,smooth);

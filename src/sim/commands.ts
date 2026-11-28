@@ -6,6 +6,7 @@ import {setFormation} from './strategy';
 import type {SimWorld} from './world';
 import type {Control} from './scenario';
 
+export {getSelectableUnits} from './formationSnapshot';
 const kinds = ['move','attack','halt','hold','formation','fireMode','charge','retreat','face','limber','unlimber'] as const;
 const fireModes = ['volley','platoon','rank','free','holdFire'] as const;
 export type CommandKind = typeof kinds[number];
@@ -29,10 +30,16 @@ export interface Command {
 export type PlayerCommand=Omit<Command,'tick'|'faction'|'source'|'kind'> & {
     kind:CommandKind|'withdraw'|'holdFire'|'fireAtWill'; enabled?:boolean;
 };
-export function nextCommand(faction:Faction,tick:number,cmd:PlayerCommand):Command{
+export type UnitRef={kind:UnitKind;id:number};
+export type ReferencedCommand={units:UnitRef[]} & (
+    {kind:'move';x:number;y:number;facing?:number;frontWidth?:number;run?:boolean;keepFormation?:boolean}|
+    {kind:'attack'|'charge';target?:UnitRef;run?:boolean}|
+    {kind:'formation';formation:Formation}|{kind:'fireAtWill';enabled:boolean}|{kind:'halt'|'withdraw'});
+export type SimCommand=PlayerCommand & {frontWidth?:number;keepFormation?:boolean};
+export function nextCommand(faction:Faction,tick:number,cmd:SimCommand):Command{
     const kind=cmd.kind==='withdraw'?'retreat':cmd.kind==='fireAtWill'||cmd.kind==='holdFire'?'fireMode':cmd.kind;
     const fireMode=cmd.kind==='holdFire'||cmd.kind==='fireAtWill'&&cmd.enabled===false?'holdFire':cmd.kind==='fireAtWill'?'free':cmd.fireMode;
-    return {...cmd,kind,tick,faction,fireMode};
+    return {...cmd,kind,tick,faction,fireMode,width:cmd.frontWidth??cmd.width,keepSpacing:cmd.keepFormation??cmd.keepSpacing};
 }
 
 export interface IntentPatch {
@@ -49,7 +56,7 @@ export interface ConfigRecord {
 export type CommandRecord = (Command & {source: Controller}) | IntentRecord | ConfigRecord;
 export type CommandResult = {ok:true} | {ok:false; reason:string};
 export interface UnitIntent {
-    run?:boolean;
+    run?:boolean;width?:number;
     movement?: 'hold' | 'move' | 'retreat' | 'attack' | 'charge';
     x?: number; y?: number; facing?: number; formation?: Formation;
     fireMode?: FireMode; limbered?: boolean;
@@ -84,7 +91,7 @@ function targetCompany(w: SimWorld, cmd: Command) {
 }
 const validId = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 0;
 
-function invalidCommand(w: SimWorld, cmd: Command, due: boolean): string | undefined {
+export function invalidCommand(w: SimWorld, cmd: Command, due: boolean): string | undefined {
     if (!cmd || typeof cmd !== 'object') return 'Command must be an object';
     if (cmd.faction !== 0 && cmd.faction !== 1) return 'Unknown faction';
     if (cmd.source !== undefined && cmd.source !== 'ai' && cmd.source !== 'player') return 'Unknown source';
@@ -115,6 +122,7 @@ function invalidCommand(w: SimWorld, cmd: Command, due: boolean): string | undef
         for (const c of group) {
             if (cmd.formation !== undefined && !unitTypes[c.kind].formation.allowed.includes(cmd.formation)) return 'Formation unavailable';
             if ((cmd.kind === 'limber' || cmd.kind === 'unlimber') && !artillery(c)) return 'Requires an artillery unit';
+            if (cmd.kind==='charge' && c.line===5)return 'Staff cannot charge';
             if (cmd.kind === 'charge' && artillery(c)) return 'Artillery cannot charge';
         }
     }
@@ -125,7 +133,7 @@ function remember(unit: Unit, cmd: Command, x?: number, y?: number) {
     switch (cmd.kind) {
         case 'halt': case 'hold': case 'move': case 'retreat':
             state.movement = cmd.kind === 'halt' ? 'hold' : cmd.kind;
-            state.run=cmd.run??false; state.x = x; state.y = y; state.facing = cmd.facing;
+            state.width=cmd.width;state.run=cmd.run??false; state.x = x; state.y = y; state.facing = cmd.facing;
             break;
         case 'attack': case 'charge':
             state.movement = cmd.kind; state.x = undefined; state.y = undefined; state.facing = cmd.facing;
@@ -136,6 +144,25 @@ function remember(unit: Unit, cmd: Command, x?: number, y?: number) {
     if (cmd.fireMode !== undefined) state.fireMode = cmd.fireMode;
     if (cmd.kind === 'limber' || cmd.kind === 'unlimber') state.limbered = cmd.kind === 'limber';
     intents.set(unit, state);
+}
+function setFrontage(unit:Company,width:number,facing:number){
+            unit.frontage=width;unit.slotGeometry=undefined;
+            unit.ranks=Math.max(2,Math.min(4,Math.round(unit.capacity/(1+width/13))));
+            if(unit.formation==='line'){
+                unit.files=Math.ceil(unit.capacity/unit.ranks);
+                const hx=Math.cos(facing),hy=Math.sin(facing);
+                // Assign the nearest rank, then keep soldiers in lateral order within each rank.
+                const roster=[...unit.members].sort((a,b)=>(b.x-a.x)*hx+(b.y-a.y)*hy);
+                for(let row=0;row<roster.length;row+=unit.files){
+                    roster.slice(row,row+unit.files).sort((a,b)=>(b.x-a.x)*hy+(a.y-b.y)*hx)
+                        .forEach((u,i)=>{u.slot=row+i;});
+                }
+            }
+        }
+export function deployOrderedFront(c:Company){
+    const state=intents.get(c);
+    if(state?.width===undefined||state.x===undefined||state.y===undefined||Math.hypot(c.x-state.x,c.y-state.y)>20)return;
+    setFrontage(c,state.width,state.facing??Math.atan2(c.hy,c.hx));state.width=undefined;
 }
 function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx = 0, dy = 0) {
     const x = cmd.x === undefined ? unit.x : Math.max(0, Math.min(w.layout.width - 1, cmd.x + dx));
@@ -161,20 +188,7 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
     if (isBattalion(unit)) {
         if (cmd.kind === 'move' || cmd.kind === 'attack' || cmd.kind === 'charge') { unit.stoppedAt = -1; unit.aligned = false; }
     } else {
-        if(cmd.width!==undefined){
-            unit.frontage=cmd.width;unit.slotGeometry=undefined;
-            unit.ranks=Math.max(2,Math.min(4,Math.round(unit.capacity/(1+cmd.width/13))));
-            if(unit.formation==='line'){
-                unit.files=Math.ceil(unit.capacity/unit.ranks);
-                const facing=cmd.facing??Math.atan2(unit.hy,unit.hx),hx=Math.cos(facing),hy=Math.sin(facing);
-                // Assign the nearest rank, then keep soldiers in lateral order within each rank.
-                const roster=[...unit.members].sort((a,b)=>(b.x-a.x)*hx+(b.y-a.y)*hy);
-                for(let row=0;row<roster.length;row+=unit.files){
-                    roster.slice(row,row+unit.files).sort((a,b)=>(b.x-a.x)*hy+(a.y-b.y)*hx)
-                        .forEach((u,i)=>{u.slot=row+i;});
-                }
-            }
-        }
+        if(cmd.width!==undefined && cmd.kind!=='move')setFrontage(unit,cmd.width,cmd.facing??Math.atan2(unit.hy,unit.hx));
         if(artillery(unit)&&cmd.kind==='move'&&!unit.limbered){
             unit.limbered=true;unit.deployUntil=w.tick+setupTicks(unit);
         }
