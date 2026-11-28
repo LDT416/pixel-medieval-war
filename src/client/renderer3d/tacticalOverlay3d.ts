@@ -1,0 +1,686 @@
+import * as T from 'three';
+import { terrainHeight, toX, toZ, SCALE } from './terrain3d';
+import type { Footprint } from '../../sim/formationSnapshot';
+
+export interface OverlayUnitBox {
+    key: string;
+    faction: 0 | 1;
+    owned: boolean;
+    selected: boolean;
+    inspected: boolean;
+    hovered: boolean;
+    attackTarget: boolean;
+    x: number;
+    y: number;
+    heading: number;
+    width: number;
+    depth: number;
+    skirmishers: readonly Footprint[];
+}
+
+export interface OverlayMoveOrder {
+    key: string;
+    fromX: number;
+    fromY: number;
+    toX: number;
+    toY: number;
+    facing: number;
+    width: number;
+    depth: number;
+    run: boolean;
+    alpha: number;
+}
+
+export interface OverlayAttackOrder {
+    key: string;
+    fromX: number;
+    fromY: number;
+    toX: number;
+    toY: number;
+    charge: boolean;
+    alpha: number;
+}
+
+export interface OverlayGhostFormation {
+    x: number;
+    y: number;
+    facing: number;
+    width: number;
+    depth: number;
+    ranks: number;
+    files: number;
+    faction: 0 | 1;
+    /** Optional sandbox tint override ('place' | 'erase' | 'move'). */
+    sandboxMode?: 'place' | 'erase' | 'move' | 'select';
+    valid?: boolean;
+}
+
+export interface TacticalOverlayState {
+    units: readonly OverlayUnitBox[];
+    moveOrders: readonly OverlayMoveOrder[];
+    attackOrders: readonly OverlayAttackOrder[];
+    ghosts: readonly OverlayGhostFormation[];
+    sandboxGhost: OverlayGhostFormation | null;
+}
+
+const MAX_FILL_VERTS = 18000;
+const MAX_LINE_VERTS = 48000;
+const MAX_DOT_INSTANCES = 4096;
+const LIFT = 0.18;
+
+function makeRgbaShaderMaterial(renderOrder: number): {
+    material: T.ShaderMaterial;
+    uTime: { value: number };
+} {
+    const uTime = { value: 0 };
+    const material = new T.ShaderMaterial({
+        uniforms: { uTime },
+        vertexShader: `
+            attribute vec4 aColor;
+            varying vec4 vColor;
+            void main() {
+                vColor = aColor;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: `
+            varying vec4 vColor;
+            void main() {
+                if (vColor.a <= 0.004) discard;
+                // RenderTarget is linear HDR (PostFx applies ACESFilmic + sRGB output): decode sRGB -> Linear
+                vec3 lin = pow(max(vColor.rgb, vec3(0.0)), vec3(2.2));
+                gl_FragColor = vec4(lin, vColor.a);
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        depthTest: true,
+        side: T.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+        toneMapped: false,
+    });
+    void renderOrder;
+    return { material, uTime };
+}
+
+class DynamicOverlayMesh {
+    readonly mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
+    private pos: Float32Array;
+    private col: Float32Array;
+    private count = 0;
+    private maxVerts: number;
+
+    constructor(scene: T.Scene, maxVerts: number, renderOrder: number) {
+        this.maxVerts = maxVerts;
+        this.pos = new Float32Array(maxVerts * 3);
+        this.col = new Float32Array(maxVerts * 4);
+        const geo = new T.BufferGeometry();
+        geo.setAttribute('position', new T.BufferAttribute(this.pos, 3).setUsage(T.DynamicDrawUsage));
+        geo.setAttribute('aColor', new T.BufferAttribute(this.col, 4).setUsage(T.DynamicDrawUsage));
+        geo.setDrawRange(0, 0);
+        const { material } = makeRgbaShaderMaterial(renderOrder);
+        this.mesh = new T.Mesh(geo, material);
+        this.mesh.frustumCulled = false;
+        this.mesh.renderOrder = renderOrder;
+        scene.add(this.mesh);
+    }
+
+    begin() {
+        this.count = 0;
+    }
+
+    pushVertex(x: number, y: number, z: number, r: number, g: number, b: number, a: number) {
+        if (this.count >= this.maxVerts) return;
+        const i3 = this.count * 3;
+        const i4 = this.count * 4;
+        this.pos[i3] = x;
+        this.pos[i3 + 1] = y;
+        this.pos[i3 + 2] = z;
+        this.col[i4] = r;
+        this.col[i4 + 1] = g;
+        this.col[i4 + 2] = b;
+        this.col[i4 + 3] = a;
+        this.count++;
+    }
+
+    pushTri(
+        x1: number, y1: number, z1: number, r1: number, g1: number, b1: number, a1: number,
+        x2: number, y2: number, z2: number, r2: number, g2: number, b2: number, a2: number,
+        x3: number, y3: number, z3: number, r3: number, g3: number, b3: number, a3: number,
+    ) {
+        if (this.count + 3 > this.maxVerts) return;
+        this.pushVertex(x1, y1, z1, r1, g1, b1, a1);
+        this.pushVertex(x2, y2, z2, r2, g2, b2, a2);
+        this.pushVertex(x3, y3, z3, r3, g3, b3, a3);
+    }
+
+    pushQuad(
+        x1: number, y1: number, z1: number, r1: number, g1: number, b1: number, a1: number,
+        x2: number, y2: number, z2: number, r2: number, g2: number, b2: number, a2: number,
+        x3: number, y3: number, z3: number, r3: number, g3: number, b3: number, a3: number,
+        x4: number, y4: number, z4: number, r4: number, g4: number, b4: number, a4: number,
+    ) {
+        if (this.count + 6 > this.maxVerts) return;
+        this.pushTri(x1, y1, z1, r1, g1, b1, a1, x2, y2, z2, r2, g2, b2, a2, x3, y3, z3, r3, g3, b3, a3);
+        this.pushTri(x1, y1, z1, r1, g1, b1, a1, x3, y3, z3, r3, g3, b3, a3, x4, y4, z4, r4, g4, b4, a4);
+    }
+
+    commit() {
+        const geo = this.mesh.geometry;
+        geo.setDrawRange(0, this.count);
+        this.mesh.visible = this.count > 0;
+        if (this.count > 0) {
+            const pAttr = geo.getAttribute('position') as T.BufferAttribute;
+            const cAttr = geo.getAttribute('aColor') as T.BufferAttribute;
+            pAttr.clearUpdateRanges();
+            pAttr.addUpdateRange(0, this.count * 3);
+            pAttr.needsUpdate = true;
+            cAttr.clearUpdateRanges();
+            cAttr.addUpdateRange(0, this.count * 4);
+            cAttr.needsUpdate = true;
+        }
+    }
+
+    clear() {
+        this.count = 0;
+        this.mesh.geometry.setDrawRange(0, 0);
+        this.mesh.visible = false;
+    }
+}
+
+/**
+ * Pure Three.js terrain-hugging tactical overlay layer.
+ * Every vertex samples terrainHeight(x, z) + 0.18 directly in 3D world space —
+ * eliminating all 2D canvas projection drift, clipped-behind-camera lines, and jagged boxes.
+ */
+export class TacticalOverlay3d {
+    private fills: DynamicOverlayMesh;
+    private lines: DynamicOverlayMesh;
+    private dots: T.InstancedMesh;
+    private dotMatrix = new T.Matrix4();
+    private dotColor = new T.Color();
+    private dummy = new T.Object3D();
+
+    constructor(scene: T.Scene) {
+        this.fills = new DynamicOverlayMesh(scene, MAX_FILL_VERTS, 17);
+        this.lines = new DynamicOverlayMesh(scene, MAX_LINE_VERTS, 18);
+
+        const disc = new T.CircleGeometry(0.24, 12);
+        disc.rotateX(-Math.PI / 2);
+        const dotMat = new T.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.97,
+            depthWrite: false,
+            depthTest: true,
+            polygonOffset: true,
+            polygonOffsetFactor: -5,
+            toneMapped: false,
+        });
+        this.dots = new T.InstancedMesh(disc, dotMat, MAX_DOT_INSTANCES);
+        // Prime instanceColor buffer on construction so Three.js compiles USE_INSTANCING_COLOR reliably
+        this.dots.setColorAt(0, new T.Color(1, 1, 1));
+        this.dots.count = 0;
+        this.dots.frustumCulled = false;
+        this.dots.renderOrder = 19;
+        scene.add(this.dots);
+    }
+
+    reset() {
+        this.fills.clear();
+        this.lines.clear();
+        this.dots.count = 0;
+        this.dots.visible = false;
+    }
+
+    private sampleY(wx: number, wz: number, extraLift = 0): number {
+        return terrainHeight(wx, wz) + LIFT + extraLift;
+    }
+
+    /** Push a terrain-conforming ribbon segment in 3D world XZ space. */
+    private addGroundRibbon(
+        target: DynamicOverlayMesh,
+        ax: number, az: number, bx: number, bz: number,
+        halfW: number,
+        rA: number, gA: number, bA: number, aA: number,
+        rB: number, gB: number, bB: number, aB: number,
+        lift = 0,
+        stepLen = 2.2,
+    ) {
+        const dx = bx - ax, dz = bz - az;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.01) return;
+        const nx = -dz / len * halfW;
+        const nz = dx / len * halfW;
+        const segs = Math.max(1, Math.min(28, Math.ceil(len / stepLen)));
+
+        for (let i = 0; i < segs; i++) {
+            const t0 = i / segs;
+            const t1 = (i + 1) / segs;
+            const x0 = ax + dx * t0, z0 = az + dz * t0;
+            const x1 = ax + dx * t1, z1 = az + dz * t1;
+            const r0 = rA + (rB - rA) * t0, g0 = gA + (gB - gA) * t0, b0 = bA + (bB - bA) * t0, a0 = aA + (aB - aA) * t0;
+            const r1 = rA + (rB - rA) * t1, g1 = gA + (gB - gA) * t1, b1 = bA + (bB - bA) * t1, a1 = aA + (aB - aA) * t1;
+
+            const p1x = x0 - nx, p1z = z0 - nz;
+            const p2x = x0 + nx, p2z = z0 + nz;
+            const p3x = x1 + nx, p3z = z1 + nz;
+            const p4x = x1 - nx, p4z = z1 - nz;
+
+            target.pushQuad(
+                p1x, this.sampleY(p1x, p1z, lift), p1z, r0, g0, b0, a0,
+                p2x, this.sampleY(p2x, p2z, lift), p2z, r0, g0, b0, a0,
+                p3x, this.sampleY(p3x, p3z, lift), p3z, r1, g1, b1, a1,
+                p4x, this.sampleY(p4x, p4z, lift), p4z, r1, g1, b1, a1,
+            );
+        }
+    }
+
+    /** Push a terrain-conforming dashed ground path between two 3D points. */
+    private addDashedRibbon(
+        ax: number, az: number, bx: number, bz: number,
+        halfW: number, dashLen: number, gapLen: number,
+        r: number, g: number, b: number, a: number,
+        lift = 0.02,
+    ) {
+        const dx = bx - ax, dz = bz - az;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.05) return;
+        const ux = dx / len, uz = dz / len;
+        const period = dashLen + gapLen;
+        let cursor = 0;
+        while (cursor < len) {
+            const end = Math.min(len, cursor + dashLen);
+            if (end - cursor > 0.08) {
+                this.addGroundRibbon(
+                    this.lines,
+                    ax + ux * cursor, az + uz * cursor,
+                    ax + ux * end, az + uz * end,
+                    halfW, r, g, b, a, r, g, b, a, lift, 1.8,
+                );
+            }
+            cursor += period;
+        }
+    }
+
+    /** Fill an oriented ground rectangle subdivided to conform over hills and ridges. */
+    private addFilledRect(
+        cx: number, cz: number,
+        fx: number, fz: number, rx: number, rz: number,
+        halfW: number, halfD: number,
+        r: number, g: number, b: number, a: number,
+        lift = -0.02,
+    ) {
+        const nx = Math.max(2, Math.min(12, Math.ceil((halfW * 2) / 3.5)));
+        const nz = Math.max(1, Math.min(6, Math.ceil((halfD * 2) / 3.5)));
+
+        const pt = (u: number, v: number) => {
+            const lat = (u * 2 - 1) * halfW;
+            const dep = (v * 2 - 1) * halfD;
+            const wx = cx + rx * lat + fx * dep;
+            const wz = cz + rz * lat + fz * dep;
+            return { x: wx, y: this.sampleY(wx, wz, lift), z: wz };
+        };
+
+        for (let ix = 0; ix < nx; ix++) {
+            const u0 = ix / nx, u1 = (ix + 1) / nx;
+            for (let iz = 0; iz < nz; iz++) {
+                const v0 = iz / nz, v1 = (iz + 1) / nz;
+                const p1 = pt(u0, v0), p2 = pt(u1, v0), p3 = pt(u1, v1), p4 = pt(u0, v1);
+                this.fills.pushQuad(
+                    p1.x, p1.y, p1.z, r, g, b, a,
+                    p2.x, p2.y, p2.z, r, g, b, a,
+                    p3.x, p3.y, p3.z, r, g, b, a,
+                    p4.x, p4.y, p4.z, r, g, b, a,
+                );
+            }
+        }
+    }
+
+    /** Draw a ground triangle chevron pointing along (fx, fz) at base center (bx, bz). */
+    private addFacingArrowhead(
+        bx: number, bz: number, fx: number, fz: number, rx: number, rz: number,
+        baseHalfW: number, length: number,
+        r: number, g: number, b: number, a: number,
+        lift = 0.02,
+    ) {
+        const tipX = bx + fx * length, tipZ = bz + fz * length;
+        const leftX = bx - rx * baseHalfW, leftZ = bz - rz * baseHalfW;
+        const rightX = bx + rx * baseHalfW, rightZ = bz + rz * baseHalfW;
+        this.lines.pushTri(
+            leftX, this.sampleY(leftX, leftZ, lift), leftZ, r, g, b, a,
+            rightX, this.sampleY(rightX, rightZ, lift), rightZ, r, g, b, a,
+            tipX, this.sampleY(tipX, tipZ, lift), tipZ, r, g, b, Math.min(1, a * 1.1),
+        );
+    }
+
+    /** Draw a complete battalion/unit ground frame: subtle glow border + crisp frame + corner brackets + front chevron. */
+    private drawTacticalFrame(
+        simX: number, simY: number, heading: number,
+        widthPx: number, depthPx: number,
+        r: number, g: number, b: number, alpha: number,
+        options: {
+            dashed?: boolean;
+            corners?: boolean;
+            chevron?: boolean;
+            glow?: boolean;
+            fillAlpha?: number;
+            lineWidth?: number;
+        } = {},
+    ) {
+        const cx = toX(simX), cz = toZ(simY);
+        const fx = Math.cos(heading), fz = Math.sin(heading);
+        const rx = -fz, rz = fx;
+        const halfW = Math.max(0.75, widthPx * SCALE * 0.5);
+        const halfD = Math.max(0.65, depthPx * SCALE * 0.5);
+
+        if (options.fillAlpha && options.fillAlpha > 0.005) {
+            this.addFilledRect(cx, cz, fx, fz, rx, rz, halfW, halfD, r, g, b, options.fillAlpha, -0.02);
+        }
+
+        const c00x = cx - rx * halfW - fx * halfD, c00z = cz - rz * halfW - fz * halfD;
+        const c10x = cx + rx * halfW - fx * halfD, c10z = cz + rz * halfW - fz * halfD;
+        const c11x = cx + rx * halfW + fx * halfD, c11z = cz + rz * halfW + fz * halfD;
+        const c01x = cx - rx * halfW + fx * halfD, c01z = cz - rz * halfW + fz * halfD;
+
+        const lw = options.lineWidth ?? 0.11;
+        if (options.glow) {
+            const ga = alpha * 0.28;
+            const gw = lw * 2.7;
+            this.addGroundRibbon(this.lines, c00x, c00z, c10x, c10z, gw, r, g, b, ga, r, g, b, ga, -0.005);
+            this.addGroundRibbon(this.lines, c10x, c10z, c11x, c11z, gw, r, g, b, ga, r, g, b, ga, -0.005);
+            this.addGroundRibbon(this.lines, c11x, c11z, c01x, c01z, gw, r, g, b, ga, r, g, b, ga, -0.005);
+            this.addGroundRibbon(this.lines, c01x, c01z, c00x, c00z, gw, r, g, b, ga, r, g, b, ga, -0.005);
+        }
+
+        if (options.dashed) {
+            this.addDashedRibbon(c00x, c00z, c10x, c10z, lw * 0.85, 0.55, 0.45, r, g, b, alpha, 0.01);
+            this.addDashedRibbon(c10x, c10z, c11x, c11z, lw * 0.85, 0.55, 0.45, r, g, b, alpha, 0.01);
+            this.addDashedRibbon(c11x, c11z, c01x, c01z, lw * 0.85, 0.55, 0.45, r, g, b, alpha, 0.01);
+            this.addDashedRibbon(c01x, c01z, c00x, c00z, lw * 0.85, 0.55, 0.45, r, g, b, alpha, 0.01);
+        } else {
+            this.addGroundRibbon(this.lines, c00x, c00z, c10x, c10z, lw, r, g, b, alpha, r, g, b, alpha, 0.01);
+            this.addGroundRibbon(this.lines, c10x, c10z, c11x, c11z, lw, r, g, b, alpha, r, g, b, alpha, 0.01);
+            this.addGroundRibbon(this.lines, c11x, c11z, c01x, c01z, lw, r, g, b, alpha, r, g, b, alpha, 0.01);
+            this.addGroundRibbon(this.lines, c01x, c01z, c00x, c00z, lw, r, g, b, alpha, r, g, b, alpha, 0.01);
+        }
+
+        // L-shaped corner brass brackets
+        if (options.corners) {
+            const br = Math.min(0.42, halfW * 0.48);
+            const bd = Math.min(0.42, halfD * 0.48);
+            const bw = lw * 1.95;
+            const cr = Math.min(1, r * 1.12), cg = Math.min(1, g * 1.12), cb = Math.min(1, b * 1.12);
+            const ca = Math.min(1, alpha * 1.15);
+            const corners: Array<[number, number, number, number]> = [
+                [c00x, c00z, 1, 1],
+                [c10x, c10z, -1, 1],
+                [c11x, c11z, -1, -1],
+                [c01x, c01z, 1, -1],
+            ];
+            for (const [px, pz, sr, sf] of corners) {
+                this.addGroundRibbon(this.lines, px, pz, px + rx * sr * br, pz + rz * sr * br, bw, cr, cg, cb, ca, cr, cg, cb, ca, 0.02, 1.5);
+                this.addGroundRibbon(this.lines, px, pz, px + fx * sf * bd, pz + fz * sf * bd, bw, cr, cg, cb, ca, cr, cg, cb, ca, 0.02, 1.5);
+            }
+        }
+
+        // Front center orientation triangle badge
+        if (options.chevron) {
+            const frontX = cx + fx * (halfD + 0.08);
+            const frontZ = cz + fz * (halfD + 0.08);
+            const tipLen = Math.min(1.05, Math.max(0.55, halfD * 0.55));
+            const baseHW = Math.min(0.65, Math.max(0.36, halfW * 0.25));
+            this.addFacingArrowhead(
+                frontX, frontZ, fx, fz, rx, rz, baseHW, tipLen,
+                Math.min(1, r * 1.14), Math.min(1, g * 1.12), Math.min(1, b * 1.1), Math.min(1, alpha * 1.15), 0.025,
+            );
+        }
+    }
+
+    /** Draw a soft-glow curved tactical attack arrow along the terrain. */
+    private drawCurvedAttackArrow(
+        fromX: number, fromY: number, toSimX: number, toSimY: number,
+        charge: boolean, alpha: number, clockSec: number, zoomScale: number,
+    ) {
+        const ax = toX(fromX), az = toZ(fromY);
+        const bx = toX(toSimX), bz = toZ(toSimY);
+        const dx = bx - ax, dz = bz - az;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.8) return;
+
+        const ux = dx / len, uz = dz / len;
+        const rx = -uz, rz = ux;
+        // Slight lateral arc so arrows curve smoothly instead of harsh ruler straight lines
+        const bow = Math.min(len * 0.14, charge ? 4.5 : 6.4);
+        const midX = (ax + bx) * 0.5 + rx * bow;
+        const midZ = (az + bz) * 0.5 + rz * bow;
+
+        const segs = Math.max(8, Math.min(30, Math.ceil(len / 2.2)));
+        const headLen = Math.min(len * 0.28, (charge ? 2.9 : 2.5) * zoomScale);
+        const bodyStopT = Math.max(0.55, 1 - headLen / len);
+
+        // Quadratic Bezier evaluation
+        const bez = (t: number) => {
+            const u = 1 - t;
+            return {
+                x: u * u * ax + 2 * u * t * midX + t * t * bx,
+                z: u * u * az + 2 * u * t * midZ + t * t * bz,
+            };
+        };
+
+        const pulse = 0.90 + 0.10 * Math.sin(clockSec * 5.2);
+        const baseW = (charge ? 0.44 : 0.36) * zoomScale;
+        // Deep crimson tail -> radiant scarlet -> bright gold-red tip (sRGB values decoded in shader)
+        const tailR = 0.54, tailG = 0.06, tailB = 0.07;
+        const tipR = 1.08, tipG = charge ? 0.64 : 0.40, tipB = charge ? 0.16 : 0.10;
+
+        for (let i = 0; i < segs; i++) {
+            const t0 = (i / segs) * bodyStopT;
+            const t1 = ((i + 1) / segs) * bodyStopT;
+            const p0 = bez(t0), p1 = bez(t1);
+            const s0 = t0 / bodyStopT, s1 = t1 / bodyStopT;
+
+            const r0 = tailR + (tipR - tailR) * s0;
+            const g0 = tailG + (tipG - tailG) * s0;
+            const b0 = tailB + (tipB - tailB) * s0;
+            const a0 = alpha * (0.55 + 0.45 * s0) * pulse;
+
+            const r1 = tailR + (tipR - tailR) * s1;
+            const g1 = tailG + (tipG - tailG) * s1;
+            const b1 = tailB + (tipB - tailB) * s1;
+            const a1 = alpha * (0.55 + 0.45 * s1) * pulse;
+
+            // Soft crimson outer aura + crisp bright core ribbon
+            this.addGroundRibbon(this.lines, p0.x, p0.z, p1.x, p1.z, baseW * 1.95, 0.28, 0.03, 0.03, a0 * 0.42, 0.45, 0.08, 0.04, a1 * 0.42, 0.015, 2.0);
+            this.addGroundRibbon(this.lines, p0.x, p0.z, p1.x, p1.z, baseW * (0.76 + 0.38 * s1), r0, g0, b0, a0, r1, g1, b1, a1, 0.035, 2.0);
+        }
+
+        // Sharp wide arrow head at target end
+        const basePt = bez(bodyStopT);
+        const tipPt = { x: bx, z: bz };
+        const hdx = tipPt.x - basePt.x, hdz = tipPt.z - basePt.z;
+        const hlen = Math.hypot(hdx, hdz) || 1;
+        const hfx = hdx / hlen, hfz = hdz / hlen;
+        const hrx = -hfz, hrz = hfx;
+        const headHalfW = baseW * 3.4;
+        this.addFacingArrowhead(basePt.x, basePt.z, hfx, hfz, hrx, hrz, headHalfW * 1.32, hlen * 1.12, 0.45, 0.06, 0.04, alpha * 0.48 * pulse, 0.02);
+        this.addFacingArrowhead(basePt.x, basePt.z, hfx, hfz, hrx, hrz, headHalfW, hlen, tipR, Math.min(1.1, tipG + 0.22), Math.min(1, tipB + 0.14), alpha * pulse, 0.042);
+    }
+
+    /** Populate InstancedMesh soldier rank dots for drag-line or sandbox ghost previews. */
+    private appendGhostDots(g: OverlayGhostFormation, dotCount: { n: number }, totalBudgetDots: number) {
+        const ranks = Math.max(1, g.ranks);
+        const files = Math.max(1, g.files);
+        const cx = toX(g.x), cz = toZ(g.y);
+        const fx = Math.cos(g.facing), fz = Math.sin(g.facing);
+        const rx = -fz, rz = fx;
+        const halfW = Math.max(0.55, g.width * SCALE * 0.5);
+        const halfD = Math.max(0.45, g.depth * SCALE * 0.5);
+
+        // Keep exact rank count visible while subsampling files only if > 4096 total dots
+        const rawTotal = ranks * files;
+        const stride = totalBudgetDots > MAX_DOT_INSTANCES ? Math.ceil(totalBudgetDots / MAX_DOT_INSTANCES) : 1;
+        const drawFiles = Math.max(1, Math.min(files, Math.ceil(files / stride)));
+
+        if (g.sandboxMode === 'erase') {
+            this.dotColor.setRGB(0.95, 0.36, 0.30);
+        } else if (g.sandboxMode) {
+            if (g.faction === 0) this.dotColor.setRGB(0.58, 0.80, 1.0);
+            else this.dotColor.setRGB(1.0, 0.58, 0.48);
+        } else {
+            this.dotColor.setRGB(1.0, 0.94, 0.72);
+        }
+
+        const usableHalfW = Math.max(0.15, halfW - 0.3);
+        const rankSpan = Math.max(0, (ranks - 1) * 0.82);
+        const clampedRankSpan = Math.max(rankSpan * 0.85, Math.min(halfD * 1.6, rankSpan));
+
+        for (let r = 0; r < ranks; r++) {
+            const dep = ranks === 1 ? 0 : (0.5 - r / (ranks - 1)) * clampedRankSpan;
+            for (let f = 0; f < drawFiles; f++) {
+                if (dotCount.n >= MAX_DOT_INSTANCES || dotCount.n >= rawTotal + 4096) return;
+                const lat = drawFiles === 1 ? 0 : (f / (drawFiles - 1) * 2 - 1) * usableHalfW;
+                const wx = cx + rx * lat + fx * dep;
+                const wz = cz + rz * lat + fz * dep;
+                const wy = this.sampleY(wx, wz, 0.045);
+
+                this.dummy.position.set(wx, wy, wz);
+                this.dummy.rotation.set(0, -g.facing, 0);
+                this.dummy.scale.setScalar(1);
+                this.dummy.updateMatrix();
+                this.dots.setMatrixAt(dotCount.n, this.dummy.matrix);
+                this.dots.setColorAt(dotCount.n, this.dotColor);
+                dotCount.n++;
+            }
+        }
+    }
+
+    update(state: TacticalOverlayState, clockMs: number, cameraZoom = 180) {
+        const clockSec = clockMs * 0.001;
+        const zoomScale = Math.max(0.85, Math.min(1.85, cameraZoom / 165));
+        this.fills.begin();
+        this.lines.begin();
+
+        // 1. Selected / Inspected / Hovered / Attack-target battalion frames
+        for (const u of state.units) {
+            if (u.selected || (u.owned && u.inspected)) {
+                const bright = u.inspected ? 1.0 : 0.92;
+                // Burnished brass battalion main rectangle + corners + front chevron (0 shattered company boxes)
+                this.drawTacticalFrame(u.x, u.y, u.heading, u.width, u.depth, 0.94, 0.74, 0.28, 0.95 * bright, {
+                    corners: true,
+                    chevron: true,
+                    glow: true,
+                    fillAlpha: 0.09,
+                    lineWidth: 0.13 * zoomScale,
+                });
+                // Attached skirmishers operating forward get lightweight dashed outlines
+                for (const sk of u.skirmishers) {
+                    this.drawTacticalFrame(sk.x, sk.y, sk.heading, sk.width, sk.depth, 0.90, 0.76, 0.42, 0.58, {
+                        dashed: true,
+                        chevron: true,
+                        lineWidth: 0.08 * zoomScale,
+                    });
+                }
+            } else if (u.attackTarget || (!u.owned && (u.hovered || u.inspected))) {
+                const pulse = 0.76 + 0.24 * Math.sin(clockSec * 6.0);
+                this.drawTacticalFrame(u.x, u.y, u.heading, u.width, u.depth, 0.96, 0.18, 0.14, 0.95 * pulse, {
+                    corners: true,
+                    chevron: true,
+                    glow: true,
+                    fillAlpha: 0.12 * pulse,
+                    lineWidth: 0.15 * zoomScale,
+                });
+            } else if (u.hovered && u.owned) {
+                this.drawTacticalFrame(u.x, u.y, u.heading, u.width, u.depth, 0.96, 0.80, 0.36, 0.56, {
+                    corners: true,
+                    chevron: true,
+                    lineWidth: 0.095 * zoomScale,
+                });
+            }
+        }
+
+        // 2. Move orders: warm parchment-gold dashed line + destination ghost box + direction arrow
+        for (const m of state.moveOrders) {
+            if (m.alpha <= 0.02) continue;
+            const ax = toX(m.fromX), az = toZ(m.fromY);
+            const bx = toX(m.toX), bz = toZ(m.toY);
+            const r = m.run ? 1.0 : 0.93, g = m.run ? 0.72 : 0.79, b = m.run ? 0.22 : 0.38;
+            this.addDashedRibbon(ax, az, bx, bz, 0.13 * zoomScale, 1.15, 0.75, r, g, b, 0.90 * m.alpha, 0.015);
+            this.drawTacticalFrame(m.toX, m.toY, m.facing, m.width, m.depth, r, g, b, 0.88 * m.alpha, {
+                corners: true,
+                chevron: true,
+                fillAlpha: 0.14 * m.alpha,
+                lineWidth: 0.105 * zoomScale,
+            });
+            // Large destination direction arrow protruding forward from destination ghost box
+            const fx = Math.cos(m.facing), fz = Math.sin(m.facing);
+            const rx = -fz, rz = fx;
+            const halfD = Math.max(0.65, m.depth * SCALE * 0.5);
+            const sX = bx + fx * (halfD + 0.15), sZ = bz + fz * (halfD + 0.15);
+            const eX = sX + fx * 2.1 * zoomScale, eZ = sZ + fz * 2.1 * zoomScale;
+            this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.14 * zoomScale, r, g, b, 0.9 * m.alpha, r, g, b, 0.9 * m.alpha, 0.025, 1.5);
+            this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.58 * zoomScale, 1.0 * zoomScale, r, g, b, 0.95 * m.alpha, 0.03);
+        }
+
+        // 3. Attack / charge curved glowing arrows
+        for (const a of state.attackOrders) {
+            if (a.alpha <= 0.02) continue;
+            this.drawCurvedAttackArrow(a.fromX, a.fromY, a.toX, a.toY, a.charge, a.alpha, clockSec, zoomScale);
+        }
+
+        // 4. Right-drag formation ghosts & sandbox placement ghost
+        const allGhosts: OverlayGhostFormation[] = [...state.ghosts];
+        if (state.sandboxGhost) allGhosts.push(state.sandboxGhost);
+
+        let totalEstimatedDots = 0;
+        for (const g of allGhosts) {
+            totalEstimatedDots += Math.max(1, g.ranks) * Math.max(1, g.files);
+            let cr = 0.96, cg = 0.86, cb = 0.54, ca = 0.92;
+            if (g.sandboxMode === 'erase') {
+                cr = 0.94; cg = 0.30; cb = 0.25;
+            } else if (g.sandboxMode) {
+                if (g.valid === false) {
+                    cr = 0.94; cg = 0.34; cb = 0.26;
+                } else if (g.faction === 0) {
+                    cr = 0.38; cg = 0.68; cb = 0.96;
+                } else {
+                    cr = 0.92; cg = 0.40; cb = 0.34;
+                }
+            }
+
+            this.drawTacticalFrame(g.x, g.y, g.facing, g.width, g.depth, cr, cg, cb, ca, {
+                corners: true,
+                chevron: false,
+                glow: true,
+                fillAlpha: 0.11,
+                lineWidth: 0.105,
+            });
+
+            // Prominent front arrow for ghost deployment
+            const cx = toX(g.x), cz = toZ(g.y);
+            const fx = Math.cos(g.facing), fz = Math.sin(g.facing);
+            const rx = -fz, rz = fx;
+            const halfD = Math.max(0.65, g.depth * SCALE * 0.5);
+            const sX = cx + fx * (halfD + 0.15), sZ = cz + fz * (halfD + 0.15);
+            const eX = sX + fx * 3.1, eZ = sZ + fz * 3.1;
+            this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.15, cr, cg, cb, 0.95, 1.0, 0.95, 0.78, 0.95, 0.03, 1.5);
+            this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.65, 1.15, 1.0, 0.94, 0.74, 0.98, 0.035);
+        }
+
+        const dotCount = { n: 0 };
+        for (const g of allGhosts) {
+            this.appendGhostDots(g, dotCount, totalEstimatedDots);
+        }
+        this.dots.count = dotCount.n;
+        this.dots.visible = dotCount.n > 0;
+        if (dotCount.n > 0) {
+            this.dots.instanceMatrix.needsUpdate = true;
+            if (this.dots.instanceColor) this.dots.instanceColor.needsUpdate = true;
+        }
+
+        this.fills.commit();
+        this.lines.commit();
+    }
+}

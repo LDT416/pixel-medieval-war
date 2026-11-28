@@ -1,0 +1,78 @@
+{
+  "viewport": [
+    1920,
+    1080
+  ],
+  "antiCheat": "NO stepFrames(), NO focus() cheat used",
+  "errors": [],
+  "checks": {
+    "banners": {
+      "bannerCount": 3,
+      "overlaps": 0,
+      "unmatchedCount": 0,
+      "frenchLineBanners": [
+        {
+          "name": "第2战列步兵营",
+          "l": 281.6171875,
+          "r": 380.3828125,
+          "t": 274.8125,
+          "b": 302,
+          "key": "battalion1"
+        }
+      ]
+    },
+    "singleSelect": {
+      "picked": "第2战列步兵营",
+      "screen": {
+        "x": 340,
+        "y": 340
+      },
+      "camDrift": 0.014666584183048536
+    },
+    "defaultDrag": {
+      "rulerText": "3 支编阵 · 3 排 × 130 列 · 总正面 246 米",
+      "shortDragCheck": {
+        "span": 246.49112459187018,
+        "widths": [
+          42.295339030862344,
+          42.295339030862344,
+          42.295339030862344
+        ],
+        "centerDist": 204.19578556100714
+      },
+      "centerErr": 9.4,
+      "headingErrDeg": 0,
+      "widthErrPct": 0.2
+    },
+    "rotated90Drag": {
+      "yaw": -1.914600000000004,
+      "facing": 0.37451147770233734,
+      "dotFwd": 0.9995285524199413
+    },
+    "coalition180Drag": {
+      "dotFwd": 0.9999807432254472,
+      "reverseDot": -0.999966781517136,
+      "centerErr": 12.81,
+      "headingErrDeg": 0
+    },
+    "rightPanAndAttack": {
+      "rightPanDist": 470.6,
+      "altLeftPanDist": 384.6,
+      "keyROpensDialog": false,
+      "attackHoverCursor": true,
+      "attackOrderIssued": true
+    },
+    "modalKeyboardLock": {
+      "locked": true
+    },
+    "sandboxBridge": {
+      "eventCount": 1,
+      "width": 591
+    }
+  },
+  "video": {
+    "path": "docs/shots/R5-04/r5-04-controls.mp4",
+    "code": 0,
+    "frames": 249
+  }
+}
