@@ -1,5 +1,28 @@
 import type { Faction, Kind } from './types';
-export type { Faction, Kind };
+import type {
+    DamageChannel,
+    DestructibleStructure,
+    EnvironmentWind,
+    NavalHullSpec,
+    ProjectileArcMode,
+    SanityProfile,
+    ScaleTier,
+    SurfaceKind,
+    TheatreMode,
+} from './schema/worldWindows';
+export type {
+    Faction,
+    Kind,
+    DamageChannel,
+    DestructibleStructure,
+    EnvironmentWind,
+    NavalHullSpec,
+    ProjectileArcMode,
+    SanityProfile,
+    ScaleTier,
+    SurfaceKind,
+    TheatreMode,
+};
 export const kinds: Kind[] = ['line_infantry','guard_grenadier','cuirassier','bannerman','field_cannon'];
 export const scales = [1200, 2400, 3600] as const;
 export const simulationScales = [...scales, 6000, 10000, 20000] as const;
@@ -28,6 +51,11 @@ export interface Soldier {
     /** 火炮朝向（弧度）、炮组人数（0～6）、转向/挂车状态与缴获标记。 */
     aim:number; crew:number; reaimUntil:number; reaimTargetAim:number; reaimKind:'none'|'traverse'|'limber'; captured:boolean;
     px:number; py:number; turnFrames:number; marchUntil:number; staff:boolean; officer:boolean; diedAt:number; escaped:boolean; general: boolean; jx: number; jy: number;
+    /** R5-01 扩展窗口（可选）：实体体型层级、理智值与主伤害通道。 */
+    scaleTier?: ScaleTier;
+    sanity?: number;
+    maxSanity?: number;
+    damageChannel?: DamageChannel;
 }
 export interface Company {
     objectiveParking?:import('./objectivePassage').ObjectiveParking;
@@ -58,6 +86,14 @@ export interface Company {
     threatenUntil: number; threatenTarget: number;
     flankWaypoint: {x: number; y: number} | null;
     losses:number; volleys:number; routs:number; charges:number; captures:number; wooded:boolean; rallies:number; kills: number; underFire: number; speed: number; colors: number; rallied: number;
+    /** R5-01 扩展窗口（可选）：数据驱动阵营 ID、体型、理智档案、伤害通道与海战舰体。 */
+    factionId?: string;
+    scaleTier?: ScaleTier;
+    sanity?: number;
+    maxSanity?: number;
+    sanityProfile?: SanityProfile;
+    damageChannel?: DamageChannel;
+    navalHull?: NavalHullSpec;
 }
 export interface Battalion {
     id: number; faction: Faction; kind: Kind; name: string; sector: 0|1|2; line: number;
@@ -80,6 +116,9 @@ export interface BattleEvent {
     type: 'fire'|'hit'|'death'|'impact'|'bounce'|'slash'|'drum'|'tileImpact'|'shell'|'burst';
     x: number; y: number; dx: number; dy: number; faction: Faction; kind: Kind;
     explosive: boolean; unitId: number;
+    /** R5-01 扩展窗口（可选）：伤害通道与命中介质表面（陆地/水面）。 */
+    damageChannel?: DamageChannel;
+    surface?: SurfaceKind;
 }
 /** 实心弹：先抛物线飞行，落地后沿弹道弹跳滚动，沿途犁倒一串人。 */
 export interface Round {
@@ -89,6 +128,10 @@ export interface Round {
     /** 飞行顶点高度、剩余能量（每撞一人递减）、已命中个体、已受士气冲击的连、上一帧高度；榴弹标记与引信倒计时。 */
     apex: number; energy: number; hit: Set<number>; touched: number[]; lastH: number;
     shell?: boolean; fuse?: number; landed?: boolean;
+    /** R5-01 扩展窗口（可选）：曲射/攻城破墙与伤害通道标签。 */
+    arcMode?: ProjectileArcMode;
+    siegeDamage?: number;
+    damageChannel?: DamageChannel;
 }
 export interface Reinforcement { faction: Faction; tick: number; arrived: boolean; count: number; name: string }
 
@@ -103,3 +146,26 @@ export const WEATHER: Record<Weather, { label: string; text: string }> = {
     rain: { label: '雨后泥泞', text: '三成火枪哑火，炮弹陷进泥里滚不远，行军变慢' },
     fog: { label: '晨雾', text: '视距缩短，炮兵很难远距离命中' }
 };
+
+/** R5-01 扩展窗口：SimWorld 与 Layout 共享的可选战场形态、风场与可破坏工事接口。 */
+export interface WorldWindowFields {
+    theatre?: TheatreMode;
+    wind?: EnvironmentWind;
+    structures?: DestructibleStructure[];
+}
+
+declare module './maps' {
+    interface Layout {
+        theatre?: TheatreMode;
+        wind?: EnvironmentWind;
+        structures?: DestructibleStructure[];
+    }
+}
+
+declare module './world' {
+    interface SimWorld {
+        theatre?: TheatreMode;
+        wind?: EnvironmentWind;
+        structures?: DestructibleStructure[];
+    }
+}

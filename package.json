@@ -8,7 +8,9 @@
     "test": "node tests/phase2.mjs && node tests/pace-probe.mjs && node tests/crowd-probe.mjs && node tests/scenarios/crowd.mjs && node tests/tracer-geometry.mjs && node tests/ballistics-probe.mjs && node tests/scenarios/roster-support.mjs && node tests/logistics.mjs && node tests/scenarios/visibility.mjs && node tests/scenarios/handover.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "export:engine": "node scripts/export-engine-pack.mjs",
+    "package:web": "npm run build && node scripts/package-web.mjs"
   },
   "devDependencies": {
     "typescript": "~5.9.3",
