@@ -1,61 +1,388 @@
 import * as T from 'three';
-export type Lighting='golden'|'storm'|'fog';
-export const lightings:Lighting[]=['golden','storm','fog'];
-const presets={
-    golden:{sun:0xffd296,power:2.6,sky:0xe3e9e4,earth:0x818057,fill:1.38,fog:0xe4ce9f,density:.00125,zenith:0x9bafb3,rim:0xedbb77},
-    storm:{sun:0x9bb7d4,power:1.7,sky:0x9fb1c4,earth:0x454a49,fill:1.28,fog:0x83929d,density:.0029,zenith:0x3b4b5c,rim:0xa6c9f0},
-    fog:{sun:0xe2dccb,power:1.35,sky:0xd0d3cb,earth:0x6c6f5d,fill:1.55,fog:0xc3c6bb,density:.0042,zenith:0xa3aba6,rim:0xddd6c0}
+
+export type Lighting = 'golden' | 'storm' | 'fog';
+export type ExtendedLighting = Lighting | 'eldritch_eclipse' | 'abyssal_fog';
+export type TimeOfDay = 'morning' | 'noon' | 'evening';
+
+export const lightings: Lighting[] = ['golden', 'storm', 'fog'];
+export const experimentalLightings: readonly ExtendedLighting[] = ['eldritch_eclipse', 'abyssal_fog'];
+
+export interface LightingPresetConfig {
+    sun: number;
+    power: number;
+    sky: number;
+    earth: number;
+    fill: number;
+    fog: number;
+    density: number;
+    zenith: number;
+    rim: number;
+    bloomBoost?: number;
+    sanityDistortion?: number;
+    rainWetness?: number;
+    vignetteTint?: number;
+    /** 标记为非 1815 主视觉的异界试验态天象，允许直接按实验预设锁定其固定太阳角与色彩 */
+    lockSunDirection?: [number, number, number];
+}
+
+const presets: Record<ExtendedLighting, LightingPresetConfig> = {
+    golden: {
+        sun: 0xffc876,
+        power: 3.92,
+        sky: 0x9bc4e2,
+        earth: 0x3b4830,
+        fill: 0.76,
+        fog: 0xebd7a8,
+        density: 0.00078,
+        zenith: 0x5c8ab0,
+        rim: 0xffd58b,
+        bloomBoost: 0.92,
+        sanityDistortion: 0,
+        rainWetness: 0,
+        vignetteTint: 0x1e160d,
+    },
+    storm: {
+        sun: 0x8eaac7,
+        power: 1.32,
+        sky: 0x738496,
+        earth: 0x2c3336,
+        fill: 0.96,
+        fog: 0x61707c,
+        density: 0.0029,
+        zenith: 0x2c3743,
+        rim: 0x9fc2e6,
+        bloomBoost: 1.05,
+        sanityDistortion: 0,
+        rainWetness: 1.0,
+        vignetteTint: 0x111922,
+    },
+    fog: {
+        sun: 0xe6dfc9,
+        power: 1.48,
+        sky: 0xcdd3ca,
+        earth: 0x5c6250,
+        fill: 1.32,
+        fog: 0xc6cbc0,
+        density: 0.0044,
+        zenith: 0x95a09a,
+        rim: 0xe2dac0,
+        bloomBoost: 0.90,
+        sanityDistortion: 0,
+        rainWetness: 0.25,
+        vignetteTint: 0x242824,
+    },
+    /** R5-03 试验态天象 Preset：深紫暗蓝蚀日天光 + 病态冷青/银绿轮廓光 + 贴地青灰瘴雾 */
+    eldritch_eclipse: {
+        sun: 0x9ce2d8,
+        power: 2.38,
+        sky: 0x624d9e,
+        earth: 0x222840,
+        fill: 1.54,
+        fog: 0x282746,
+        density: 0.0020,
+        zenith: 0x160f30,
+        rim: 0x6ef2d8,
+        bloomBoost: 1.02,
+        sanityDistortion: 0.56,
+        rainWetness: 0.36,
+        vignetteTint: 0x18092c,
+        lockSunDirection: [-0.78, 0.28, 0.56],
+    },
+    abyssal_fog: {
+        sun: 0x6ba69d,
+        power: 1.45,
+        sky: 0x25383c,
+        earth: 0x101a1b,
+        fill: 0.95,
+        fog: 0x1a2a2d,
+        density: 0.0039,
+        zenith: 0x0b1417,
+        rim: 0x66d9c4,
+        bloomBoost: 1.35,
+        sanityDistortion: 0.45,
+        rainWetness: 0.6,
+        vignetteTint: 0x081e22,
+        lockSunDirection: [-0.52, 0.42, 0.74],
+    },
 };
+
+const TIME_OVERRIDES: Record<TimeOfDay, {
+    dir: [number, number, number];
+    sunHex: number;
+    powerMult: number;
+    skyHex: number;
+    earthHex: number;
+    fillMult: number;
+    fogHex: number;
+    densityMult: number;
+    zenithHex: number;
+    rimHex: number;
+}> = {
+    // 清晨：低角度暖金斜阳（保持修长阴影方向），清澈通透冷青天光对比明快晨光，告别浑浊灰雾
+    morning: {
+        dir: [-0.87, 0.26, 0.42],
+        sunHex: 0xffc973,
+        powerMult: 1.02,
+        skyHex: 0x95bddc,
+        earthHex: 0x3b482e,
+        fillMult: 0.98,
+        fogHex: 0xebd7aa,
+        densityMult: 1.0,
+        zenithHex: 0x5886ad,
+        rimHex: 0xffd78d,
+    },
+    // 正午：高角度明澈白金日光，高明度蓝天、通透远景
+    noon: {
+        dir: [-0.18, 0.93, 0.32],
+        sunHex: 0xfff3dc,
+        powerMult: 0.92,
+        skyHex: 0xc2dff4,
+        earthHex: 0x55643e,
+        fillMult: 1.24,
+        fogHex: 0xdce6df,
+        densityMult: 0.64,
+        zenithHex: 0x5f92c2,
+        rimHex: 0xfff0c8,
+    },
+    // 傍晚：低垂琥珀残阳、炽热橙红斜照、紫灰黄昏暗部天光
+    evening: {
+        dir: [0.86, 0.23, -0.45],
+        sunHex: 0xff8145,
+        powerMult: 1.0,
+        skyHex: 0x8984b6,
+        earthHex: 0x342622,
+        fillMult: 0.88,
+        fogHex: 0xd78f69,
+        densityMult: 1.15,
+        zenithHex: 0x45466e,
+        rimHex: 0xff9f66,
+    },
+};
+
+export interface AtmosphereState {
+    mode: ExtendedLighting;
+    timeOfDay: TimeOfDay;
+    sunColor: T.Color;
+    skyColor: T.Color;
+    groundColor: T.Color;
+    fogColor: T.Color;
+    rimColor: T.Color;
+    vignetteTint: T.Color;
+    sunDirection: T.Vector3;
+    bloomBoost: number;
+    sanityDistortion: number;
+    rainWetness: number;
+}
+
+const activeAtmosphere: AtmosphereState = {
+    mode: 'golden',
+    timeOfDay: 'morning',
+    sunColor: new T.Color(0xffbe66),
+    skyColor: new T.Color(0x9dc0d8),
+    groundColor: new T.Color(0x3d492f),
+    fogColor: new T.Color(0xedd29a),
+    rimColor: new T.Color(0xffd185),
+    vignetteTint: new T.Color(0x1e160d),
+    sunDirection: new T.Vector3(-0.87, 0.27, 0.41).normalize(),
+    bloomBoost: 1,
+    sanityDistortion: 0,
+    rainWetness: 0,
+};
+
+export function getAtmosphereState(): Readonly<AtmosphereState> {
+    return activeAtmosphere;
+}
+
 export class BattlefieldLight {
-    sun=new T.DirectionalLight(); hemi=new T.HemisphereLight();
-    flashes=Array.from({length:9},()=>new T.PointLight(0xffa341,0,16,1.6));
-    mode:Lighting='golden'; rim=new T.Color();
-    private skyMat=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color()},haze:{value:new T.Color()}},
-        vertexShader:'varying float h;void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader:'uniform vec3 top,haze;varying float h;void main(){gl_FragColor=vec4(mix(haze,top,smoothstep(-.06,.74,h)),1.);}'});
-    private direction=new T.Vector3(-.8,.56,.54).normalize();
-    private right=new T.Vector3().crossVectors(new T.Vector3(0,1,0),this.direction).normalize();
-    private up=new T.Vector3().crossVectors(this.direction,this.right);
-    private center=new T.Vector3();
-    constructor(private scene:T.Scene) {
-        this.sun.castShadow=true;this.sun.shadow.mapSize.set(2048,2048);
-        this.sun.shadow.normalBias=.025;this.sun.shadow.bias=-.00015;this.sun.shadow.radius=1.1;
-        this.sun.shadow.camera.near=1;this.sun.shadow.camera.far=600;
-        const sky=new T.Mesh(new T.SphereGeometry(850,20,12),this.skyMat);sky.renderOrder=-5;
-        scene.add(this.sun,this.sun.target,this.hemi,sky,...this.flashes);this.set('golden');
+    static active?: BattlefieldLight;
+    sun = new T.DirectionalLight();
+    hemi = new T.HemisphereLight();
+    flashes = Array.from({ length: 9 }, () => new T.PointLight(0xffa341, 0, 18, 1.55));
+    mode: Lighting = 'golden';
+    activePreset: ExtendedLighting = 'golden';
+    timeOfDay: TimeOfDay = 'morning';
+    rim = new T.Color();
+
+    private skyMat = new T.ShaderMaterial({
+        side: T.BackSide,
+        depthWrite: false,
+        uniforms: {
+            top: { value: new T.Color() },
+            haze: { value: new T.Color() },
+            sunColor: { value: new T.Color() },
+            sunDir: { value: new T.Vector3() },
+            eclipse: { value: 0 },
+        },
+        vertexShader: `
+            varying vec3 vDir;
+            void main() {
+                vDir = normalize(position);
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: `
+            uniform vec3 top, haze, sunColor, sunDir;
+            uniform float eclipse;
+            varying vec3 vDir;
+            void main() {
+                float h = vDir.y;
+                vec3 sky = mix(haze, top, smoothstep(-0.06, 0.72, h));
+                float mu = max(0.0, dot(normalize(vDir), normalize(sunDir)));
+                // 地平线太阳能辉与低角度暖光晕
+                sky += sunColor * (pow(mu, 10.0) * 0.18 + pow(mu, 96.0) * 0.42) * (1.0 - eclipse * 0.55);
+                if (eclipse > 0.01) {
+                    // 19 世纪厚重克苏鲁日蚀天光：深紫暗蓝蚀日黑盘 + 异星双环日冕
+                    float disc = smoothstep(0.9965, 0.9985, mu);
+                    float corona1 = pow(max(0.0, 1.0 - abs(mu - 0.9958) * 260.0), 3.0) * 1.15;
+                    float corona2 = pow(max(0.0, 1.0 - abs(mu - 0.9912) * 180.0), 3.0) * 0.65;
+                    sky = mix(sky, vec3(0.03, 0.015, 0.06), disc * eclipse);
+                    sky += vec3(0.42, 0.82, 0.78) * corona1 * eclipse + vec3(0.55, 0.34, 0.88) * corona2 * eclipse;
+                }
+                gl_FragColor = vec4(sky, 1.0);
+            }
+        `,
+    });
+
+    private direction = new T.Vector3(-0.87, 0.27, 0.41).normalize();
+    private right = new T.Vector3().crossVectors(new T.Vector3(0, 1, 0), this.direction).normalize();
+    private up = new T.Vector3().crossVectors(this.direction, this.right);
+    private center = new T.Vector3();
+
+    constructor(private scene: T.Scene) {
+        this.sun.castShadow = true;
+        this.sun.shadow.mapSize.set(2048, 2048);
+        this.sun.shadow.normalBias = 0.03;
+        this.sun.shadow.bias = -0.00018;
+        this.sun.shadow.radius = 1.25;
+        this.sun.shadow.camera.near = 1;
+        this.sun.shadow.camera.far = 920;
+        const sky = new T.Mesh(new T.SphereGeometry(950, 24, 14), this.skyMat);
+        sky.renderOrder = -5;
+        scene.add(this.sun, this.sun.target, this.hemi, sky, ...this.flashes);
+        BattlefieldLight.active = this;
+        (globalThis as Record<string, unknown>).__applyAtmospherePreset = (id: string) => this.set(id);
+        this.set('golden');
     }
-    setTime(time:'morning'|'noon'|'evening'){
-        if(time==='noon')this.direction.set(-.12,1,.18);
-        else if(time==='evening')this.direction.set(.85,.34,-.44);
-        else this.direction.set(-.8,.56,.54);
-        this.direction.normalize();this.right.crossVectors(new T.Vector3(0,1,0),this.direction).normalize();
-        this.up.crossVectors(this.direction,this.right);
+
+    static registerPreset(id: string, config: LightingPresetConfig) {
+        (presets as Record<string, LightingPresetConfig>)[id] = config;
     }
-    set(mode:Lighting){
-        const p=presets[mode];this.mode=mode;this.rim.setHex(p.rim);
-        this.sun.color.setHex(p.sun);this.sun.intensity=p.power;
-        this.hemi.color.setHex(p.sky);this.hemi.groundColor.setHex(p.earth);this.hemi.intensity=p.fill;
-        this.scene.fog=new T.FogExp2(p.fog,p.density);this.scene.background=new T.Color(p.fog);
-        this.skyMat.uniforms.haze.value.setHex(p.fog);this.skyMat.uniforms.top.value.setHex(p.zenith);
+
+    static listPresets(): string[] {
+        return Object.keys(presets);
     }
-    flash(x:number,y:number,z:number,big:boolean){
-        let light=this.flashes[0];
-        for(const p of this.flashes){
-            if(!big && p.intensity>0 && p.position.distanceToSquared(this.center.set(x,y,z))<9){light=p;break;}
-            if(p.intensity<light.intensity)light=p;
+
+    setTime(time: TimeOfDay) {
+        this.timeOfDay = time;
+        this.apply();
+    }
+
+    set(mode: ExtendedLighting | string) {
+        const resolved: ExtendedLighting = Object.hasOwn(presets, mode) ? (mode as ExtendedLighting) : 'golden';
+        this.activePreset = resolved;
+        this.mode = resolved === 'storm' || resolved === 'fog' ? resolved : resolved === 'abyssal_fog' ? 'fog' : resolved === 'eldritch_eclipse' ? 'storm' : 'golden';
+        this.apply();
+    }
+
+    private apply() {
+        const preset = presets[this.activePreset] ?? presets.golden;
+        const tod = TIME_OVERRIDES[this.timeOfDay] ?? TIME_OVERRIDES.morning;
+
+        if (preset.lockSunDirection) {
+            this.direction.set(...preset.lockSunDirection).normalize();
+        } else if (this.activePreset === 'golden') {
+            this.direction.set(...tod.dir).normalize();
+        } else if (this.activePreset === 'storm') {
+            this.direction.set(tod.dir[0] * 0.7, Math.max(0.38, tod.dir[1]), tod.dir[2] * 0.7).normalize();
+        } else {
+            this.direction.set(tod.dir[0] * 0.65, Math.max(0.32, tod.dir[1]), tod.dir[2] * 0.65).normalize();
         }
-        light.position.set(x,y+1.35,z);light.distance=big?17:7;
-        light.intensity=Math.max(light.intensity,(big?95:16)*(this.mode==='golden'?1:1.55));
+        this.right.crossVectors(new T.Vector3(0, 1, 0), this.direction).normalize();
+        this.up.crossVectors(this.direction, this.right);
+
+        const isGolden = this.activePreset === 'golden';
+        const sunColor = isGolden ? tod.sunHex : preset.sun;
+        const sunPower = isGolden ? preset.power * tod.powerMult : preset.power;
+        const skyColor = isGolden ? tod.skyHex : preset.sky;
+        const groundColor = isGolden ? tod.earthHex : preset.earth;
+        const fillPower = isGolden ? preset.fill * tod.fillMult : preset.fill;
+        const fogColor = isGolden ? tod.fogHex : preset.fog;
+        const fogDensity = isGolden ? preset.density * tod.densityMult : preset.density;
+        const zenithColor = isGolden ? tod.zenithHex : preset.zenith;
+        const rimColor = isGolden ? tod.rimHex : preset.rim;
+
+        this.rim.setHex(rimColor);
+        this.sun.color.setHex(sunColor);
+        this.sun.intensity = sunPower;
+        this.hemi.color.setHex(skyColor);
+        this.hemi.groundColor.setHex(groundColor);
+        this.hemi.intensity = fillPower;
+        this.scene.fog = new T.FogExp2(fogColor, fogDensity);
+        this.scene.background = new T.Color(fogColor);
+
+        this.skyMat.uniforms.haze.value.setHex(fogColor);
+        this.skyMat.uniforms.top.value.setHex(zenithColor);
+        this.skyMat.uniforms.sunColor.value.setHex(sunColor);
+        this.skyMat.uniforms.sunDir.value.copy(this.direction);
+        this.skyMat.uniforms.eclipse.value = this.activePreset === 'eldritch_eclipse' ? 1 : 0;
+
+        for (const l of this.flashes) {
+            l.color.setHex(this.activePreset === 'eldritch_eclipse' ? 0xf2aa5c : 0xffa341);
+            l.decay = 2.0;
+        }
+
+        activeAtmosphere.mode = this.activePreset;
+        activeAtmosphere.timeOfDay = this.timeOfDay;
+        activeAtmosphere.sunColor.setHex(sunColor);
+        activeAtmosphere.skyColor.setHex(skyColor);
+        activeAtmosphere.groundColor.setHex(groundColor);
+        activeAtmosphere.fogColor.setHex(fogColor);
+        activeAtmosphere.rimColor.setHex(rimColor);
+        activeAtmosphere.vignetteTint.setHex(preset.vignetteTint ?? 0x1a140c);
+        activeAtmosphere.sunDirection.copy(this.direction);
+        activeAtmosphere.bloomBoost = preset.bloomBoost ?? 1;
+        activeAtmosphere.sanityDistortion = preset.sanityDistortion ?? 0;
+        activeAtmosphere.rainWetness = preset.rainWetness ?? 0;
     }
-    update(target:T.Vector3,distance:number,aspect:number,dt:number){
-        for(const p of this.flashes){p.intensity*=Math.exp(-dt*13);if(p.intensity<.02)p.intensity=0;}
-        const radius=Math.min(120,Math.max(12,Math.ceil(distance*.31*Math.max(aspect,1.5)/2)*2)), texel=2*radius/2048;
-        const c=this.center.copy(target);
-        c.addScaledVector(this.right,Math.round(c.dot(this.right)/texel)*texel-c.dot(this.right));
-        c.addScaledVector(this.up,Math.round(c.dot(this.up)/texel)*texel-c.dot(this.up));
-        this.sun.target.position.copy(c);this.sun.position.copy(c).addScaledVector(this.direction,270);
-        const cam=this.sun.shadow.camera;
-        if(cam.right!==radius){cam.left=cam.bottom=-radius;cam.right=cam.top=radius;cam.updateProjectionMatrix();}
+
+    flash(x: number, y: number, z: number, big: boolean) {
+        let light = this.flashes[0];
+        for (const p of this.flashes) {
+            if (!big && p.intensity > 0 && p.position.distanceToSquared(this.center.set(x, y, z)) < 10) {
+                light = p;
+                break;
+            }
+            if (p.intensity < light.intensity) light = p;
+        }
+        light.position.set(x, y + 1.38, z);
+        light.distance = big ? 10.5 : 5.0;
+        const modeScale = this.activePreset === 'golden' && this.timeOfDay === 'noon' ? 0.85 : 1.05;
+        // 收敛火炮闪光峰值，防止把像素炮手、炮架与前方地面步兵冲成死白“荷包蛋”
+        light.intensity = Math.max(light.intensity, (big ? 22 : 5.5) * modeScale);
     }
-    reset(){for(const l of this.flashes)l.intensity=0;}
+
+    update(target: T.Vector3, distance: number, aspect: number, dt: number) {
+        for (const p of this.flashes) {
+            p.intensity *= Math.exp(-dt * 15);
+            if (p.intensity < 0.02) p.intensity = 0;
+        }
+        const maxShadowRadius = distance > 280 ? 255 : 160;
+        const radius = Math.min(maxShadowRadius, Math.max(14, Math.ceil(distance * 0.36 * Math.max(aspect, 1.55) / 2) * 2));
+        const texel = (2 * radius) / 2048;
+        const c = this.center.copy(target);
+        c.addScaledVector(this.right, Math.round(c.dot(this.right) / texel) * texel - c.dot(this.right));
+        c.addScaledVector(this.up, Math.round(c.dot(this.up) / texel) * texel - c.dot(this.up));
+        this.sun.target.position.copy(c);
+        this.sun.position.copy(c).addScaledVector(this.direction, 320);
+        const cam = this.sun.shadow.camera;
+        if (cam.right !== radius) {
+            cam.left = cam.bottom = -radius;
+            cam.right = cam.top = radius;
+            cam.updateProjectionMatrix();
+        }
+    }
+
+    reset() {
+        for (const l of this.flashes) l.intensity = 0;
+    }
 }

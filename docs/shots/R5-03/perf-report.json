@@ -1,0 +1,54 @@
+{
+  "glInfo": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 Laptop GPU (0x000027E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (NVIDIA)",
+    "dpr": 1,
+    "size": [
+      1700,
+      956
+    ]
+  },
+  "perf2400": {
+    "label": "2400-battle-1x",
+    "unitsAlive": 2374,
+    "totalUnits": 2400,
+    "frames": 299,
+    "avgFps": 59.95,
+    "avgFrameMs": 16.68,
+    "p99FrameMs": 16.8,
+    "avgDrawCalls": 66.2,
+    "maxDrawCalls": 68,
+    "avgSmoke": 1742,
+    "maxSmoke": 1889,
+    "tick": 7810
+  },
+  "perf3600": {
+    "label": "3600-battle-1x",
+    "unitsAlive": 3508,
+    "totalUnits": 3600,
+    "frames": 359,
+    "avgFps": 59.95,
+    "avgFrameMs": 16.68,
+    "p99FrameMs": 16.8,
+    "avgDrawCalls": 70.5,
+    "maxDrawCalls": 74,
+    "avgSmoke": 1543,
+    "maxSmoke": 1775,
+    "tick": 8134
+  },
+  "perf4800": {
+    "label": "4800-sandbox-plain-1x",
+    "unitsAlive": 4816,
+    "totalUnits": 4874,
+    "frames": 329,
+    "avgFps": 59.95,
+    "avgFrameMs": 16.68,
+    "p99FrameMs": 16.8,
+    "avgDrawCalls": 61.7,
+    "maxDrawCalls": 63,
+    "avgSmoke": 2338,
+    "maxSmoke": 2809,
+    "tick": 10298
+  },
+  "errors": []
+}

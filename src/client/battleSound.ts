@@ -1,6 +1,6 @@
 import { BattleAudio } from './audio';
 import type { BattlePhase, MusicMode } from './marchMusic';
-import type { Faction } from '../sim/arenaTypes';
+import type { BattleEvent, Faction } from '../sim/arenaTypes';
 import type { SimWorld } from '../sim/world';
 import type { ArenaRenderer3d } from './renderer3d/arenaRenderer3d';
 
@@ -12,24 +12,263 @@ const MUSIC_LABELS: Record<MusicMode, string> = {
     off: '军乐 · 关',
 };
 
+/**
+ * R5-03 增强战争声学合成器（驻留在授权的 battleSound.ts 内）：
+ * - 分层低频火炮轰鸣 + 按镜头距离真实声波传播延迟与山谷回响
+ * - 榴弹爆裂多频轰炸 + 跳弹闷撞冲击
+ * - 百人齐射“撕裂绸缎式”高频密集排枪爆裂浪
+ */
+class WarAcousticsLayer {
+    private ctx?: AudioContext;
+    private bus?: GainNode;
+    private noise?: AudioBuffer;
+    private voices = 0;
+    private lastCannonAt = -1;
+    private lastBurstAt = -1;
+    private lastVolleyAt = -1;
+    private lastThudAt = -1;
+
+    unlock(muted: boolean) {
+        if (typeof AudioContext === 'undefined') return;
+        if (!this.ctx) {
+            const a = (this.ctx = new AudioContext());
+            const comp = a.createDynamicsCompressor();
+            comp.threshold.value = -10;
+            comp.knee.value = 12;
+            comp.ratio.value = 6;
+            const g = (this.bus = a.createGain());
+            this.syncGain(muted);
+            g.connect(comp);
+            comp.connect(a.destination);
+
+            this.noise = a.createBuffer(1, Math.floor(a.sampleRate * 1.0), a.sampleRate);
+            const ch = this.noise.getChannelData(0);
+            for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+        }
+        if (this.ctx.state === 'suspended') {
+            void this.ctx.resume();
+        }
+    }
+
+    syncGain(muted: boolean) {
+        if (!this.ctx || !this.bus) return;
+        const vol = Number(localStorage.getItem('1815-volume') ?? 80) / 100;
+        this.bus.gain.setTargetAtTime(muted ? 0 : 0.34 * vol, this.ctx.currentTime, 0.025);
+    }
+
+    private playCannonBoom(x: number, y: number, ear: { x: number; y: number; distance: number }, isBurst: boolean) {
+        const a = this.ctx;
+        const bus = this.bus;
+        if (!a || !bus || !this.noise || a.state !== 'running' || this.voices >= 14) return;
+        const now = a.currentTime;
+        if (isBurst && now - this.lastBurstAt < 0.08) return;
+        if (!isBurst && now - this.lastCannonAt < 0.09) return;
+        if (isBurst) this.lastBurstAt = now;
+        else this.lastCannonAt = now;
+
+        const dist = Math.hypot(ear.x - x, ear.y - y);
+        const far = Math.min(1, ear.distance / 1200);
+        const level = (1 / (1 + (dist / 5800) ** 2)) * (1 - 0.25 * far);
+        if (level < 0.015) return;
+
+        // 真实空气传播声波微延迟
+        const airDelay = Math.min(0.65, dist / 3200);
+        const t0 = now + airDelay;
+
+        // 1) 重炮低频冲击波下潜
+        const sub = a.createOscillator();
+        const subGain = a.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(isBurst ? 115 : 88, t0);
+        sub.frequency.exponentialRampToValueAtTime(isBurst ? 24 : 28, t0 + 0.56);
+        subGain.gain.setValueAtTime(level * (isBurst ? 0.62 : 0.55), t0);
+        subGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.58);
+        sub.connect(subGain);
+        subGain.connect(bus);
+        this.voices++;
+        sub.onended = () => {
+            this.voices--;
+            sub.disconnect();
+            subGain.disconnect();
+        };
+        sub.start(t0);
+        sub.stop(t0 + 0.6);
+
+        // 2) 炮膛爆裂火药冲击噪声（随距离滚降高频）
+        const blast = a.createBufferSource();
+        blast.buffer = this.noise;
+        const lp = a.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime((isBurst ? 2100 : 1400) * (1 - 0.58 * far), t0);
+        lp.frequency.exponentialRampToValueAtTime(55, t0 + 0.68);
+        const bGain = a.createGain();
+        bGain.gain.setValueAtTime(level * (isBurst ? 0.72 : 0.64), t0);
+        bGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.7);
+        blast.connect(lp);
+        lp.connect(bGain);
+        bGain.connect(bus);
+        this.voices++;
+        blast.onended = () => {
+            this.voices--;
+            blast.disconnect();
+            lp.disconnect();
+            bGain.disconnect();
+        };
+        blast.start(t0);
+        blast.stop(t0 + 0.72);
+
+        // 3) 远山低沉延迟回响（240~340ms 后滚滚闷响）
+        if (this.voices < 13 && level > 0.08) {
+            const echoAt = t0 + 0.25 + Math.random() * 0.09;
+            const echo = a.createBufferSource();
+            echo.buffer = this.noise;
+            const elp = a.createBiquadFilter();
+            elp.type = 'lowpass';
+            elp.frequency.setValueAtTime(340, echoAt);
+            elp.frequency.exponentialRampToValueAtTime(60, echoAt + 0.72);
+            const eg = a.createGain();
+            eg.gain.setValueAtTime(0.001, echoAt);
+            eg.gain.linearRampToValueAtTime(level * 0.24, echoAt + 0.06);
+            eg.gain.exponentialRampToValueAtTime(0.001, echoAt + 0.75);
+            echo.connect(elp);
+            elp.connect(eg);
+            eg.connect(bus);
+            this.voices++;
+            echo.onended = () => {
+                this.voices--;
+                echo.disconnect();
+                elp.disconnect();
+                eg.disconnect();
+            };
+            echo.start(echoAt);
+            echo.stop(echoAt + 0.78);
+        }
+    }
+
+    private playImpactThud(x: number, y: number, ear: { x: number; y: number; distance: number }) {
+        const a = this.ctx;
+        const bus = this.bus;
+        if (!a || !bus || !this.noise || a.state !== 'running' || this.voices >= 14) return;
+        const now = a.currentTime;
+        if (now - this.lastThudAt < 0.075) return;
+        this.lastThudAt = now;
+        const dist = Math.hypot(ear.x - x, ear.y - y);
+        const level = (1 / (1 + (dist / 2600) ** 2)) * (1 - 0.45 * Math.min(1, ear.distance / 900));
+        if (level < 0.04) return;
+
+        const src = a.createBufferSource();
+        src.buffer = this.noise;
+        const lp = a.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(320, now);
+        lp.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+        const g = a.createGain();
+        g.gain.setValueAtTime(level * 0.34, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        src.connect(lp);
+        lp.connect(g);
+        g.connect(bus);
+        this.voices++;
+        src.onended = () => {
+            this.voices--;
+            src.disconnect();
+            lp.disconnect();
+            g.disconnect();
+        };
+        src.start(now);
+        src.stop(now + 0.19);
+    }
+
+    /** 百人齐射“撕裂绸缎式”清脆火枪排响集群 */
+    private playRippingVolley(count: number, cx: number, cy: number, ear: { x: number; y: number; distance: number }) {
+        const a = this.ctx;
+        const bus = this.bus;
+        if (!a || !bus || !this.noise || a.state !== 'running' || this.voices >= 13) return;
+        const now = a.currentTime;
+        if (now - this.lastVolleyAt < 0.095) return;
+        this.lastVolleyAt = now;
+
+        const dist = Math.hypot(ear.x - cx, ear.y - cy);
+        const far = Math.min(1, ear.distance / 950);
+        const level = (1 / (1 + (dist / 2500) ** 2)) * (1 - 0.52 * far);
+        if (level < 0.03) return;
+
+        const bursts = Math.min(5, 2 + Math.floor(count / 8));
+        for (let i = 0; i < bursts && this.voices < 14; i++) {
+            const t = now + i * 0.022 + Math.random() * 0.018;
+            const n = a.createBufferSource();
+            n.buffer = this.noise;
+            const bp = a.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime((2200 + Math.random() * 900) * (1 - 0.55 * far), t);
+            bp.Q.value = 0.85;
+            const g = a.createGain();
+            g.gain.setValueAtTime(level * 0.28, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+            n.connect(bp);
+            bp.connect(g);
+            g.connect(bus);
+            this.voices++;
+            n.onended = () => {
+                this.voices--;
+                n.disconnect();
+                bp.disconnect();
+                g.disconnect();
+            };
+            n.start(t);
+            n.stop(t + 0.16);
+        }
+    }
+
+    process(events: readonly BattleEvent[], ear: { x: number; y: number; distance: number }) {
+        let musketCount = 0;
+        let mx = 0;
+        let my = 0;
+        for (const e of events) {
+            if (e.type === 'fire' && e.explosive) {
+                this.playCannonBoom(e.x, e.y, ear, false);
+            } else if (e.type === 'burst') {
+                this.playCannonBoom(e.x, e.y, ear, true);
+            } else if (e.type === 'impact' || e.type === 'bounce') {
+                this.playImpactThud(e.x, e.y, ear);
+            } else if (e.type === 'fire' && !e.explosive) {
+                musketCount++;
+                mx += e.x;
+                my += e.y;
+            }
+        }
+        if (musketCount >= 3) {
+            this.playRippingVolley(musketCount, mx / musketCount, my / musketCount, ear);
+        }
+    }
+}
+
 export class BattleSound {
     private audio = new BattleAudio();
+    private acoustics = new WarAcousticsLayer();
     private activity = 0;
     private unlocked = false;
     private musicBtn: HTMLButtonElement;
     private trackBadge: HTMLSpanElement;
 
-    get drums() { return this.audio.signalCount; }
+    get drums() {
+        return this.audio.signalCount;
+    }
 
     constructor(private arena: ArenaRenderer3d) {
         const button = document.createElement('button');
-        button.type = 'button'; button.id = 'battle-sound'; button.className = 'labeled';
+        button.type = 'button';
+        button.id = 'battle-sound';
+        button.className = 'labeled';
         const refresh = () => {
             button.textContent = this.audio.muted ? '声音 · 关' : '声音 · 开';
             button.setAttribute('aria-label', this.audio.muted ? '打开战场声音' : '静音');
             button.setAttribute('aria-pressed', String(!this.audio.muted));
         };
-        window.addEventListener('1815-preferences',()=>this.audio.setMuted(this.audio.muted));
+        window.addEventListener('1815-preferences', () => {
+            this.audio.setMuted(this.audio.muted);
+            this.acoustics.syncGain(this.audio.muted);
+        });
         this.audio.setMuted(localStorage.getItem('1815-sound') === 'off');
         refresh();
 
@@ -39,6 +278,7 @@ export class BattleSound {
         const unlock = () => {
             if (!this.unlocked && !this.audio.muted && typeof AudioContext !== 'undefined') {
                 this.audio.unlock();
+                this.acoustics.unlock(this.audio.muted);
                 this.unlocked = true;
             }
         };
@@ -46,22 +286,29 @@ export class BattleSound {
         window.addEventListener('keydown', unlock, { capture: true });
         button.onclick = () => {
             this.audio.setMuted(!this.audio.muted);
+            this.acoustics.syncGain(this.audio.muted);
             localStorage.setItem('1815-sound', this.audio.muted ? 'off' : 'on');
             unlock();
             refresh();
         };
         document.querySelector('#tracer-mode')?.after(button);
 
-        // 军乐控制行：模式切换（双边轮奏 / 法军 / 联军 / 关） + 曲目展示 + 切歌
         const row = document.createElement('div');
         row.className = 'controlrow music-row';
-        const musicBtn = this.musicBtn = document.createElement('button');
-        musicBtn.type = 'button'; musicBtn.id = 'battle-music'; musicBtn.className = 'labeled';
-        const trackBadge = this.trackBadge = document.createElement('span');
-        trackBadge.id = 'battle-track'; trackBadge.className = 'music-track';
+        const musicBtn = (this.musicBtn = document.createElement('button'));
+        musicBtn.type = 'button';
+        musicBtn.id = 'battle-music';
+        musicBtn.className = 'labeled';
+        const trackBadge = (this.trackBadge = document.createElement('span'));
+        trackBadge.id = 'battle-track';
+        trackBadge.className = 'music-track';
         const nextBtn = document.createElement('button');
-        nextBtn.type = 'button'; nextBtn.id = 'battle-music-next'; nextBtn.className = 'labeled music-next';
-        nextBtn.textContent = '⏭'; nextBtn.title = '切换另一首/另一方古典军乐'; nextBtn.setAttribute('aria-label', '切换军乐曲目');
+        nextBtn.type = 'button';
+        nextBtn.id = 'battle-music-next';
+        nextBtn.className = 'labeled music-next';
+        nextBtn.textContent = '⏭';
+        nextBtn.title = '切换另一首/另一方古典军乐';
+        nextBtn.setAttribute('aria-label', '切换军乐曲目');
 
         const refreshMusic = () => {
             const m = this.audio.march.mode;
@@ -100,6 +347,9 @@ export class BattleSound {
             if (document.hidden) {
                 this.audio.environment(0, 0);
                 this.audio.updateMusic(true, 'march', null);
+                this.acoustics.syncGain(true);
+            } else {
+                this.acoustics.syncGain(this.audio.muted);
             }
         });
     }
@@ -107,6 +357,7 @@ export class BattleSound {
     onBattleStart(betSide: Faction | -1) {
         if (!this.unlocked && !this.audio.muted && typeof AudioContext !== 'undefined') {
             this.audio.unlock();
+            this.acoustics.unlock(this.audio.muted);
             this.unlocked = true;
         }
         this.audio.onBattleStart(betSide);
@@ -116,16 +367,24 @@ export class BattleSound {
         if (!this.unlocked || this.audio.muted) return;
         const ear = this.arena.cameraInfo;
         if (w.events.length) {
-            this.audio.play(w.events, ear);
-            this.activity += w.events.filter(e => e.type === 'fire' || e.type === 'impact').length;
+            // 将基础鼓号与非重炮事件交给原声部，同时由 WarAcousticsLayer 合成高冲击炮声、爆裂声与齐射排枪声
+            const baseEvents = w.events.filter(e => !(e.type === 'fire' && e.explosive) && e.type !== 'burst' && e.type !== 'impact' && e.type !== 'bounce');
+            if (baseEvents.length) this.audio.play(baseEvents, ear);
+            this.acoustics.process(w.events, ear);
+            this.activity += w.events.filter(e => e.type === 'fire' || e.type === 'impact' || e.type === 'burst').length;
         }
         if (w.tick % 10 === 0 && ear.distance < 300) {
-            const horse = w.companies.find(c => c.alive && c.kind === 'cuirassier' && Math.hypot(c.vx, c.vy) > 5 && Math.hypot(c.x - ear.x, c.y - ear.y) < 600);
+            const horse = w.companies.find(
+                c => c.alive && c.kind === 'cuirassier' && Math.hypot(c.vx, c.vy) > 5 && Math.hypot(c.x - ear.x, c.y - ear.y) < 600,
+            );
             if (horse) this.audio.play([{ type: 'hoof', x: horse.x, y: horse.y }], ear);
         }
         if (w.tick % 30 === 0) {
-            for (const c of w.companies) if (c.kind === 'cuirassier' && c.order === 'charge' && w.tick - c.chargeAt < 30)
-                this.audio.play([{ type: 'horn', x: c.x, y: c.y }], ear);
+            for (const c of w.companies) {
+                if (c.kind === 'cuirassier' && c.order === 'charge' && w.tick - c.chargeAt < 30) {
+                    this.audio.play([{ type: 'horn', x: c.x, y: c.y }], ear);
+                }
+            }
         }
     }
 
@@ -139,7 +398,8 @@ export class BattleSound {
             winner = world.winner;
             if (winner !== null) phase = 'victory';
             else if (world.tick < world.deployEnd) phase = 'march';
-            else if (world.companies.some(c => c.alive && (c.order === 'charge' || c.assaultStage === 'rush' || c.assaultStage === 'melee'))) phase = 'assault';
+            else if (world.companies.some(c => c.alive && (c.order === 'charge' || c.assaultStage === 'rush' || c.assaultStage === 'melee')))
+                phase = 'assault';
         }
         this.audio.updateMusic(paused || document.hidden, phase, winner);
     }
