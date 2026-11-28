@@ -322,9 +322,14 @@ export class CommandController implements CommandBridge {
     setSandboxTool(tool: SandboxPlacementTool | null): void {
         this.sandboxTool = tool ? { ...tool } : null;
         const nextEditing = this.sandboxTool !== null;
-        if (!nextEditing && this.gesture?.type === 'sandbox') {
-            this.gesture = null;
-            this.updateScreenUI();
+        this.canvas.classList.toggle('sandbox-place', tool?.mode === 'place');
+        this.canvas.classList.toggle('sandbox-erase', tool?.mode === 'erase');
+        if (!nextEditing) {
+            this.sandboxHoverPoint = null;
+            if (this.gesture?.type === 'sandbox') {
+                this.gesture = null;
+                this.updateScreenUI();
+            }
         }
         if (this.state.sandboxEditing !== nextEditing) {
             this.state = { ...this.state, sandboxEditing: nextEditing };
@@ -352,12 +357,23 @@ export class CommandController implements CommandBridge {
         this.emitState();
     }
 
+    setBattleActive(active: boolean): void {
+        this.active = active;
+        if (this.state.battleActive === active) return;
+        this.state = { ...this.state, battleActive: active };
+        this.emitState();
+    }
+
     getUnits(): readonly UnitView[] {
         return this.units;
     }
 
     isActive(): boolean {
         return this.active;
+    }
+
+    private isInteractive(): boolean {
+        return this.active || this.state.sandboxEditing;
     }
 
     executeAction(actionId: CommandActionId): boolean {
@@ -464,12 +480,16 @@ export class CommandController implements CommandBridge {
                                 ? 'rank'
                                 : actionId;
                 if (this.issueOrder(u, { kind: 'fireMode', fireMode: mode })) {
-                    this.pendingFiring.set(u.key, mode !== 'holdFire');
+                    const nextFiring = mode !== 'holdFire';
+                    this.pendingFiring.set(u.key, nextFiring);
+                    u.firing = nextFiring;
+                    u.fireAtWill = nextFiring;
                     anySuccess = true;
                 }
             }
             const msg = actionId === 'holdFire' ? '全军停火节约弹药' : actionId === 'fire' ? '已切换开火模式' : '已调整射击操典';
             this.emitFeedback({ ok: anySuccess, action: actionId, message: msg, tick });
+            if (anySuccess) this.emitState();
             return anySuccess;
         }
 
@@ -524,6 +544,7 @@ export class CommandController implements CommandBridge {
             activeSide: sides[0] ?? 0,
             controllableSides: [...sides],
             runningMode: false,
+            battleActive: active,
             sandboxEditing: this.sandboxTool !== null,
         });
         this.updateScreenUI();
@@ -537,6 +558,14 @@ export class CommandController implements CommandBridge {
             if (world.tick !== this.lastSimTick) {
                 this.lastSimTick = world.tick;
                 this.pendingFiring.clear();
+            } else if (this.pendingFiring.size > 0) {
+                for (const u of this.units) {
+                    const pending = this.pendingFiring.get(u.key);
+                    if (pending !== undefined) {
+                        u.firing = pending;
+                        u.fireAtWill = pending;
+                    }
+                }
             }
         }
         if (!this.active) return;
@@ -569,10 +598,21 @@ export class CommandController implements CommandBridge {
 
     /** Push complete 3D ground graphics state into TacticalOverlay3d before post-processing render. */
     syncOverlay(nowMs = performance.now()) {
-        if (!this.active) {
+        if (!this.isInteractive()) {
             this.arena.overlay3d.reset();
             this.marqueeEl.hidden = true;
             this.rulerEl.hidden = true;
+            return;
+        }
+        if (this.state.sandboxEditing && this.sandboxTool && this.sandboxTool.mode !== 'select') {
+            this.arena.overlay3d.update({
+                units: [],
+                moveOrders: [],
+                attackOrders: [],
+                ghosts: [],
+                sandboxGhost: this.computeSandboxGhost(),
+            }, nowMs, this.arena.zoom);
+            this.updateScreenUI();
             return;
         }
 
@@ -1078,7 +1118,7 @@ export class CommandController implements CommandBridge {
 
     private updateScreenUI() {
         const g = this.gesture;
-        if (!this.active || !g) {
+        if (!this.isInteractive() || !g) {
             this.marqueeEl.hidden = true;
             this.rulerEl.hidden = true;
             return;
@@ -1157,7 +1197,7 @@ export class CommandController implements CommandBridge {
         const pos = (e: PointerEvent): ScreenPoint => ({ x: e.clientX, y: e.clientY });
 
         c.addEventListener('pointerdown', e => {
-            if (!this.active || e.button === 1) return;
+            if (!this.isInteractive() || e.button === 1 || isBattleInputBlocked(e.target)) return;
             // Alt + Left-drag yields directly to camera panning
             if (e.button === 0 && e.altKey) return;
 
@@ -1239,7 +1279,7 @@ export class CommandController implements CommandBridge {
         });
 
         c.addEventListener('pointermove', e => {
-            if (!this.active) return;
+            if (!this.isInteractive() || isBattleInputBlocked(e.target)) return;
 
             if (this.state.sandboxEditing && this.sandboxTool && this.sandboxTool.mode !== 'select') {
                 const pt = pos(e);
@@ -1276,7 +1316,7 @@ export class CommandController implements CommandBridge {
         const finish = (e: PointerEvent) => {
             fingers.delete(e.pointerId);
             clearTimeout(timer);
-            if (!this.active || e.pointerId !== pointer) return;
+            if (!this.isInteractive() || e.pointerId !== pointer) return;
             pointer = -1;
 
             const end = pos(e);
@@ -1469,8 +1509,9 @@ export class CommandController implements CommandBridge {
         const digit = /^Digit([1-9])$/.exec(e.code);
         if (digit) {
             const i = Number(digit[1]);
-            if (e.altKey && i >= 1 && i <= 4) {
-                this.executeAction(QUICK_FORMATIONS[i - 1]);
+            if (e.altKey && i >= 1 && i <= 6) {
+                const action = i <= 4 ? QUICK_FORMATIONS[i - 1] : i === 5 ? 'diamond' : 'wedge';
+                this.executeAction(action);
             } else if (e.ctrlKey || e.metaKey) {
                 this.assignGroup(i);
             } else {
@@ -1509,6 +1550,7 @@ export class CommandController implements CommandBridge {
             KeyR: 'run',
             KeyC: 'charge',
             KeyF: 'fire',
+            KeyL: 'toggleLimber',
             Backspace: 'withdraw',
         };
         const action = actionMap[e.code];

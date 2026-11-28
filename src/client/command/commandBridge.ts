@@ -20,7 +20,10 @@ export interface CommandSelectionState {
   hoveredKey: string;
   /** Hotkey control groups 1..9 mapped to ordered unit keys. */
   groups: ReadonlyMap<number, readonly string[]>;
+  /** Tactical sprint/run order stance (toggled via R / run button). */
   runningMode: boolean;
+  /** True when live battle HUD command dock should be visible. */
+  battleActive: boolean;
   /** When true, battlefield ground pointer clicks are routed to the sandbox placement tool. */
   sandboxEditing: boolean;
 }
@@ -139,6 +142,8 @@ export interface CommandBridge {
   /** Optional lifecycle helpers for main.ts / R5-04 integration. */
   setControllableSides?(sides: Faction[]): void;
   setRunningMode?(running: boolean): void;
+  setBattleActive?(active: boolean): void;
+  isActive?(): boolean;
   getUnits?(): readonly UnitView[];
 }
 
@@ -154,6 +159,7 @@ export function createInitialCommandSelectionState(
     hoveredKey: overrides.hoveredKey ?? '',
     groups: overrides.groups ?? new Map<number, readonly string[]>(),
     runningMode: overrides.runningMode ?? false,
+    battleActive: overrides.battleActive ?? false,
     sandboxEditing: overrides.sandboxEditing ?? false,
   };
 }
@@ -248,6 +254,10 @@ export function createNoopCommandBridge(
     },
     setRunningMode(running) {
       state = { ...state, runningMode: running };
+      emitState();
+    },
+    setBattleActive(active) {
+      state = { ...state, battleActive: active };
       emitState();
     },
     getUnits: () => [],

@@ -17,6 +17,7 @@ import { SmokeSystem } from './smokeSystem3d';
 /** Shared guard: returns true whenever modal dialogs or form inputs hold focus. */
 export function isBattleInputBlocked(target?: EventTarget | null): boolean {
     if (document.querySelector('dialog[open]')) return true;
+    if (document.querySelector('.mode-screen:not([hidden])')) return true;
     const check = (el: unknown) =>
         el instanceof HTMLInputElement ||
         el instanceof HTMLSelectElement ||
@@ -161,7 +162,7 @@ export class ArenaRenderer3d {
         this.terrain = createTerrain(this.scene);
         this.standees = new Standees(this.scene);
         this.smoke = new SmokeSystem(this.scene, this.lights);
-        this.balls = new T.InstancedMesh(new T.IcosahedronGeometry(.40, 1), new T.MeshStandardMaterial({ color: 0x393c41, metalness: .45, roughness: .51 }), 320);
+        this.balls = new T.InstancedMesh(new T.IcosahedronGeometry(.30, 1), new T.MeshStandardMaterial({ color: 0x393c41, metalness: .45, roughness: .51 }), 320);
         this.strategy = new StrategicLayer(this.scene);
         this.balls.count = 0;
         this.balls.frustumCulled = false;

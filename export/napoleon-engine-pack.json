@@ -5,7 +5,7 @@
     "id": "napoleon-1815",
     "title": "《拿破仑 1815》跨引擎数据包",
     "ticksPerSecond": 30,
-    "exportedAt": "2026-11-28T14:21:24.357Z"
+    "exportedAt": "2026-11-28T17:23:00.239Z"
   },
   "coordinateConvention": {
     "simAxes": "2d_top_down_pixels_x_right_y_down",
@@ -1605,7 +1605,7 @@
     "seed": 18150618,
     "scale": 1200,
     "ticksPerSecond": 30,
-    "totalTicks": 3874,
+    "totalTicks": 240,
     "scenario": {
       "mode": "sandbox",
       "controls": [
@@ -1674,7 +1674,7 @@
     },
     "commandLog": [
       {
-        "tick": 3635,
+        "tick": 1,
         "faction": 0,
         "source": "player",
         "unitKind": "company",
@@ -1689,7 +1689,7 @@
       },
       {
         "kind": "intent",
-        "tick": 3635,
+        "tick": 5,
         "source": "ai",
         "unitKind": "battalion",
         "units": [
@@ -1702,7 +1702,7 @@
         }
       },
       {
-        "tick": 3645,
+        "tick": 11,
         "faction": 0,
         "source": "player",
         "unitKind": "company",
@@ -1713,7 +1713,7 @@
         "formation": "diamond"
       },
       {
-        "tick": 3655,
+        "tick": 21,
         "faction": 0,
         "source": "player",
         "unitKind": "company",
@@ -1724,7 +1724,7 @@
         "facing": -0.05
       },
       {
-        "tick": 3665,
+        "tick": 31,
         "faction": 0,
         "source": "player",
         "unitKind": "company",
@@ -1738,7 +1738,7 @@
         "facing": 0.15
       },
       {
-        "tick": 3680,
+        "tick": 46,
         "faction": 0,
         "source": "player",
         "unitKind": "company",
@@ -1749,7 +1749,7 @@
         "fireMode": "free"
       },
       {
-        "tick": 3755,
+        "tick": 121,
         "faction": 0,
         "source": "player",
         "unitKind": "company",
@@ -1762,7 +1762,7 @@
     "checkpoints": [
       {
         "tick": 60,
-        "stateHash": "c35ebe3d",
+        "stateHash": "99db5f36",
         "alive": [
           155,
           155
@@ -1778,7 +1778,7 @@
       },
       {
         "tick": 120,
-        "stateHash": "0662187b",
+        "stateHash": "28638ebe",
         "alive": [
           155,
           155
@@ -1789,12 +1789,12 @@
         ],
         "armyMorale": [
           70.04,
-          70.12
+          69.9
         ]
       },
       {
         "tick": 180,
-        "stateHash": "9d24b638",
+        "stateHash": "3dc9ede0",
         "alive": [
           155,
           155
@@ -1805,988 +1805,12 @@
         ],
         "armyMorale": [
           70.04,
-          70.12
+          69.58
         ]
       },
       {
         "tick": 240,
-        "stateHash": "44e7727c",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 300,
-        "stateHash": "752ec726",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 360,
-        "stateHash": "8da37168",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 420,
-        "stateHash": "26a99983",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 480,
-        "stateHash": "a7aeb353",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 540,
-        "stateHash": "dce802ad",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 600,
-        "stateHash": "7193965a",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 660,
-        "stateHash": "a41faa77",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 720,
-        "stateHash": "722ae2f7",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 780,
-        "stateHash": "171a6937",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 840,
-        "stateHash": "c43004b9",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 900,
-        "stateHash": "48711522",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 960,
-        "stateHash": "36ffc1e6",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1020,
-        "stateHash": "3a288a6f",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1080,
-        "stateHash": "9a213372",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1140,
-        "stateHash": "68b1cbd1",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1200,
-        "stateHash": "bba8fe1c",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1260,
-        "stateHash": "83fb367c",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1320,
-        "stateHash": "506a8a29",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1380,
-        "stateHash": "4dc52ecc",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1440,
-        "stateHash": "c5c6e7b1",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1500,
-        "stateHash": "94afe1be",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1560,
-        "stateHash": "6e3c5acd",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1620,
-        "stateHash": "e566cf61",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1680,
-        "stateHash": "9a7023d3",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1740,
-        "stateHash": "1f5b0462",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1800,
-        "stateHash": "63b79679",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1860,
-        "stateHash": "eb620596",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1920,
-        "stateHash": "78bd6ac1",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 1980,
-        "stateHash": "9f3d637e",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2040,
-        "stateHash": "8b5b44a3",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2100,
-        "stateHash": "8e69f033",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2160,
-        "stateHash": "14a39320",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2220,
-        "stateHash": "90959123",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2280,
-        "stateHash": "b7024885",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2340,
-        "stateHash": "d4927a9d",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2400,
-        "stateHash": "1c3dc8c5",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2460,
-        "stateHash": "aeced732",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2520,
-        "stateHash": "e07b8241",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2580,
-        "stateHash": "6819b941",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2640,
-        "stateHash": "243fe7ce",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2700,
-        "stateHash": "39fa7d15",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2760,
-        "stateHash": "d9a89528",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2820,
-        "stateHash": "0186fc2c",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2880,
-        "stateHash": "02e2fb57",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 2940,
-        "stateHash": "5f94becf",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3000,
-        "stateHash": "0b2af086",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3060,
-        "stateHash": "b8745d4b",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3120,
-        "stateHash": "78b21888",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3180,
-        "stateHash": "63c73874",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3240,
-        "stateHash": "793d10d8",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3300,
-        "stateHash": "9ed22ea0",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3360,
-        "stateHash": "4af43987",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3420,
-        "stateHash": "c4b8f1d8",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3480,
-        "stateHash": "88d3467d",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3540,
-        "stateHash": "df250dec",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3600,
-        "stateHash": "ff194487",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3660,
-        "stateHash": "7c1e6666",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3720,
-        "stateHash": "5c1e597e",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          70.12
-        ]
-      },
-      {
-        "tick": 3780,
-        "stateHash": "1afbcd3a",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          69.74
-        ]
-      },
-      {
-        "tick": 3840,
-        "stateHash": "aac570d2",
-        "alive": [
-          155,
-          155
-        ],
-        "dead": [
-          0,
-          0
-        ],
-        "armyMorale": [
-          70.04,
-          69.67
-        ]
-      },
-      {
-        "tick": 3874,
-        "stateHash": "ecd35c70",
+        "stateHash": "e9af4f5a",
         "alive": [
           155,
           155
@@ -2801,7 +1825,7 @@
         ]
       }
     ],
-    "finalStateHash": "ecd35c70",
+    "finalStateHash": "e9af4f5a",
     "replayVerified": true
   }
 }
