@@ -1,0 +1,61 @@
+seed 15838: 396s winner=0 deaths=750 musketKills=383 melee=201 volley=84.8% cont=84.2% charges=5
+seed 39595: 397s winner=0 deaths=775 musketKills=458 melee=158 volley=86.2% cont=94.3% charges=6
+seed 47514: 422s winner=0 deaths=824 musketKills=465 melee=158 volley=76.7% cont=96.2% charges=10
+seed 31676: 479s winner=1 deaths=778 musketKills=593 melee=114 volley=83.5% cont=87.8% charges=7
+seed 23757: 522s winner=1 deaths=550 musketKills=458 melee=55 volley=86.5% cont=82.2% charges=7
+seed 7919: 525s winner=1 deaths=970 musketKills=323 melee=146 volley=59.4% cont=93.0% charges=1
+seed 55433: 299s winner=1 deaths=456 musketKills=256 melee=89 volley=77.1% cont=95.5% charges=4
+seed 63352: 414s winner=1 deaths=758 musketKills=331 melee=241 volley=63.8% cont=86.4% charges=11
+seed 87109: 433s winner=0 deaths=755 musketKills=478 melee=139 volley=85.5% cont=80.0% charges=1
+seed 95028: 368s winner=0 deaths=489 musketKills=300 melee=115 volley=83.9% cont=83.0% charges=4
+seed 79190: 492s winner=0 deaths=991 musketKills=445 melee=223 volley=79.5% cont=86.1% charges=11
+seed 71271: 618s winner=0 deaths=639 musketKills=254 melee=211 volley=68.3% cont=89.8% charges=7
+seed 134623: 297s winner=1 deaths=663 musketKills=294 melee=168 volley=88.1% cont=91.5% charges=10
+seed 126704: 299s winner=1 deaths=497 musketKills=175 melee=217 volley=74.0% cont=94.2% charges=5
+seed 110866: 418s winner=1 deaths=930 musketKills=485 melee=294 volley=81.3% cont=83.7% charges=11
+seed 142542: 352s winner=1 deaths=560 musketKills=212 melee=89 volley=77.2% cont=93.0% charges=4
+seed 102947: 562s winner=1 deaths=907 musketKills=373 melee=216 volley=58.3% cont=86.0% charges=8
+seed 182137: 313s winner=0 deaths=385 musketKills=267 melee=62 volley=78.5% cont=95.6% charges=5
+seed 118785: 468s winner=1 deaths=429 musketKills=191 melee=238 volley=62.7% cont=92.3% charges=12
+seed 158380: 422s winner=0 deaths=796 musketKills=496 melee=138 volley=81.7% cont=85.5% charges=4
+seed 174218: 519s winner=1 deaths=920 musketKills=585 melee=229 volley=84.8% cont=75.5% charges=5
+seed 150461: 321s winner=0 deaths=726 musketKills=412 melee=124 volley=87.8% cont=85.7% charges=5
+seed 190056: 638s winner=1 deaths=798 musketKills=337 melee=189 volley=60.9% cont=89.0% charges=5
+seed 166299: 635s winner=1 deaths=918 musketKills=605 melee=147 volley=82.6% cont=87.2% charges=9
+
+=== FIREFIGHT PROBE SUMMARY ===
+{
+  "seeds": 24,
+  "scale": 2400,
+  "F1_shotDistMedian": 776.9,
+  "F2_duelDistMedian": 897.4,
+  "F3_volleyConcentrationPct": 79.68,
+  "F4_lineContinuityPct": 87.62,
+  "F5_preChargeDurationMedian": 2842.5,
+  "F6_closeChargePct": 100,
+  "F7_musketKillSharePct": 53.15,
+  "F8_meleeKillSharePct": 22.94,
+  "cannonKillSharePct": 23.91,
+  "F9_musketHitRatePct": 7.74,
+  "F10_musketFriendlyPct": 1.43,
+  "F11_avgDurationTick": 13253,
+  "F11_avgDurationMin": 7.36,
+  "F11_minDurationTick": 8910,
+  "F11_minDurationMin": 4.95,
+  "F12_avgFirstVolleysPerBattalion": 0.92,
+  "F14_skirmisherScreenPct": 75.3,
+  "counts": {
+    "shots": 169557,
+    "duelSamples": 4256,
+    "contTotal": 118541,
+    "skirmTotal": 11595,
+    "chargesTotal": 157,
+    "preChargeSamples": 106,
+    "deaths": 17264,
+    "musketKills": 9176,
+    "meleeKills": 3961,
+    "roundKills": 1430,
+    "scatterKills": 1437,
+    "batCount": 257
+  }
+}

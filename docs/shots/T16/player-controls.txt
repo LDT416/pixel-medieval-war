@@ -1,0 +1,3 @@
+E4 {"autoSquare":true,"distanceAtStart":910,"began":12,"finished":70}
+E4 {"autoSquare":false,"distanceAtStart":910,"began":null,"finished":null}
+Player controls {"shots":34,"distanceMoved":117.180245333333}

@@ -1,0 +1,60 @@
+seed 15838: idle=13.3% charges=89/20 impacts=96 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 39595: idle=20.1% charges=81/22 impacts=95 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 47514: idle=14.6% charges=79/19 impacts=85 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 31676: idle=7.8% charges=70/15 impacts=83 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 23757: idle=8.8% charges=115/19 impacts=127 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 7919: idle=10.1% charges=122/24 impacts=152 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 87109: idle=8.1% charges=81/18 impacts=95 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 55433: idle=7.8% charges=83/19 impacts=92 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 95028: idle=7.1% charges=119/24 impacts=147 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 63352: idle=14.9% charges=85/20 impacts=103 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 79190: idle=10.5% charges=75/20 impacts=89 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 71271: idle=17.8% charges=80/17 impacts=96 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 134623: idle=6.2% charges=53/18 impacts=72 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 142542: idle=4.8% charges=59/17 impacts=73 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 110866: idle=9.4% charges=78/16 impacts=87 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 126704: idle=6.4% charges=58/21 impacts=83 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 102947: idle=21.3% charges=56/16 impacts=70 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 182137: idle=7.0% charges=58/16 impacts=59 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 118785: idle=5.5% charges=90/20 impacts=105 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 158380: idle=9.8% charges=88/18 impacts=98 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 150461: idle=6.8% charges=105/21 impacts=111 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 174218: idle=8.7% charges=94/20 impacts=102 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 190056: idle=12.3% charges=112/18 impacts=119 tasks=[counter,flank,pursue,threaten,battery,screen]
+seed 166299: idle=26.0% charges=66/19 impacts=83 tasks=[counter,flank,pursue,threaten,battery,screen]
+
+=== CAVALRY PROBE SUMMARY ===
+{
+  "seeds": 24,
+  "scale": 2400,
+  "J1_idlePct": 11.46,
+  "J2_avgChargesPerCavCompany": 4.37,
+  "J3_diamondImpactPct": 100,
+  "J4_impactSpeedMedian": 223.3,
+  "J5_rechargedPct": 98.68,
+  "J6_flankRearRoutPct": 78.23,
+  "J7_frontSquareRoutPct": 2.17,
+  "J8_totalDistinctTasks": 6,
+  "J8_distinctTaskList": [
+    "counter",
+    "flank",
+    "pursue",
+    "threaten",
+    "battery",
+    "screen"
+  ],
+  "J8_avgTasksPerGame": 6,
+  "counts": {
+    "idleSamples": 13554,
+    "totalSamples": 118311,
+    "cavCount": 457,
+    "chargeCount": 1996,
+    "totalImpacts": 2322,
+    "chargedComps": 456,
+    "rechargedComps": 450,
+    "flankRearTotal": 928,
+    "flankRearRouted": 726,
+    "frontSquareTotal": 138,
+    "frontSquareRouted": 3
+  }
+}

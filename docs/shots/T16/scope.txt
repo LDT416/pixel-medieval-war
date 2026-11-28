@@ -1,0 +1,7 @@
+AMD Ryzen 9 7945HX with Radeon Graphics         / Node v24.19.0
+37bbefb6d3e6e27cf83016042c66719398ae0bc6
+AI modules, direct intent assignments
+0 matching lines
+Frontend diff (git diff --stat fa548a1 -- ...)
+ src/main.ts | 3 +++
+ 1 file changed, 3 insertions(+)

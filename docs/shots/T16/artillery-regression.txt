@@ -1,0 +1,50 @@
+seed 15838: guns=7,6 artyShare=22.1% reaim=87 limber=29 slowed=4 silenced=1 shellKills=2
+seed 39595: guns=5,6 artyShare=20.5% reaim=10 limber=4 slowed=0 silenced=1 shellKills=70
+seed 47514: guns=6,6 artyShare=24.4% reaim=23 limber=36 slowed=157 silenced=1 shellKills=35
+seed 31676: guns=5,5 artyShare=9.1% reaim=4 limber=0 slowed=0 silenced=0 shellKills=46
+seed 23757: guns=6,6 artyShare=6.7% reaim=82 limber=35 slowed=0 silenced=0 shellKills=1
+seed 7919: guns=6,6 artyShare=51.6% reaim=29 limber=13 slowed=11 silenced=0 shellKills=82
+seed 55433: guns=6,6 artyShare=24.3% reaim=48 limber=16 slowed=0 silenced=0 shellKills=85
+seed 87109: guns=6,5 artyShare=18.3% reaim=24 limber=2 slowed=3 silenced=1 shellKills=52
+seed 63352: guns=6,5 artyShare=24.5% reaim=31 limber=6 slowed=4 silenced=0 shellKills=91
+seed 95028: guns=6,6 artyShare=15.1% reaim=97 limber=44 slowed=16 silenced=5 shellKills=0
+seed 79190: guns=5,6 artyShare=32.6% reaim=76 limber=30 slowed=98 silenced=2 shellKills=75
+seed 134623: guns=6,7 artyShare=30.3% reaim=59 limber=18 slowed=88 silenced=0 shellKills=22
+seed 71271: guns=6,5 artyShare=27.2% reaim=91 limber=22 slowed=22 silenced=0 shellKills=38
+seed 110866: guns=5,6 artyShare=16.2% reaim=36 limber=20 slowed=77 silenced=1 shellKills=113
+seed 126704: guns=6,5 artyShare=21.1% reaim=68 limber=11 slowed=132 silenced=1 shellKills=12
+seed 142542: guns=7,6 artyShare=46.3% reaim=28 limber=22 slowed=1 silenced=1 shellKills=92
+seed 102947: guns=6,6 artyShare=35.1% reaim=44 limber=0 slowed=0 silenced=0 shellKills=140
+seed 182137: guns=6,6 artyShare=14.5% reaim=17 limber=6 slowed=10 silenced=0 shellKills=26
+seed 158380: guns=6,5 artyShare=20.4% reaim=19 limber=13 slowed=219 silenced=0 shellKills=0
+seed 150461: guns=6,6 artyShare=26.2% reaim=71 limber=9 slowed=629 silenced=0 shellKills=36
+seed 118785: guns=6,5 artyShare=0.0% reaim=19 limber=13 slowed=0 silenced=0 shellKills=0
+seed 174218: guns=6,5 artyShare=11.5% reaim=62 limber=10 slowed=9 silenced=0 shellKills=84
+seed 190056: guns=5,6 artyShare=34.1% reaim=58 limber=18 slowed=0 silenced=0 shellKills=48
+seed 166299: guns=6,6 artyShare=18.1% reaim=49 limber=16 slowed=75 silenced=2 shellKills=110
+
+=== ARTILLERY PROBE SUMMARY ===
+{
+  "seeds": 24,
+  "scale": 2400,
+  "J9_gunsPerThousandMin": 4.17,
+  "J9_gunsPerThousandMax": 5.83,
+  "J10_outsideArcFires": 0,
+  "J11_artilleryKillSharePct": 23.91,
+  "J12_gamesWithReaim": "24/24",
+  "J12_gamesWithLimberTurn": "22/24",
+  "J12_avgReaimsPerGame": 47.17,
+  "J12_avgLimberTurnsPerGame": 16.38,
+  "J13_slowedReloadGamesPct": 70.8,
+  "J13_silencedGunGamesPct": 41.7,
+  "J14_shellKills": 1260,
+  "J14_shellHits": 7046,
+  "J14_shellFriendlyPct": 0.7,
+  "J14_shellExplosions": 2921,
+  "counts": {
+    "deaths": 17264,
+    "roundKills": 1430,
+    "scatterKills": 1437,
+    "shellKills": 1260
+  }
+}

@@ -1,0 +1,15 @@
+S5: {
+  tick: 1771,
+  company: 31,
+  target: 46,
+  formation: 'diamond',
+  speed: 223.25,
+  arc: 'front',
+  vsSquare: true,
+  targetMoraleAfter: 61.3324,
+  targetRoutedWithin300: false
+}
+S6: { counterTick: 1, cavTask: 'counter', order: 'charge' }
+S7: { sawLimber: true, firstFireTick: 153, finalAimDeg: -90.1 }
+S8: { initialCrew: 6, minCrew: 5, cooldownByCrew: { '5': 186, '6': 162 } }
+All Task 14 scenarios (S5-S8) PASSED!

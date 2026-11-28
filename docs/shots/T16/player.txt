@@ -1,0 +1,14 @@
+E4 {"autoSquare":true,"distanceAtStart":910,"began":12,"finished":70}
+E4 {"autoSquare":false,"distanceAtStart":910,"began":null,"finished":null}
+E2/E3 {"seed":7919,"tick":15090,"winner":0,"issued":151,"fromPlayer":151,"fromAI":0}
+E2/E3 {"seed":15838,"tick":11160,"winner":1,"issued":103,"fromPlayer":103,"fromAI":0}
+E2/E3 {"seed":23757,"tick":21300,"winner":0,"issued":140,"fromPlayer":140,"fromAI":0}
+E2/E3 {"seed":31676,"tick":28815,"winner":1,"issued":217,"fromPlayer":217,"fromAI":0}
+E2/E3 {"seed":39595,"tick":10065,"winner":1,"issued":152,"fromPlayer":152,"fromAI":0}
+E2/E3 {"seed":47514,"tick":17730,"winner":0,"issued":150,"fromPlayer":150,"fromAI":0}
+E2/E3 {"seed":55433,"tick":25020,"winner":0,"issued":86,"fromPlayer":86,"fromAI":0}
+E2/E3 {"seed":63352,"tick":22380,"winner":0,"issued":249,"fromPlayer":249,"fromAI":0}
+E2/E3 {"seed":71271,"tick":7080,"winner":0,"issued":150,"fromPlayer":150,"fromAI":0}
+E2/E3 {"seed":79190,"tick":24825,"winner":1,"issued":307,"fromPlayer":307,"fromAI":0}
+E2/E3 {"seed":87109,"tick":17115,"winner":0,"issued":192,"fromPlayer":192,"fromAI":0}
+E2/E3 {"seed":95028,"tick":36210,"winner":0,"issued":63,"fromPlayer":63,"fromAI":0}

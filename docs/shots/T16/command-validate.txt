@@ -1,0 +1,1 @@
+{"rejected":37,"reasons":"all nonempty","exceptions":0,"publicKindsExecuted":11,"sameTickFIFO":true,"ownedInputs":true,"revalidatedAtDispatch":true,"sameTickControllerTransferReplay":true}

@@ -1,0 +1,64 @@
+
+> napoleon-1815@6.0.0 test
+> node tests/phase2.mjs && node tests/pace-probe.mjs && node tests/crowd-probe.mjs && node tests/scenarios/crowd.mjs && node tests/tracer-geometry.mjs && node tests/ballistics-probe.mjs && node tests/scenarios/roster-support.mjs && node tests/logistics.mjs && node tests/scenarios/visibility.mjs && node tests/scenarios/handover.mjs
+
+1200 552.5s 法兰西帝国失守两个战区，有序撤退 avg 1.46ms p99 3.50ms
+2400 518.5s 法兰西帝国失守两个战区，有序撤退 avg 2.71ms p99 6.00ms
+seed 7919 326s winner 1 loss 0.297 cannon 0.189 法兰西帝国失守两个战区，有序撤退
+seed 15838 375s winner 0 loss 0.490 cannon 0.015 反法同盟失守两个战区，有序撤退
+seed 23757 463s winner 1 loss 0.425 cannon 0.042 法兰西帝国失守两个战区，有序撤退
+seed 39595 243s winner 1 loss 0.517 cannon 0.262 法兰西帝国失守两个战区，有序撤退
+seed 47514 289s winner 0 loss 0.648 cannon 0.203 反法同盟失守两个战区，有序撤退
+seed 31676 640s winner 1 loss 0.488 cannon 0.178 反法同盟持续控制多数战略要点
+seed 63352 343s winner 0 loss 0.633 cannon 0.081 反法同盟失守两个战区，有序撤退
+seed 55433 346s winner 1 loss 0.475 cannon 0.194 法兰西帝国失守两个战区，有序撤退
+seed 87109 215s winner 0 loss 0.585 cannon 0.055 反法同盟失守两个战区，有序撤退
+seed 71271 550s winner 1 loss 0.458 cannon 0.137 法兰西帝国失守两个战区，有序撤退
+seed 79190 361s winner 1 loss 0.472 cannon 0.300 法兰西帝国失守两个战区，有序撤退
+seed 110866 498s winner 0 loss 0.533 cannon 0.221 反法同盟失守两个战区，有序撤退
+seed 95028 413s winner 1 loss 0.385 cannon 0.037 法兰西帝国失守两个战区，有序撤退
+seed 134623 272s winner 0 loss 0.360 cannon 0.172 反法同盟失守两个战区，有序撤退
+seed 102947 400s winner 1 loss 0.230 cannon 0.134 法兰西帝国失守两个战区，有序撤退
+seed 126704 278s winner 0 loss 0.305 cannon 0.080 反法同盟失守两个战区，有序撤退
+seed 118785 590s winner 1 loss 0.202 cannon 0.000 法兰西帝国失守两个战区，有序撤退
+seed 150461 193s winner 0 loss 0.555 cannon 0.309 反法同盟失守两个战区，有序撤退
+seed 158380 817s winner 0 loss 0.460 cannon 0.085 反法同盟失守两个战区，有序撤退
+seed 142542 462s winner 1 loss 0.502 cannon 0.218 法兰西帝国失守两个战区，有序撤退
+seed 174218 443s winner 0 loss 0.398 cannon 0.143 反法同盟失守两个战区，有序撤退
+seed 182137 403s winner 0 loss 0.342 cannon 0.136 反法同盟失守两个战区，有序撤退
+seed 166299 369s winner 0 loss 0.375 cannon 0.156 反法同盟失守两个战区，有序撤退
+seed 190056 312s winner 0 loss 0.415 cannon 0.177 反法同盟失守两个战区，有序撤退
+{
+  seeds: 24,
+  medianSeconds: 371.5,
+  minSeconds: 193,
+  maxSeconds: 817,
+  loserLossFraction: 0.43958333333333327,
+  generalDeathFraction: 0.125,
+  wins: [ 13, 11 ],
+  cannonShare: 0.146791253112325,
+  pooledCannonShare: 0.1510374562112638
+}
+Battle assertions passed.
+{"seed":23757,"frames":13890,"firstGun":102.6,"firstCasualty":94.96666666666667,"idleFraction":0.08452123830093593,"movement":{"line_infantry":{"count":2263761,"mean":58.51440414786364,"max":139.45344036036084},"cuirassier":{"count":1763573,"mean":104.19416331461439,"max":529.0480649594476},"bannerman":{"count":114812,"mean":60.80661360241726,"max":139.19047993231388},"field_cannon":{"count":14720,"mean":88.40204900343242,"max":119.70000000002663},"guard_grenadier":{"count":457954,"mean":60.14696774261636,"max":119.70000000002756},"horseSprint":{"count":52630,"mean":181.0827420690627,"max":529.0480649594476},"footRush":{"count":7167,"mean":90.10432769442663,"max":125.18315867605308}}}
+{"samples":451,"mean":0.9157427937915743,"peak":20,"steadySamples":378,"steadyMean":0.9153439153439153,"jitter":{"flipsPerSec":0.004437282276379908,"poseTogglesPerSec":0.038324767211107356,"slotSwapsPerDeath":1.2795698924731183}}
+S9 controlled passage {"crossed":3,"peak":0,"final":[[760,555],[760,565],[760,575],[760,625],[760,635],[760,645],[885,588],[885,600],[885,612]]}
+{"gate":867.9999999999984,"wall":800.6,"limberedX":503.99}
+Square layout: 1–64 members, minimum spacing 13px.
+{"maxMusketLength":0.5000000000000014,"impactCount":1,"finalSegments":0}
+seed 7919: 326s winner=1 dead=144,73 fled=12,0 parapet={"musket":4,"scatter":0,"round":0}
+seed 15838: 374s winner=0 dead=76,185 fled=27,12 parapet={"musket":0,"scatter":0,"round":0}
+{"musketHitRate":"8.0%","musketFriendly":"0.9%","roundShots":18,"roundKills":21,"killsPerBall":"1.17","roundFriendly":"0.0%","canisterHits":188,"canisterFriendly":"4.3%","why":"{\"sameCompany\":0,\"otherCompany\":3,\"nearSum\":250.31420756055567,\"victimKneeling\":0,\"shooterInMelee\":0}","avgShotRange":"712","cannonShare":"23.8%","heldFire":80327,"ignored":8,"laneChecks":67826,"generalsDead":0,"parapetAbsorbed":{"musket":4,"scatter":0,"round":0},"avgSec":350,"p99":["3.47","3.09"]}
+{"variants":["voltigeur","hussar","lancer","horse_battery","rifles","howitzer"],"actions":[{"action":"continue","label":"维持当前命令","score":0.55},{"action":"rotate","label":"申请换班","score":0},{"action":"recover","label":"原地恢复","score":0}]}
+{
+  maps: 80,
+  deployed: 30,
+  deliveryTicks: 45,
+  deliveryPixels: 300,
+  intercepted: 1,
+  supplyRound: 4,
+  wagonsRaided: 1,
+  rotation: { front: 0, reserve: 18, deliveries: 2, distance: 34 }
+}
+Visibility passed: local sight, hidden forced order cleared, frozen grid report, expiry at tick 300, routed observer and replay reset.
+{"initialDistance":320.1562118716424,"handoverDistance":34,"elapsedTicks":296}

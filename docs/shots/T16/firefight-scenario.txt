@@ -1,0 +1,5 @@
+S1: { stopDist: 897.8, b0Volleys: 1, b1Volleys: 1, tick: 1003 }
+S2: { chargeTick: 197, chargeDist: 375.7, b0Order: 'assault' }
+S3: { refusedRight: true, doneTick: 29, finalAngleDeg: 57.3 }
+S4: { assaulted: false, finalDist: 2000, b0Order: 'hold' }
+All Task 13 scenarios (S1-S4) PASSED!

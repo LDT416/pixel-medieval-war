@@ -1,0 +1,4 @@
+{"kind":"guns","seed":31676,"scale":2400,"start":301,"frames":180,"id":79,"shots":5,"phases":["idle"],"seconds":18}
+{"kind":"line","seed":31676,"scale":2400,"start":2641,"frames":310,"id":0,"other":6,"shots":71,"phases":[],"seconds":31}
+{"kind":"cavalry","seed":31676,"scale":2400,"start":3811,"frames":410,"id":72,"shots":0,"phases":["idle","trot","gallop","charge","impact","rally","walk"],"seconds":41}
+{"errors":[]}
