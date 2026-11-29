@@ -6,6 +6,8 @@ import { WIDTH, HEIGHT, movementAt, behindCrest, inWoods, inRect, layout } from 
 import { MUSKET, CANISTER, gunRange, dist, shake, emit, volley, skirmishFire, shoot, strike, gunFire, angleDiffRad } from './combat';
 import { diamondSlotOffset, stepCavalryCompany, cavalrySpeedMult } from './cavalry';
 import { stepCompanyReflexes } from './ai/reflex';
+import { stepSoldierAI, updateCompanyIntruders } from './ai/soldierAI';
+import { SOLDIER_AI } from './ai/reflexConfig';
 import { activeCompanies } from './battalion';
 
 import {formationTicks,setupTicks} from './units/roster';
@@ -92,7 +94,7 @@ function flee(w: SimWorld, u: Soldier, c: Company) {
         w.alive[u.faction]--; w.fled[u.faction]++; c.alive--;
     }
 }
-function meleeStep(w: SimWorld, u: Soldier, c: Company) {
+function meleeStep(w: SimWorld, u: Soldier, c: Company, slotX: number, slotY: number) {
     if (isArtillery(u) || c.order==='rally') return false;
     // B4：骑兵面对已成型方阵时在 60px 外绕行承受射击，不钻进方阵中心肉搏
     if (isMounted(u) && c.chargeOpponent >= 0) {
@@ -101,24 +103,41 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company) {
     }
     const fixed=c.formation==='square' && c.formUntil<=w.tick;
     const closing=c.contactId>=0 && w.tick-c.contactAt<=45;
+    const intruderId = u.intruderFoe !== undefined && u.intruderFoe >= 0 ? u.intruderFoe : -1;
     let foe = u.foe >= 0 ? w.units[u.foe] : undefined;
+    if (intruderId >= 0 && (!foe || foe.hp <= 0)) {
+        const cand = w.units[intruderId];
+        if (cand && cand.hp > 0 && !cand.escaped) { foe = cand; u.foe = cand.id; }
+    }
     if ((w.tick + u.id) % 6 === 0 || !foe || foe.hp <= 0) {
         let best = Infinity, found: Soldier | undefined;
-        const scanRadius = fixed || !c.engaged ? (isMounted(u) ? 32 : 16) : 80;
+        const scanRadius = intruderId >= 0 ? 48 : (fixed || !c.engaged ? (isMounted(u) ? 32 : 16) : 80);
         for(const o of w.hash.factionNear(u.x,u.y,scanRadius,1-u.faction)){
-            if ((closing || c.engaged) && o.company!==c.contactId && o.foe!==u.id)continue;
-            if (!fixed && !closing && !c.engaged && o.foe!==u.id)continue;
+            const isAssignedIntruder = intruderId >= 0 && o.id === intruderId;
+            if ((closing || c.engaged) && o.company!==c.contactId && o.foe!==u.id && !isAssignedIntruder)continue;
+            // 仅对 I1 混入之敌 / I3 协助同伴放开 o.foe === u.id 限制
+            if (!fixed && !closing && !c.engaged && o.foe!==u.id && !isAssignedIntruder)continue;
             const d = (o.x - u.x) ** 2 + (o.y - u.y) ** 2;
             if (d < best) { best = d; found = o; }
         }
         foe = found as Soldier | undefined; u.foe = foe ? foe.id : -1;
     }
     if (!foe) return false;
+    const isIntruderFight = intruderId >= 0 && foe.id === intruderId;
     const reach = isMounted(u) ? (isMounted(foe) ? 30 : 25) : 16;
     const d = Math.hypot(foe.x - u.x, foe.y - u.y);
+    // I1 严格约束：处理混入敌兵的士兵离开自己槽位不得超过 40px
+    if (isIntruderFight && d > reach) {
+        const distFromSlot = Math.hypot(u.x - slotX, u.y - slotY);
+        const targetDistFromSlot = Math.hypot(foe.x - slotX, foe.y - slotY);
+        if (targetDistFromSlot > SOLDIER_AI.maxSlotLeaveDist + reach || distFromSlot > SOLDIER_AI.maxSlotLeaveDist - 2) {
+            u.foe = -1;
+            return false;
+        }
+    }
     // 禁止单兵脱离本连队形超过 95px 孤身追击敌骑/溃兵（防止单兵脱队乱跑再折返踱步）
     if (d > reach && Math.hypot(foe.x - c.x, foe.y - c.y) > Math.max(95, c.files * 7 + 65)) { u.foe = -1; return false; }
-    if((fixed && d>16) || (!fixed && !closing && !c.engaged && (d>reach || foe.foe!==u.id))){u.foe=-1;return false;}
+    if((fixed && d>16) || (!fixed && !closing && !c.engaged && !isIntruderFight && (d>reach || foe.foe!==u.id))){u.foe=-1;return false;}
     faceToward(u,foe.x-u.x);
     if (d <= reach) {
         u.moving = false; u.vx = u.vy = 0; u.pose = 'thrust';
@@ -131,8 +150,16 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company) {
         if (!u.cooldown) strike(w, u, foe);
         return true;
     }
-    if ((!closing && !c.engaged && d > 36) || fixed) { u.foe = -1; return false; }
-    moveToward(w, u, foe.x - (foe.x - u.x) / d * reach * .8, foe.y - (foe.y - u.y) / d * reach * .8, u.speed * 1.15);
+    if ((!closing && !c.engaged && !isIntruderFight && d > 36) || fixed) { u.foe = -1; return false; }
+    let moveX = foe.x - (foe.x - u.x) / d * reach * .8;
+    let moveY = foe.y - (foe.y - u.y) / d * reach * .8;
+    if (isIntruderFight) {
+        // 钳制移动目标在槽位 <= 38px 圆内，保证离槽位严格 <= 40px
+        const sx = moveX - slotX, sy = moveY - slotY, sd = Math.hypot(sx, sy);
+        const cap = SOLDIER_AI.maxSlotLeaveDist - 3;
+        if (sd > cap) { moveX = slotX + (sx / sd) * cap; moveY = slotY + (sy / sd) * cap; }
+    }
+    moveToward(w, u, moveX, moveY, u.speed * 1.15);
     u.pose = 'run';
     return true;
 }
@@ -143,7 +170,6 @@ export function advance(w: SimWorld, u: Soldier) {
     if (u.cooldown > 0) u.cooldown--;
     if (u.fireAt === w.tick) shoot(w, u, c);
     if (c.status === 'rout') { flee(w, u, c); return; }
-    if ((c.engaged || u.foe >= 0 || (w.tick + u.id) % 6 === 0) && meleeStep(w, u, c)) return;
     let geometry=c.slotGeometry;
     if(!geometry || geometry.formation!==c.formation || geometry.files!==c.files || geometry.capacity!==c.capacity){
         geometry=c.slotGeometry={formation:c.formation,files:c.files,capacity:c.capacity,offsets:[]};
@@ -153,6 +179,23 @@ export function advance(w: SimWorld, u: Soldier) {
     const lat=offset[0],dep=offset[1];
     let tx=c.x-lat*c.hy-dep*c.hx+u.jx, ty=c.y+lat*c.hx-dep*c.hy+u.jy;
     if(!parking && c.line===6 && layout.farm)[tx,ty]=courtyard(c,u.slot);
+
+    // R6-02 个体决策（I1/I2/I4，分 6 帧轮询，单独计入 profile.soldierAI）
+    const sAiStart = w.profile ? performance.now() : 0;
+    stepSoldierAI(w, u, c, tx, ty);
+    if (w.profile) w.profile.soldierAI = (w.profile.soldierAI ?? 0) + (performance.now() - sAiStart);
+
+    if ((c.engaged || u.foe >= 0 || (u.intruderFoe !== undefined && u.intruderFoe >= 0) || (w.tick + u.id) % 6 === 0) && meleeStep(w, u, c, tx, ty)) return;
+
+    // I5 掉队归队：离自己槽位超过 120px 且不在白刃中的士兵跑步归队，途中不开火
+    const slotDist = Math.hypot(tx - u.x, ty - u.y);
+    if (!c.engaged && u.foe < 0 && !isMounted(u) && !isArtillery(u) && slotDist > SOLDIER_AI.stragglerDist) {
+        u.fireAt = -1;
+        moveToward(w, u, tx, ty, Math.max(u.speed * 1.4, PACE.footRush) * (1 - PACE.maxFatiguePenalty * c.fatigue));
+        faceToward(u, tx - u.x);
+        u.pose = 'run';
+        return;
+    }
 
     // 真实“先举枪瞄准再齐射”机制：已在阵位内（距槽位 <=10px）且接到指挥员举枪口令（u.fireAt > w.tick）的步兵原地定步端枪瞄准；
     // 若士兵因变阵/转向尚在归位途中（>10px）、连队远距机动、停火或白刃突击，则先归位/机动。
@@ -379,8 +422,9 @@ export function updateCompany(w: SimWorld, c: Company) {
     const intent = commandIntent(c);deployOrderedFront(c);
     if (c.line === 5) return updateStaff(w, c, near.d, player);
 
-    // ---- R6-02 连级生存反射（K6/K7/K8/K1，在 profile 里单独计入 reflex 段） ----
+    // ---- R6-02 连级生存反射（K6/K7/K8/K1）与 I1/I3 混入敌兵检测 ----
     const reflexStart = w.profile ? performance.now() : 0;
+    updateCompanyIntruders(w, c);
     const reflex = stepCompanyReflexes(w, c);
     if (w.profile) w.profile.reflex = (w.profile.reflex ?? 0) + (performance.now() - reflexStart);
 

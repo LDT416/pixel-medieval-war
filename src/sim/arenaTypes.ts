@@ -77,6 +77,11 @@ export interface Soldier {
     /** 火炮朝向（弧度）、炮组人数（0～6）、转向/挂车状态与缴获标记。 */
     aim:number; crew:number; reaimUntil:number; reaimTargetAim:number; reaimKind:'none'|'traverse'|'limber'; captured:boolean;
     px:number; py:number; turnFrames:number; marchUntil:number; staff:boolean; officer:boolean; diedAt:number; escaped:boolean; general: boolean; jx: number; jy: number;
+    /** R6-02 个体决策字段：I1/I3 混入敌兵指派、I2 自由射击个体目标、I3 近战受击记录。 */
+    intruderFoe?: number;
+    freeAimId?: number;
+    meleeHitBy?: number;
+    meleeHitAt?: number;
     /** R5-01 扩展窗口（可选）：实体体型层级、理智值与主伤害通道。 */
     scaleTier?: ScaleTier;
     sanity?: number;
@@ -129,6 +134,7 @@ export interface Company {
     yieldState?: { origX: number; origY: number; clearSince: number; active: boolean };
     withdrawState?: { origX: number; origY: number; origOrder: Order; targetX: number; targetY: number; reason: string; active: boolean };
     reflexPending?: { kind: string; readyAt: number; targetId: number; data?: Record<string, unknown> };
+    intruderHandlers?: Map<number, number[]>;
     /** R5-01 扩展窗口（可选）：数据驱动阵营 ID、体型、理智档案、伤害通道与海战舰体。 */
     factionId?: string;
     scaleTier?: ScaleTier;

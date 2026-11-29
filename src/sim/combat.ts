@@ -8,6 +8,7 @@ import { WIDTH, HEIGHT, behindCrest } from './maps';
 import { cavalryImpactMult } from './cavalry';
 import { BAYONET } from './ai/reflexConfig';
 import { recordCompanyHit } from './ai/reflex';
+import { pickFreeFireTarget } from './ai/soldierAI';
 
 import {RANGE} from './scale';
 export const MUSKET=RANGE.effective,CANISTER=RANGE.scatter;
@@ -242,15 +243,36 @@ function spreadOf(w:SimWorld,c:Company,t:Company){
         *(isGuard(c)?.85:1)*rifleMult*(w.weather==='rain'?1.12:1);
 }
 export function shoot(w:SimWorld,u:Soldier,c:Company,forceEmergency=false){
-    const t=w.companies[u.shotTarget];
+    // I2 / I1：自由开火或混入处理时优先瞄准士兵个体挑出的目标单兵
+    let aim: Soldier | null = null;
+    let t = w.companies[u.shotTarget];
+    if (u.freeAimId !== undefined && u.freeAimId >= 0) {
+        const chosen = w.units[u.freeAimId];
+        if (chosen && chosen.hp > 0 && !chosen.escaped && chosen.faction !== u.faction) {
+            aim = chosen;
+            t = w.companies[chosen.company];
+            u.shotTarget = chosen.company;
+        }
+    } else if (c.fireMode === 'free' && !isMounted(u) && !isArtillery(u)) {
+        const chosen = pickFreeFireTarget(w, u, c);
+        if (chosen) {
+            aim = chosen;
+            t = w.companies[chosen.company];
+            u.shotTarget = chosen.company;
+        }
+    }
     if(!w.autoFire || (!forceEmergency && commandIntent(c)?.fireMode==='holdFire') || !t || !w.sight.canSee(w,c,t) || t.status==='gone' || c.status==='rout' || u.moving || u.ammo<=0 || (c.assaultStage==='rush' && Math.hypot(c.vx,c.vy)>12))return;
-    const aim=pickAim(w,u,c,t);if(!aim)return;
+    if (!aim) aim = pickAim(w,u,c,t);
+    if(!aim)return;
     // 射击纪律：火线上有站立的友军就不开火（新兵偶尔会失误照开）。
+    // I1 混入敌兵点射时，目标本身在我方队列内，放开 meleeNear 但仍严格受 laneBlocked 保护不误伤友军。
     const kneeling=u.kneelUntil>w.tick;
-    if(w.ballistics.meleeNear(w,u,aim.x,aim.y)){w.ballistics.discipline.heldFire++;u.fireAt=-1;return;}
+    const isIntruderShot = u.intruderFoe !== undefined && u.intruderFoe === aim.id;
+    if(!isIntruderShot && w.ballistics.meleeNear(w,u,aim.x,aim.y)){w.ballistics.discipline.heldFire++;u.fireAt=-1;return;}
     const spread=spreadOf(w,c,t);
-    if(w.ballistics.laneBlocked(w,u,aim.x,aim.y,kneeling?.72:1,spread)){
-        if(w.rng.next()>(c.status==='shaken'?.001:.0002)){w.ballistics.discipline.heldFire++;u.fireAt=-1;return;}
+    const laneSpread = isIntruderShot ? 0.5 : spread;
+    if(w.ballistics.laneBlocked(w,u,aim.x,aim.y,kneeling?.72:1,laneSpread)){
+        if(isIntruderShot || w.rng.next()>(c.status==='shaken'?.001:.0002)){w.ballistics.discipline.heldFire++;u.fireAt=-1;return;}
         w.ballistics.discipline.ignored++;
     }
     u.ammo--;c.ammo--;u.shotsFired++;
@@ -299,7 +321,11 @@ export function strike(w: SimWorld, u: Soldier, foe: Soldier) {
     if (fc.status === 'rout') dmg *= 1.15;
     if (isGuard(u)) dmg *= 1.2;
     if (c.status === 'shaken') dmg *= .75;
+    // I3：记录近战受击来源，便于非白刃状态时附近 1 名同伴协助；孤立混入敌兵遭围刺时士气受创
+    foe.meleeHitBy = u.id;
+    foe.meleeHitAt = w.tick;
     const killed = damage(w, foe, dmg, dx / d, dy / d, false, c, true);
+    if (u.intruderFoe === foe.id && fc.alive <= 6) shake(fc, 14);
     if (killed) w.ballistics.meleeKills++;
     u.cooldown = w.rng.int(92, 126);
     u.firedAt = w.tick;

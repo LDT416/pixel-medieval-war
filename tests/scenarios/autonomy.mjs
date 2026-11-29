@@ -313,6 +313,145 @@ scenarios.push({
     },
 });
 
+// ---- S4 敌兵混入 ----
+scenarios.push({
+    id: 'S4',
+    name: '敌兵混入（3 名敌兵放进己方横队内：120 帧内消灭或逐出，离槽 > 40px 士兵 <= 9 人）',
+    run() {
+        const w = makeWorld(2400, 7919, true);
+        const friendly = w.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.alive >= 25);
+        const enemyComp = w.companies.find(c => c.faction === 1 && c.kind === 'line_infantry' && c.alive >= 10);
+        assert.ok(friendly && enemyComp, 'need friendly and enemy infantry');
+        removeOtherCompanies(w, [friendly.id, enemyComp.id]);
+        detachCompany(w, friendly);
+        detachCompany(w, enemyComp);
+        disableGeneralL1(w, 0);
+        disableGeneralL1(w, 1);
+
+        stationCompany(friendly, 5000, 4000, 1, 0, 'hold');
+        // 把敌连主体放到远处，仅取 3 名敌兵放进己方横队内部（且敌方士兵不主动盯着某特定人，模拟混入）
+        stationCompany(enemyComp, 5000, 4000, -1, 0, 'hold');
+        const intruders = enemyComp.members.slice(0, 3);
+        for (let i = 3; i < enemyComp.members.length; i++) {
+            enemyComp.members[i].hp = 0;
+            enemyComp.members[i].escaped = true;
+        }
+        enemyComp.members = intruders;
+        enemyComp.alive = 3;
+        enemyComp.peak = 3;
+        intruders[0].x = 4995; intruders[0].y = 3960; intruders[0].foe = -1;
+        intruders[1].x = 4995; intruders[1].y = 4000; intruders[1].foe = -1;
+        intruders[2].x = 4995; intruders[2].y = 4040; intruders[2].foe = -1;
+        // 敌兵不被冻结，允许其被刺/被射后自然溃逃被逐出（但已关掉双方将军 L1）
+
+        // 记录我方每名士兵的初始槽位
+        const initSlots = new Map(friendly.members.map(u => [u.id, { x: u.x, y: u.y }]));
+        w.crowd.step(w);
+        w.hash.rebuild(w.units);
+        w.sight.scan(w);
+
+        let maxFarFromSlot = 0;
+        let clearedTick = -1;
+        for (let i = 0; i < 120; i++) {
+            w.step();
+            let farCount = 0;
+            for (const u of friendly.members) {
+                if (u.hp <= 0) continue;
+                const s0 = initSlots.get(u.id);
+                if (s0 && Math.hypot(u.x - s0.x, u.y - s0.y) > 40) farCount++;
+            }
+            if (farCount > maxFarFromSlot) maxFarFromSlot = farCount;
+            const remainingInside = intruders.filter(e =>
+                e.hp > 0 && Math.abs(e.x - friendly.x) <= 60 && Math.abs(e.y - friendly.y) <= 130
+            ).length;
+            if (remainingInside === 0 && clearedTick < 0) {
+                clearedTick = w.tick;
+                break;
+            }
+        }
+        const aliveLeft = intruders.filter(e => e.hp > 0).length;
+        assert.ok(clearedTick >= 0, `S4 intruders must be eliminated/expelled within 120 ticks, aliveLeft=${aliveLeft}`);
+        assert.ok(maxFarFromSlot <= 9, `S4 max soldiers >40px from slot must be <= 9, got ${maxFarFromSlot}`);
+        return { clearedTick, aliveLeft, maxFarFromSlot, bayonet: friendly.bayonet };
+    },
+});
+
+// ---- S5 自由开火挑目标 ----
+scenarios.push({
+    id: 'S5',
+    name: '自由开火挑目标（free 模式：120 帧内 >= 60% 射击打向 120px 冲来的 B，B 消失后转回 400px 的 A）',
+    run() {
+        const w = makeWorld(2400, 7919, true);
+        const shooter = w.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.alive >= 25);
+        const enemies = w.companies.filter(c => c.faction === 1 && c.kind === 'line_infantry' && c.alive >= 20);
+        assert.ok(shooter && enemies.length >= 2, 'need shooter and 2 enemy companies');
+        const enemyA = enemies[0], enemyB = enemies[1];
+        removeOtherCompanies(w, [shooter.id, enemyA.id, enemyB.id]);
+        detachCompany(w, shooter);
+        detachCompany(w, enemyA);
+        detachCompany(w, enemyB);
+        disableGeneralL1(w, 0);
+        disableGeneralL1(w, 1);
+
+        stationCompany(shooter, 5000, 4000, 1, 0, 'hold');
+        // 设为 free 自由开火模式（使用玩家 fireMode 或直接 free + shaken）
+        w.setController(0, 'player');
+        w.issue(0, { kind: 'fireMode', unitKind: 'company', units: [shooter.id], fireMode: 'free' });
+        shooter.fireMode = 'free';
+        shooter.firingSince = 0;
+
+        // A 在 400px 静止，B 在 135px 朝己方冲锋（仅保留 8 人小队便于更快消失后检验转回 A）
+        stationCompany(enemyA, 5400, 4000, -1, 0, 'hold');
+        stationCompany(enemyB, 5135, 4000, -1, 0, 'assault');
+        for (let i = 8; i < enemyB.members.length; i++) {
+            enemyB.members[i].hp = 0; enemyB.members[i].escaped = true;
+        }
+        enemyB.members = enemyB.members.slice(0, 8);
+        enemyB.alive = 8;
+        enemyB.forced = shooter.id;
+        enemyB.assaultStage = 'rush';
+        w.controller[1] = 'none'; // 保持 B 在 120px 处冲锋态势（不让它把 shooter 拉进白刃），专注测自由开火挑目标
+
+        w.crowd.step(w);
+        w.hash.rebuild(w.units);
+        w.sight.scan(w);
+
+        let shotsA = 0, shotsB = 0;
+        for (let i = 0; i < 120; i++) {
+            w.step();
+            for (const e of w.events) {
+                if (e.type === 'fire' && e.faction === 0) {
+                    const u = w.units[e.unitId];
+                    if (u && u.company === shooter.id) {
+                        if (u.shotTarget === enemyB.id) shotsB++;
+                        else if (u.shotTarget === enemyA.id) shotsA++;
+                    }
+                }
+            }
+        }
+        const total1 = shotsA + shotsB;
+        const shareB = total1 ? shotsB / total1 : 0;
+        assert.ok(total1 > 0 && shareB >= 0.60, `S5 >= 60% shots must hit B, got ${shotsB}/${total1} (${(shareB * 100).toFixed(1)}%)`);
+
+        // 清除 B，验证随后转回打 A
+        for (const u of enemyB.members) { u.hp = 0; u.escaped = true; }
+        enemyB.alive = 0; enemyB.status = 'gone';
+        w.hash.rebuild(w.units);
+        let shotsAAfter = 0;
+        for (let i = 0; i < 210; i++) {
+            w.step();
+            for (const e of w.events) {
+                if (e.type === 'fire' && e.faction === 0) {
+                    const u = w.units[e.unitId];
+                    if (u && u.company === shooter.id && u.shotTarget === enemyA.id) shotsAAfter++;
+                }
+            }
+        }
+        assert.ok(shotsAAfter > 0, `S5 after B is gone, must switch back to A (shotsAAfter=${shotsAAfter})`);
+        return { shotsB, shotsA, shareB: +(shareB * 100).toFixed(1), shotsAAfter };
+    },
+});
+
 // ---- S10 迎击冲锋 ----
 scenarios.push({
     id: 'S10',
