@@ -30,7 +30,42 @@ function loadPurse(): Purse {
 
 const newSeed = () => (Math.random() * 2 ** 32) >>> 0;
 
+function installViewportInputShield() {
+  const isEditable = (target: EventTarget | null) =>
+    target instanceof HTMLElement &&
+    (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+
+  // Globally suppress browser context menu, middle-click autoscroll, native drag, and text selection
+  // so right-click / right-drag formation commands NEVER conflict with webpage defaults (even over HUD).
+  window.addEventListener('contextmenu', e => {
+    if (isEditable(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, { capture: true });
+
+  window.addEventListener('mousedown', e => {
+    if (isEditable(e.target)) return;
+    if (e.button === 1 || e.button === 2) e.preventDefault();
+  }, { capture: true });
+
+  window.addEventListener('auxclick', e => {
+    if (isEditable(e.target)) return;
+    if (e.button === 1 || e.button === 2) e.preventDefault();
+  }, { capture: true });
+
+  window.addEventListener('dragstart', e => {
+    if (isEditable(e.target)) return;
+    e.preventDefault();
+  }, { capture: true });
+
+  window.addEventListener('selectstart', e => {
+    if (isEditable(e.target)) return;
+    e.preventDefault();
+  }, { capture: true });
+}
+
 async function start() {
+  installViewportInputShield();
   const params = new URLSearchParams(location.search);
   const world = new SimWorld(1200, Number(params.get('seed')) || newSeed());
   const canvas = document.querySelector<HTMLCanvasElement>('#battlefield')!;

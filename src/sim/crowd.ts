@@ -326,7 +326,8 @@ export class Crowd {
                     }
                 }
                 u.x=bestX;u.y=bestY;
-                if(Math.hypot(u.x-x,u.y-y)<.12 && distance>1 && weight(u,c)){
+                const companySettled = Math.hypot(c.gx - c.x, c.gy - c.y) < 4 && distance < 5;
+                if(Math.hypot(u.x-x,u.y-y)<.12 && distance>1 && !companySettled && weight(u,c)){
                     const sign=this.slide[u.id]??(u.id%2?1:-1);
                     for(let attempt=0;attempt<2;attempt++){
                         const side=attempt===0?sign:-sign;

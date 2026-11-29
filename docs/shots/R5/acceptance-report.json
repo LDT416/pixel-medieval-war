@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-11-29T01:52:09.798Z",
+  "startedAt": "2026-11-29T02:26:58.943Z",
   "antiCheatCompliance": {
     "usesStepFrames": false,
     "usesDebugFocus": false
@@ -30,7 +30,7 @@
     "scenarios": 3,
     "replayVerified": true,
     "checkpoints": 4,
-    "finalStateHash": "e9af4f5a"
+    "finalStateHash": "acd5017c"
   },
   "scenes": {
     "01-main-menu": {
@@ -55,7 +55,7 @@
       "pass": true
     },
     "02-left-road-entry-march": {
-      "tick": 190,
+      "tick": 192,
       "deployEnd": 5249,
       "stillEntering": true,
       "frEnteredCompanies": 5,
@@ -73,22 +73,22 @@
     "03-entry-override-order": {
       "targetKey": "company29",
       "targetName": "第10胸甲骑兵团",
-      "tick": 397,
+      "tick": 399,
       "deployEnd": 5249,
       "anyStillEntering": false,
       "playerCmdCount": 1,
       "stillDuringGlobalEntry": true,
-      "movedDist": 664.6,
-      "xAfter": 1693.0825244263538,
-      "yAfter": 4167.312895097828,
+      "movedDist": 673.5,
+      "xAfter": 1709.402375081126,
+      "yAfter": 4171.968636998311,
       "pass": true
     },
     "04-click-select-and-unit-dock": {
       "skipBtnHidden": true,
-      "tick": 507,
-      "deployEnd": 414,
+      "tick": 510,
+      "deployEnd": 417,
       "anyEntering": false,
-      "clickCamDrift": 0.113,
+      "clickCamDrift": 0.098,
       "topbarHeight": 50,
       "cardSize": "76x94",
       "truncatedCount": 0,
@@ -98,6 +98,13 @@
         "runBtnActive": true,
         "detailHasSprint": true
       },
+      "rightClickShield": {
+        "canvasContextBlocked": true,
+        "dockContextBlocked": true,
+        "topbarContextBlocked": true,
+        "canvasRightMouseDownBlocked": true,
+        "bodyUserSelect": "none"
+      },
       "pass": true
     },
     "05-right-drag-3d-ghost": {
@@ -105,26 +112,26 @@
       "rulerRotated": "3 支编阵 · 3 排 × 121 列 · 总正面 231 米",
       "yawDeltaRad": 1.35,
       "defaultYawPrecision": {
-        "maxCenterPx": 9.32,
-        "maxAngleDeg": 0,
-        "maxFrontagePct": 0.66
+        "maxCenterPx": 9.42,
+        "maxAngleDeg": 0.003,
+        "maxFrontagePct": 1.6
       },
       "rotatedYawPrecision": {
-        "maxCenterPx": 9.45,
-        "maxAngleDeg": 1.562,
-        "maxFrontagePct": 3.49
+        "maxCenterPx": 7.44,
+        "maxAngleDeg": 0.102,
+        "maxFrontagePct": 4.93
       },
       "pass": true
     },
     "06-volley-smoke-and-cannon": {
-      "tick": 3796,
-      "activeSmoke": 1351,
+      "tick": 3798,
+      "activeSmoke": 1080,
       "dead": [
-        26,
-        33
+        29,
+        27
       ],
-      "rounds": 0,
-      "peakSmoke": 1436,
+      "rounds": 2,
+      "peakSmoke": 1373,
       "visibleFr06": 3,
       "visibleCo06": 3,
       "pass": true
@@ -159,14 +166,14 @@
       "sbBattle8s": {
         "tick": 255,
         "paused": false,
-        "activeSmoke": 1211,
-        "deadTotal": 5,
+        "activeSmoke": 1226,
+        "deadTotal": 3,
         "dead": [
-          5,
+          3,
           0
         ],
         "alive": [
-          270,
+          272,
           155
         ]
       },
@@ -183,10 +190,10 @@
       "frames": 149,
       "avgFps": 60,
       "avgFrameMs": 16.67,
-      "p99FrameMs": 17,
-      "avgDrawCalls": 70.9,
+      "p99FrameMs": 16.9,
+      "avgDrawCalls": 71,
       "peakDrawCalls": 73,
-      "activeSmoke": 1557,
+      "activeSmoke": 1527,
       "pass": true
     },
     "10-laptop-1366x768": {
@@ -204,8 +211,8 @@
   },
   "offlinePackage": {
     "manifestFiles": 46,
-    "manifestBytes": 3194540,
-    "zipBytes": 2171298,
+    "manifestBytes": 3197358,
+    "zipBytes": 2172181,
     "coverWidth": 640,
     "briefingPortraits": 2,
     "dockPortraitsChecked": 8,
@@ -218,9 +225,9 @@
   "consoleErrors": [],
   "highlightVideo": {
     "path": "docs/shots/R5/r5-battle-highlight.mp4",
-    "clipStartSec": 55.6,
-    "durationSec": 17,
-    "bytes": 2440616
+    "clipStartSec": 55.79,
+    "durationSec": 17.02,
+    "bytes": 2261046
   },
-  "finishedAt": "2026-11-29T01:53:53.564Z"
+  "finishedAt": "2026-11-29T02:28:43.570Z"
 }

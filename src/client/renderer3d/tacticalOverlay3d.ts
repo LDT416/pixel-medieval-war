@@ -27,6 +27,9 @@ export interface OverlayMoveOrder {
     facing: number;
     width: number;
     depth: number;
+    ranks?: number;
+    files?: number;
+    radius?: number;
     run: boolean;
     alpha: number;
 }
@@ -49,6 +52,7 @@ export interface OverlayGhostFormation {
     depth: number;
     ranks: number;
     files: number;
+    radius?: number;
     faction: 0 | 1;
     /** Optional sandbox tint override ('place' | 'erase' | 'move'). */
     sandboxMode?: 'place' | 'erase' | 'move' | 'select';
@@ -76,7 +80,7 @@ export interface TacticalOverlayState {
 const MAX_FILL_VERTS = 18000;
 const MAX_LINE_VERTS = 48000;
 const MAX_DOT_INSTANCES = 4096;
-const MAX_SOLDIER_RINGS = 4096;
+const MAX_SOLDIER_RINGS = 8192;
 const LIFT = 0.18;
 
 function makeSoldierRingMaterial(): T.ShaderMaterial {
@@ -631,6 +635,55 @@ export class TacticalOverlay3d {
         }
     }
 
+    /** Append Total War-style per-soldier ground foot rings for a planned formation (right-drag ghost or move destination). */
+    private appendFormationRings(
+        simX: number, simY: number, facing: number, width: number, depth: number,
+        ranksIn: number, filesIn: number, baseRadius: number,
+        r: number, g: number, b: number, a: number,
+        ringScale: number,
+        anchorArr: Float32Array, colorArr: Float32Array,
+        ringCount: { n: number },
+        totalEstimated: number,
+    ) {
+        const remaining = MAX_SOLDIER_RINGS - ringCount.n;
+        if (remaining <= 0) return;
+
+        const ranks = Math.max(1, Math.min(8, Math.round(ranksIn)));
+        const files = Math.max(1, Math.round(filesIn));
+        const budget = Math.max(1, remaining);
+        const stride = totalEstimated > budget ? Math.ceil(totalEstimated / budget) : 1;
+
+        const cx = toX(simX), cz = toZ(simY);
+        const fx = Math.cos(facing), fz = Math.sin(facing);
+        const rx = -fz, rz = fx;
+        const halfW = Math.max(0.55, width * SCALE * 0.5);
+        const halfD = Math.max(0.45, depth * SCALE * 0.5);
+        const radius = baseRadius * ringScale;
+
+        for (let rank = 0; rank < ranks; rank++) {
+            const v = ranks === 1 ? 0 : (rank / (ranks - 1) - 0.5) * 2;
+            const dOff = -v * halfD * 0.86;
+            for (let file = 0; file < files; file += stride) {
+                if (ringCount.n >= MAX_SOLDIER_RINGS) return;
+                const u = files === 1 ? 0 : (file / (files - 1) - 0.5) * 2;
+                const wOff = u * halfW * 0.94;
+                const wx = cx + rx * wOff + fx * dOff;
+                const wz = cz + rz * wOff + fz * dOff;
+                const wy = this.sampleY(wx, wz, 0.03);
+                const o = ringCount.n * 4;
+                anchorArr[o] = wx;
+                anchorArr[o + 1] = wy;
+                anchorArr[o + 2] = wz;
+                anchorArr[o + 3] = radius;
+                colorArr[o] = r;
+                colorArr[o + 1] = g;
+                colorArr[o + 2] = b;
+                colorArr[o + 3] = a;
+                ringCount.n++;
+            }
+        }
+    }
+
     update(state: TacticalOverlayState, clockMs: number, cameraZoom = 180) {
         const clockSec = clockMs * 0.001;
         const zoomScale = Math.max(0.85, Math.min(1.85, cameraZoom / 165));
@@ -643,14 +696,14 @@ export class TacticalOverlay3d {
         const enemyPulse = 0.78 + 0.22 * Math.sin(clockSec * 6.0);
         const anchorArr = this.ringAnchorAttr.array as Float32Array;
         const colorArr = this.ringColorAttr.array as Float32Array;
-        let ringCount = 0;
-        const cap = Math.min(markers.length, MAX_SOLDIER_RINGS);
-        for (let i = 0; i < cap; i++) {
+        const ringCount = { n: 0 };
+        const liveCap = Math.min(markers.length, MAX_SOLDIER_RINGS);
+        for (let i = 0; i < liveCap; i++) {
             const m = markers[i];
             const wx = toX(m.x);
             const wz = toZ(m.y);
             const wy = this.sampleY(wx, wz, 0.02);
-            const o = ringCount * 4;
+            const o = ringCount.n * 4;
             anchorArr[o] = wx;
             anchorArr[o + 1] = wy;
             anchorArr[o + 2] = wz;
@@ -666,33 +719,41 @@ export class TacticalOverlay3d {
             } else {
                 colorArr[o] = 0.94; colorArr[o + 1] = 0.28; colorArr[o + 2] = 0.22; colorArr[o + 3] = 0.70;
             }
-            ringCount++;
-        }
-        this.soldierRings.count = ringCount;
-        this.soldierRings.visible = ringCount > 0;
-        if (ringCount > 0) {
-            this.ringAnchorAttr.needsUpdate = true;
-            this.ringColorAttr.needsUpdate = true;
+            ringCount.n++;
         }
 
-        // 2. Move orders: warm parchment-gold dashed line + destination ghost box + direction arrow
+        // Estimate remaining planned rings (move destinations + right-drag / sandbox ghosts)
+        const allGhosts: OverlayGhostFormation[] = [...state.ghosts];
+        if (state.sandboxGhost) allGhosts.push(state.sandboxGhost);
+        let totalPlannedRings = 0;
+        for (const m of state.moveOrders) {
+            if (m.alpha <= 0.02) continue;
+            totalPlannedRings += Math.max(1, m.ranks ?? 3) * Math.max(1, m.files ?? Math.max(4, Math.round(m.width / 15)));
+        }
+        for (const g of allGhosts) {
+            totalPlannedRings += Math.max(1, g.ranks) * Math.max(1, g.files);
+        }
+
+        // 2. Move orders: warm parchment-gold dashed line + Total War per-soldier destination rings (0 old frames) + direction arrow
         for (const m of state.moveOrders) {
             if (m.alpha <= 0.02) continue;
             const ax = toX(m.fromX), az = toZ(m.fromY);
             const bx = toX(m.toX), bz = toZ(m.toY);
-            const r = m.run ? 1.0 : 0.93, g = m.run ? 0.72 : 0.79, b = m.run ? 0.22 : 0.38;
-            this.addDashedRibbon(ax, az, bx, bz, 0.13 * zoomScale, 1.15, 0.75, r, g, b, 0.90 * m.alpha, 0.015);
-            this.drawTacticalFrame(m.toX, m.toY, m.facing, m.width, m.depth, r, g, b, 0.88 * m.alpha, {
-                corners: true,
-                chevron: true,
-                fillAlpha: 0.14 * m.alpha,
-                lineWidth: 0.105 * zoomScale,
-            });
-            // Large destination direction arrow protruding forward from destination ghost box
+            const r = m.run ? 1.0 : 0.96, g = m.run ? 0.76 : 0.83, b = m.run ? 0.24 : 0.38;
+            this.addDashedRibbon(ax, az, bx, bz, 0.13 * zoomScale, 1.15, 0.75, r, g, b, 0.88 * m.alpha, 0.015);
+            const destRanks = Math.max(1, m.ranks ?? 3);
+            const destFiles = Math.max(1, m.files ?? Math.max(4, Math.round(m.width / 15)));
+            this.appendFormationRings(
+                m.toX, m.toY, m.facing, m.width, m.depth,
+                destRanks, destFiles, m.radius ?? 0.34,
+                r, g, b, 0.86 * m.alpha,
+                ringScale, anchorArr, colorArr, ringCount, totalPlannedRings,
+            );
+            // Forward direction arrow protruding from destination formation
             const fx = Math.cos(m.facing), fz = Math.sin(m.facing);
             const rx = -fz, rz = fx;
             const halfD = Math.max(0.65, m.depth * SCALE * 0.5);
-            const sX = bx + fx * (halfD + 0.15), sZ = bz + fz * (halfD + 0.15);
+            const sX = bx + fx * (halfD + 0.25), sZ = bz + fz * (halfD + 0.25);
             const eX = sX + fx * 2.1 * zoomScale, eZ = sZ + fz * 2.1 * zoomScale;
             this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.14 * zoomScale, r, g, b, 0.9 * m.alpha, r, g, b, 0.9 * m.alpha, 0.025, 1.5);
             this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.58 * zoomScale, 1.0 * zoomScale, r, g, b, 0.95 * m.alpha, 0.03);
@@ -704,55 +765,49 @@ export class TacticalOverlay3d {
             this.drawCurvedAttackArrow(a.fromX, a.fromY, a.toX, a.toY, a.charge, a.alpha, clockSec, zoomScale);
         }
 
-        // 4. Right-drag formation ghosts & sandbox placement ghost
-        const allGhosts: OverlayGhostFormation[] = [...state.ghosts];
-        if (state.sandboxGhost) allGhosts.push(state.sandboxGhost);
-
-        let totalEstimatedDots = 0;
+        // 4. Right-drag formation ghosts & sandbox placement ghost: pure Total War per-soldier foot rings (0 old rectangular frames)
         for (const g of allGhosts) {
-            totalEstimatedDots += Math.max(1, g.ranks) * Math.max(1, g.files);
-            let cr = 0.96, cg = 0.86, cb = 0.54, ca = 0.92;
+            let cr = 1.0, cg = 0.88, cb = 0.42, ca = 0.96;
             if (g.sandboxMode === 'erase') {
-                cr = 0.94; cg = 0.30; cb = 0.25;
+                cr = 0.96; cg = 0.28; cb = 0.24; ca = 0.94;
             } else if (g.sandboxMode) {
                 if (g.valid === false) {
-                    cr = 0.94; cg = 0.34; cb = 0.26;
+                    cr = 0.96; cg = 0.30; cb = 0.24; ca = 0.92;
                 } else if (g.faction === 0) {
-                    cr = 0.38; cg = 0.68; cb = 0.96;
+                    cr = 0.44; cg = 0.76; cb = 1.0; ca = 0.96;
                 } else {
-                    cr = 0.92; cg = 0.40; cb = 0.34;
+                    cr = 0.96; cg = 0.42; cb = 0.36; ca = 0.96;
                 }
             }
 
-            this.drawTacticalFrame(g.x, g.y, g.facing, g.width, g.depth, cr, cg, cb, ca, {
-                corners: true,
-                chevron: false,
-                glow: true,
-                fillAlpha: 0.11,
-                lineWidth: 0.105,
-            });
+            this.appendFormationRings(
+                g.x, g.y, g.facing, g.width, g.depth,
+                g.ranks, g.files, g.radius ?? 0.34,
+                cr, cg, cb, ca,
+                ringScale, anchorArr, colorArr, ringCount, totalPlannedRings,
+            );
 
-            // Prominent front arrow for ghost deployment
+            // Prominent front arrow indicating formation facing direction
             const cx = toX(g.x), cz = toZ(g.y);
             const fx = Math.cos(g.facing), fz = Math.sin(g.facing);
             const rx = -fz, rz = fx;
             const halfD = Math.max(0.65, g.depth * SCALE * 0.5);
-            const sX = cx + fx * (halfD + 0.15), sZ = cz + fz * (halfD + 0.15);
+            const sX = cx + fx * (halfD + 0.25), sZ = cz + fz * (halfD + 0.25);
             const eX = sX + fx * 3.1, eZ = sZ + fz * 3.1;
             this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.15, cr, cg, cb, 0.95, 1.0, 0.95, 0.78, 0.95, 0.03, 1.5);
             this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.65, 1.15, 1.0, 0.94, 0.74, 0.98, 0.035);
         }
 
-        const dotCount = { n: 0 };
-        for (const g of allGhosts) {
-            this.appendGhostDots(g, dotCount, totalEstimatedDots);
+        this.soldierRings.count = ringCount.n;
+        this.soldierRings.visible = ringCount.n > 0;
+        if (ringCount.n > 0) {
+            this.ringAnchorAttr.needsUpdate = true;
+            this.ringColorAttr.needsUpdate = true;
         }
-        this.dots.count = dotCount.n;
-        this.dots.visible = dotCount.n > 0;
-        if (dotCount.n > 0) {
-            this.dots.instanceMatrix.needsUpdate = true;
-            if (this.dots.instanceColor) this.dots.instanceColor.needsUpdate = true;
-        }
+
+        // Old solid ghost discs fully replaced by Total War hollow soldier foot rings
+        this.dots.count = 0;
+        this.dots.visible = false;
 
         this.fills.commit();
         this.lines.commit();

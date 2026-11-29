@@ -270,7 +270,12 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
                 enterCavalryRally(w, c, true);
                 return {gx: c.homeX, gy: c.homeY, speed: smoothToward(PACE.horseTrot * mult)};
             }
-            return {gx: t.x - (t.x - c.x) / Math.max(1, d) * 28, gy: t.y - (t.y - c.y) / Math.max(1, d) * 28, speed: smoothToward(PACE.horseTrot * mult)};
+            // 保持骑兵贴身接敌窗口活跃，避免骑兵冲锋碰撞后失去接敌标记原地来回晃动
+            if (d <= 120) {
+                c.contactId = t.id; c.contactAt = w.tick;
+                t.contactId = c.id; t.contactAt = w.tick;
+            }
+            return {gx: t.x - (t.x - c.x) / Math.max(1, d) * 24, gy: t.y - (t.y - c.y) / Math.max(1, d) * 24, speed: smoothToward(PACE.horseTrot * mult)};
         }
 
         // 根据距离转换加速阶段：walk(>1200) -> trot(<=1200) -> gallop(<=500) -> charge(<=200)

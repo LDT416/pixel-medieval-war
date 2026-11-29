@@ -37,6 +37,9 @@ interface ActiveOrderPath {
     targetKey?: string;
     width: number;
     depth: number;
+    ranks?: number;
+    files?: number;
+    radius?: number;
     facing: number;
     run: boolean;
     charge: boolean;
@@ -711,6 +714,9 @@ export class CommandController implements CommandBridge {
                     facing: path.facing,
                     width: path.width,
                     depth: path.depth,
+                    ranks: path.ranks,
+                    files: path.files,
+                    radius: path.radius,
                     run: path.run,
                     alpha,
                 });
@@ -745,6 +751,7 @@ export class CommandController implements CommandBridge {
                     depth: d.depth,
                     ranks: d.ranks,
                     files: d.files,
+                    radius: d.u.kind === 'field_cannon' ? 0.92 : d.u.kind === 'cuirassier' ? 0.56 : 0.34,
                     faction: d.u.faction,
                 });
             }
@@ -1124,6 +1131,7 @@ export class CommandController implements CommandBridge {
             depth: est.depthPx,
             ranks: est.ranks,
             files: est.files,
+            radius: tool.kind === 'field_cannon' ? 0.92 : tool.kind === 'cuirassier' ? 0.56 : 0.34,
             faction: tool.faction,
             sandboxMode: tool.mode,
             valid,
@@ -1146,6 +1154,9 @@ export class CommandController implements CommandBridge {
                 y: order.y ?? u.y,
                 width,
                 depth: spec.depthPx,
+                ranks: spec.ranks,
+                files: spec.files,
+                radius: u.kind === 'field_cannon' ? 0.92 : u.kind === 'cuirassier' ? 0.56 : 0.34,
                 facing: order.facing ?? u.heading,
                 run: !!order.run,
                 charge: false,
@@ -1176,14 +1187,17 @@ export class CommandController implements CommandBridge {
         const selected = this.currentOwned();
         if (!selected.length) return;
         let okCount = 0;
+        let anyCharge = charge;
         for (const u of selected) {
             if (target.faction === u.faction) continue;
-            const kind = charge && u.kind !== 'field_cannon' && !u.staff ? 'charge' : 'attack';
+            const autoCharge = charge || (u.kind === 'cuirassier' && !u.staff);
+            const kind = autoCharge && u.kind !== 'field_cannon' && !u.staff ? 'charge' : 'attack';
+            if (kind === 'charge') anyCharge = true;
             if (this.issueOrder(u, { kind, target: target.id, targetKind: target.unitKind })) okCount++;
         }
         if (okCount > 0) {
-            this.speak(charge ? '发起冲锋' : '接敌进攻');
-            this.emitFeedback({ ok: true, action: charge ? 'charge' : 'attack', message: `${charge ? '冲锋' : '进攻'}目标：${target.name}` });
+            this.speak(anyCharge ? '发起冲锋' : '接敌进攻');
+            this.emitFeedback({ ok: true, action: anyCharge ? 'charge' : 'attack', message: `${anyCharge ? '冲锋' : '进攻'}目标：${target.name}` });
         }
     }
 
@@ -1300,6 +1314,7 @@ export class CommandController implements CommandBridge {
                 pointer = e.pointerId;
                 this.sandboxHoverPoint = start;
                 if (!touch) {
+                    if (e.button === 2 || e.button === 1) e.preventDefault();
                     e.stopImmediatePropagation();
                     try { c.setPointerCapture(e.pointerId); } catch { /* ignore */ }
                 }
@@ -1308,6 +1323,7 @@ export class CommandController implements CommandBridge {
 
             // Right button when NO friendly unit is selected -> yield to CameraGestures right-drag panning!
             if (e.button === 2 && e.pointerType === 'mouse' && this.currentOwned().length === 0) {
+                e.preventDefault();
                 return;
             }
 
@@ -1329,13 +1345,16 @@ export class CommandController implements CommandBridge {
                     }
                 }, 300);
             } else {
+                if (e.button === 2 || e.button === 1) e.preventDefault();
                 e.stopImmediatePropagation();
                 try { c.setPointerCapture(e.pointerId); } catch { /* ignore */ }
             }
         }, true);
 
         c.addEventListener('mousedown', e => {
+            if (e.button === 2 || e.button === 1) e.preventDefault();
             if (e.button === 0 && this.gesture?.type === 'order') {
+                e.preventDefault();
                 this.cancelDrag = true;
                 this.gesture = null;
                 this.updateScreenUI();

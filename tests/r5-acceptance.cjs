@@ -764,6 +764,34 @@ async function main() {
     assert.equal(pausedRunCheck.runBtnActive, true, 'Pressing R while paused must immediately highlight run button');
     assert.equal(pausedRunCheck.detailHasSprint, true, 'Pressing R while paused must immediately redraw detail card with 急行军');
 
+    // Verify right-click / browser default conflict shield on both canvas & HUD overlays
+    const rightClickShield = await page.evaluate(() => {
+      const fireCtx = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return false;
+        const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+        return !el.dispatchEvent(ev);
+      };
+      const fireMouseDown2 = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return false;
+        const ev = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2, buttons: 2 });
+        return !el.dispatchEvent(ev);
+      };
+      return {
+        canvasContextBlocked: fireCtx('#battlefield'),
+        dockContextBlocked: fireCtx('.ud-card'),
+        topbarContextBlocked: fireCtx('.hud-topbar'),
+        canvasRightMouseDownBlocked: fireMouseDown2('#battlefield'),
+        bodyUserSelect: getComputedStyle(document.body).userSelect,
+      };
+    });
+    assert.equal(rightClickShield.canvasContextBlocked, true, 'contextmenu on canvas must be prevented');
+    assert.equal(rightClickShield.dockContextBlocked, true, 'contextmenu on HUD dock must be prevented');
+    assert.equal(rightClickShield.topbarContextBlocked, true, 'contextmenu on HUD topbar must be prevented');
+    assert.equal(rightClickShield.canvasRightMouseDownBlocked, true, 'right mousedown default must be prevented');
+    assert.equal(rightClickShield.bodyUserSelect, 'none', 'body user-select must be none');
+
     await page.screenshot({ path: path.join(SHOTS_DIR, '04-click-select-and-unit-dock.png') });
     report.scenes['04-click-select-and-unit-dock'] = {
       ...skipCheck,
@@ -772,6 +800,7 @@ async function main() {
       cardSize: `${dockMetrics.cardWidth}x${dockMetrics.cardHeight}`,
       truncatedCount: dockMetrics.truncatedCount,
       pausedRunCheck,
+      rightClickShield,
       pass: true,
     };
     console.log('[04-click-select-and-unit-dock]', JSON.stringify(report.scenes['04-click-select-and-unit-dock']));
@@ -919,7 +948,16 @@ async function main() {
         const centerError = Math.hypot(u.x - t.x, u.y - t.y);
         const angleError = Math.abs(Math.atan2(Math.sin(u.heading - t.facing), Math.cos(u.heading - t.facing))) * (180 / Math.PI);
         const frontageErrorPct = (Math.abs(actualFrontage - t.width) / t.width) * 100;
-        return { id: t.id, centerError, angleError, frontageErrorPct };
+        return {
+          id: t.id,
+          centerError,
+          angleError,
+          frontageErrorPct,
+          comps: b.companies.map(cid => {
+            const c = w.companies[cid];
+            return { cid, x: Math.round(c.x), y: Math.round(c.y), gx: Math.round(c.gx), gy: Math.round(c.gy), form: c.formation, ord: c.order, st: c.status, alive: c.alive, eng: c.engaged };
+          }),
+        };
       });
     }, issuedA);
     const maxErrA = {
@@ -1029,7 +1067,16 @@ async function main() {
         const centerError = Math.hypot(u.x - t.x, u.y - t.y);
         const angleError = Math.abs(Math.atan2(Math.sin(u.heading - t.facing), Math.cos(u.heading - t.facing))) * (180 / Math.PI);
         const frontageErrorPct = (Math.abs(actualFrontage - t.width) / t.width) * 100;
-        return { id: t.id, centerError, angleError, frontageErrorPct };
+        return {
+          id: t.id,
+          centerError,
+          angleError,
+          frontageErrorPct,
+          comps: b.companies.map(cid => {
+            const c = w.companies[cid];
+            return { cid, x: Math.round(c.x), y: Math.round(c.y), gx: Math.round(c.gx), gy: Math.round(c.gy), form: c.formation, ord: c.order, st: c.status, alive: c.alive, eng: c.engaged };
+          }),
+        };
       });
     }, issuedB);
     const maxErrB = {

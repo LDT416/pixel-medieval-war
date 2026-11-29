@@ -283,7 +283,11 @@ function updateBattalionSkirmishers(w: SimWorld, b: Battalion, comps: Company[])
         const sc = skirms[i];
         if (sc.entering) continue;
         if (sc.formation !== 'skirmish' && sc.formation !== 'square') setFormation(w, sc, 'skirmish');
-        // 检查敌步兵 600px / 敌骑兵 900px 威胁，或本营当前停下准备对射/发起冲锋时退回营后让出火线
+        // 检查敌步兵/敌骑兵威胁，或本营当前停下准备对射/发起冲锋时退回营后让出火线（带迟滞阈值防 600px 边界来回踱步）
+        const curFwd = (sc.x - b.x) * b.hx + (sc.y - b.y) * b.hy;
+        const alreadyBack = curFwd <= 140;
+        const infThreatDist = alreadyBack ? 780 : 560;
+        const cavThreatDist = alreadyBack ? 1120 : 860;
         const batStopped = b.stoppedAt >= 0 && Math.hypot(b.gx - b.x, b.gy - b.y) <= 28;
         let retreat = batStopped || b.order === 'assault';
         if (!retreat) {
@@ -291,7 +295,7 @@ function updateBattalionSkirmishers(w: SimWorld, b: Battalion, comps: Company[])
                 if (o.faction === sc.faction || o.alive <= 0 || o.status === 'gone' || o.status === 'rout' || o.line === 5) continue;
                 if (!w.sight.canSee(w, sc, o)) continue;
                 const d = dist(sc, o);
-                if (isMounted(o) ? d <= 900 : (isLineTroop(o) || isGuard(o)) && d <= 600) {
+                if (isMounted(o) ? d <= cavThreatDist : (isLineTroop(o) || isGuard(o)) && d <= infThreatDist) {
                     retreat = true; break;
                 }
             }
@@ -303,7 +307,6 @@ function updateBattalionSkirmishers(w: SimWorld, b: Battalion, comps: Company[])
         applyIntent(sc, {homeX:px, homeY:py, order:'hold'});
         setIntentCoords(sc, px, py);
         // 散兵在推进前出时保持在营前 315~485px，偏离该区间先快速归位再自由点射
-        const curFwd = (sc.x - b.x) * b.hx + (sc.y - b.y) * b.hy;
         const catchingUp = !retreat && (curFwd < 325 || curFwd > 475);
         if (!catchingUp && commandIntent(b)?.fireMode !== 'holdFire' && sc.formation === 'skirmish' && !sc.engaged && sc.ammo > 0 && w.tick >= sc.reloadAt) {
             skirmishFire(w, sc);
@@ -475,18 +478,23 @@ export function updateBattalions(w: SimWorld) {
             } else if (b.order === 'advance') {
                 if (tPos) {
                     if (b.stoppedAt < 0) {
+                        const inFireRange = d <= stopDist + 55;
                         let sidestepY = 0;
                         for (const fb of w.battalions) {
                             if (fb === b || fb.faction !== b.faction || !activeCompanies(w, fb).length) continue;
                             const fx = fb.x - b.x, fy = fb.y - b.y;
                             const ahead = fx * b.hx + fy * b.hy;
                             const side = -fx * b.hy + fy * b.hx;
-                            if (ahead > 40 && ahead < 520 && Math.abs(side) < 480) {
-                                sidestepY = side >= 0 ? -420 : 420;
+                            const maxAhead = inFireRange ? 260 : 420;
+                            const maxSide = inFireRange ? 180 : 320;
+                            if (ahead > 30 && ahead < maxAhead && Math.abs(side) < maxSide) {
+                                // 使用死区 + 营 ID 破平，杜绝 side 过零时左右反复横跳踱步
+                                const dir = Math.abs(side) < 60 ? (b.id < fb.id ? -1 : 1) : (side > 0 ? -1 : 1);
+                                sidestepY = dir * 240;
                                 break;
                             }
                         }
-                        if (d <= stopDist + 55 && sidestepY === 0) {
+                        if (inFireRange && sidestepY === 0) {
                             b.stoppedAt = w.tick; b.aligned = false;
                             b.gx = b.x; b.gy = b.y;
                         } else {
@@ -571,7 +579,7 @@ export function updateBattalions(w: SimWorld) {
                 if (next) { stepX=next.x; stepY=next.y; }
             }
             const gd = Math.hypot(stepX - b.x, stepY - b.y);
-            const lagCap = playerCoordOrder ? 900 : 130;
+            const lagCap = playerCoordOrder || b.order === 'assault' ? 900 : 130;
             if (gd > 0.5 && !anySquare && !anyEngaged && !waiting && maxLag < lagCap) {
                 const damp = playerCoordOrder ? 1 : (maxLag > 75 ? Math.max(0.45, (130 - maxLag) / 55) : 1);
                 const step = Math.min(gd, minSpeed * damp * 6 / 30);

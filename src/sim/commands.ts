@@ -193,7 +193,7 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
             break;
         case 'attack': case 'charge':
             if (!target) break;
-            applyIntent(unit, {order: cmd.kind === 'attack' ? 'advance' : mounted(unit) ? 'charge' : 'assault',
+            applyIntent(unit, {order: cmd.kind === 'attack' ? (mounted(unit) ? 'charge' : 'advance') : mounted(unit) ? 'charge' : 'assault',
                 forced:target.id, target:isBattalion(unit) ? target.battalion : target.id, targetCompany:target.id});
             break;
     }
@@ -240,9 +240,25 @@ export function applyCommand(w: SimWorld, cmd: Command) {
             unit.companies=[...lineComps.map(c=>c.id),...unit.companies.filter(id=>!activeIds.has(id))];
         }
         const offsets=battalionOffsets(lineComps);
+        const targetBat = (cmd.kind === 'attack' || cmd.kind === 'charge') && cmd.targetKind === 'battalion' && cmd.target !== undefined
+            ? w.battalions[cmd.target]
+            : undefined;
+        const targetPool = targetBat
+            ? targetBat.companies.map(id => w.companies[id]).filter(tc => tc && tc.alive > 0 && tc.status !== 'gone')
+            : [];
         lineComps.forEach((c,index)=>{c.battalionSlot=index;
             const offset=width===undefined?offsets[index]:(index-(lineComps.length-1)/2)*(width+16);
-            applyToUnit(w,{...cmd,width},c,target,
+            // 营对营进攻/冲锋时，每个攻击连对应敌营最近存活连，防止全营向单点扎堆对撞踱步
+            let compTarget = target;
+            if (targetPool.length > 1) {
+                let best = targetPool[0], bestD = Infinity;
+                for (const tc of targetPool) {
+                    const dd = Math.hypot(tc.x - c.x, tc.y - c.y);
+                    if (dd < bestD) { bestD = dd; best = tc; }
+                }
+                compTarget = best;
+            }
+            applyToUnit(w,{...cmd,width},c,compTarget,
                 dx-Math.sin(facing)*offset,
                 dy+Math.cos(facing)*offset);
         });

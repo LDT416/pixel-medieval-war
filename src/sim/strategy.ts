@@ -102,7 +102,8 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company) {
     let foe = u.foe >= 0 ? w.units[u.foe] : undefined;
     if ((w.tick + u.id) % 6 === 0 || !foe || foe.hp <= 0) {
         let best = Infinity, found: Soldier | undefined;
-        for(const o of w.hash.factionNear(u.x,u.y,fixed || !c.engaged?16:80,1-u.faction)){
+        const scanRadius = fixed || !c.engaged ? (isMounted(u) ? 32 : 16) : 80;
+        for(const o of w.hash.factionNear(u.x,u.y,scanRadius,1-u.faction)){
             if ((closing || c.engaged) && o.company!==c.contactId && o.foe!==u.id)continue;
             if (!fixed && !closing && !c.engaged && o.foe!==u.id)continue;
             const d = (o.x - u.x) ** 2 + (o.y - u.y) ** 2;
@@ -111,9 +112,9 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company) {
         foe = found as Soldier | undefined; u.foe = foe ? foe.id : -1;
     }
     if (!foe) return false;
-    const reach = isMounted(u) ? 22 : 16;
+    const reach = isMounted(u) ? (isMounted(foe) ? 30 : 25) : 16;
     const d = Math.hypot(foe.x - u.x, foe.y - u.y);
-    if((fixed && d>16) || (!fixed && !closing && !c.engaged && (d>16 || foe.foe!==u.id))){u.foe=-1;return false;}
+    if((fixed && d>16) || (!fixed && !closing && !c.engaged && (d>reach || foe.foe!==u.id))){u.foe=-1;return false;}
     faceToward(u,foe.x-u.x);
     if (d <= reach) {
         u.moving = false; u.vx = u.vy = 0; u.pose = 'thrust';
@@ -126,7 +127,7 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company) {
         if (!u.cooldown) strike(w, u, foe);
         return true;
     }
-    if ((!closing && !c.engaged && d > 30) || fixed) { u.foe = -1; return false; }
+    if ((!closing && !c.engaged && d > 36) || fixed) { u.foe = -1; return false; }
     moveToward(w, u, foe.x - (foe.x - u.x) / d * reach * .8, foe.y - (foe.y - u.y) / d * reach * .8, u.speed * 1.15);
     u.pose = 'run';
     return true;
@@ -486,9 +487,13 @@ export function updateCompany(w: SimWorld, c: Company) {
         else { gx = c.x; gy = c.y; }
 
     } else if (t && c.order === 'assault') {
-        const separation=c.assaultStage==='approach'?130:c.assaultStage==='signal'?d:24;
-        gx=t.x-(t.x-c.x)/Math.max(1,d)*separation;
-        gy=t.y-(t.y-c.y)/Math.max(1,d)*separation;
+        if (c.assaultStage === 'approach' && d <= 135) {
+            gx = c.x; gy = c.y;
+        } else {
+            const separation=c.assaultStage==='approach'?130:c.assaultStage==='signal'?d:24;
+            gx=t.x-(t.x-c.x)/Math.max(1,d)*separation;
+            gy=t.y-(t.y-c.y)/Math.max(1,d)*separation;
+        }
     } else if (!t && (c.order === 'advance' || c.order === 'assault')) {
         // 雾中看不见敌人：朝敌方阵地方向摸索前进。
         const e = nearestEnemy(w, c).c;
@@ -500,15 +505,17 @@ export function updateCompany(w: SimWorld, c: Company) {
         const next=w.marchRoutes.waypoint(~c.id,c.x,c.y,gx,gy,w.tick,w.companies,c.faction);
         if (next) { gx=next.x; gy=next.y; }
     }
-    if(c.order!=='charge' && c.assaultStage!=='rush' && c.formation!=='skirmish' && Math.hypot(gx-c.x,gy-c.y)>80){
-        const len=Math.hypot(gx-c.x,gy-c.y),dx=(gx-c.x)/len,dy=(gy-c.y)/len;
+    const goalDist = Math.hypot(gx - c.x, gy - c.y);
+    if(c.order!=='charge' && c.assaultStage!=='rush' && c.formation!=='skirmish' && goalDist > (inBatLine ? 140 : 80)){
+        const dx=(gx-c.x)/goalDist,dy=(gy-c.y)/goalDist;
         for(const other of w.companies){
             if(other===c || other.faction!==c.faction || !other.alive || other.status==='rout')continue;
             if(!parking && c.battalion>=0 && other.battalion===c.battalion)continue;
             const rx=other.x-c.x,ry=other.y-c.y,ahead=rx*dx+ry*dy,side=rx*dy-ry*dx;
             const width=Math.min(110,(c.files+other.files)*4+16);
             if(ahead<4 || ahead>120 || Math.abs(side)>=width)continue;
-            const offset=(width-Math.abs(side))*(side>0?1:side<0?-1:c.id<other.id?1:-1);
+            const dir = Math.abs(side) < 20 ? (c.id < other.id ? 1 : -1) : (side > 0 ? 1 : -1);
+            const offset=(width-Math.abs(side))*dir;
             gx=c.x+dx*35-dy*offset;gy=c.y+dy*35+dx*offset;break;
         }
     }
@@ -571,8 +578,15 @@ export function updateCompany(w: SimWorld, c: Company) {
             w.charges.push({tick:w.tick,company:c.id,target:t.id,fresh:c.freshAtStart,outcome:'melee'});
         }
         if(c.assaultStage==='melee' && (t.status==='rout'||t.status==='gone'||d>150)){
-            c.assaultStage='idle';c.assaultReady=w.tick+1200;
-            c.homeX=c.x;c.homeY=c.y;c.order='hold';c.forced=-1;
+            // 若敌营附近仍有正在肉搏/未溃散的相邻敌连，直接转火继续突击而非突然停步折返
+            const nextFoe = nearestEnemy(w, c, o => o.status !== 'rout' && dist(c, o) <= 200).c;
+            if (nextFoe && c.order === 'assault') {
+                c.forced = nextFoe.id;
+                c.assaultStage = 'rush';
+            } else {
+                c.assaultStage='idle';c.assaultReady=w.tick+1200;
+                c.homeX=c.x;c.homeY=c.y;c.order='hold';c.forced=-1;
+            }
         }
         if (c.order === 'assault' && d < contact && t.status !== 'rout' && c.chargeOpponent!==t.id) {
             c.chargeOpponent=t.id;c.contactId=t.id;c.contactAt=w.tick;t.contactId=c.id;t.contactAt=w.tick;c.chargeAt=w.tick;

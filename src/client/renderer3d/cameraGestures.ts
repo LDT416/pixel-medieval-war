@@ -44,7 +44,7 @@ export class CameraGestures {
         canvas.addEventListener('pointerup', e => this.release(e, false));
         canvas.addEventListener('pointercancel', e => this.release(e, true));
         canvas.addEventListener('lostpointercapture', e => this.release(e, true));
-        canvas.addEventListener('contextmenu', e => e.preventDefault());
+        canvas.addEventListener('contextmenu', e => e.preventDefault(), { capture: true });
         canvas.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
         canvas.addEventListener('wheel', e => {
             if (this.camera.isBlocked?.()) return;
@@ -98,6 +98,7 @@ export class CameraGestures {
             const isAltLeft = e.button === 0 && e.altKey;
             const isRightPan = e.button === 2 && !e.altKey && !e.ctrlKey && !e.shiftKey && !!this.camera.canRightPan?.();
             if (!isMiddle && !isAltLeft && !isRightPan) return;
+            e.preventDefault();
 
             if (isMiddle && e.altKey) {
                 this.camera.touch();
