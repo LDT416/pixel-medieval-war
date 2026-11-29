@@ -199,6 +199,7 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
     }
     if (isBattalion(unit)) {
         if (cmd.kind === 'move' || cmd.kind === 'attack' || cmd.kind === 'charge') { unit.stoppedAt = -1; unit.aligned = false; }
+        if (cmd.fireMode === 'volley') unit.nextFireAt = Math.min(unit.nextFireAt, w.tick + 2);
     } else {
         if (cmd.source !== 'ai' && unit.entering && isInsideEntryBounds(w, unit)) {
             exitDeployment(w, unit, !cmd.formation);

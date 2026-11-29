@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-11-29T02:26:58.943Z",
+  "startedAt": "2026-11-29T03:13:16.177Z",
   "antiCheatCompliance": {
     "usesStepFrames": false,
     "usesDebugFocus": false
@@ -79,13 +79,13 @@
       "playerCmdCount": 1,
       "stillDuringGlobalEntry": true,
       "movedDist": 673.5,
-      "xAfter": 1709.402375081126,
-      "yAfter": 4171.968636998311,
+      "xAfter": 1705.3761882734075,
+      "yAfter": 4171.2454113710155,
       "pass": true
     },
     "04-click-select-and-unit-dock": {
       "skipBtnHidden": true,
-      "tick": 510,
+      "tick": 519,
       "deployEnd": 417,
       "anyEntering": false,
       "clickCamDrift": 0.098,
@@ -109,29 +109,29 @@
     },
     "05-right-drag-3d-ghost": {
       "rulerDefault": "3 支编阵 · 3 排 × 122 列 · 总正面 231 米",
-      "rulerRotated": "3 支编阵 · 3 排 × 121 列 · 总正面 231 米",
-      "yawDeltaRad": 1.35,
+      "rulerRotated": "3 支编阵 · 3 排 × 122 列 · 总正面 231 米",
+      "yawDeltaRad": 1.367,
       "defaultYawPrecision": {
-        "maxCenterPx": 9.42,
-        "maxAngleDeg": 0.003,
-        "maxFrontagePct": 1.6
+        "maxCenterPx": 9.21,
+        "maxAngleDeg": 0,
+        "maxFrontagePct": 1.32
       },
       "rotatedYawPrecision": {
-        "maxCenterPx": 7.44,
-        "maxAngleDeg": 0.102,
-        "maxFrontagePct": 4.93
+        "maxCenterPx": 11.49,
+        "maxAngleDeg": 0.171,
+        "maxFrontagePct": 4.61
       },
       "pass": true
     },
     "06-volley-smoke-and-cannon": {
-      "tick": 3798,
-      "activeSmoke": 1080,
+      "tick": 3795,
+      "activeSmoke": 768,
       "dead": [
-        29,
+        33,
         27
       ],
-      "rounds": 2,
-      "peakSmoke": 1373,
+      "rounds": 1,
+      "peakSmoke": 1022,
       "visibleFr06": 3,
       "visibleCo06": 3,
       "pass": true
@@ -164,16 +164,16 @@
         "resetVisible": true
       },
       "sbBattle8s": {
-        "tick": 255,
+        "tick": 270,
         "paused": false,
-        "activeSmoke": 1226,
-        "deadTotal": 3,
+        "activeSmoke": 1436,
+        "deadTotal": 6,
         "dead": [
-          3,
+          6,
           0
         ],
         "alive": [
-          272,
+          269,
           155
         ]
       },
@@ -190,10 +190,10 @@
       "frames": 149,
       "avgFps": 60,
       "avgFrameMs": 16.67,
-      "p99FrameMs": 16.9,
-      "avgDrawCalls": 71,
+      "p99FrameMs": 16.8,
+      "avgDrawCalls": 70.9,
       "peakDrawCalls": 73,
-      "activeSmoke": 1527,
+      "activeSmoke": 1539,
       "pass": true
     },
     "10-laptop-1366x768": {
@@ -211,8 +211,8 @@
   },
   "offlinePackage": {
     "manifestFiles": 46,
-    "manifestBytes": 3197358,
-    "zipBytes": 2172181,
+    "manifestBytes": 3199644,
+    "zipBytes": 2172985,
     "coverWidth": 640,
     "briefingPortraits": 2,
     "dockPortraitsChecked": 8,
@@ -225,9 +225,9 @@
   "consoleErrors": [],
   "highlightVideo": {
     "path": "docs/shots/R5/r5-battle-highlight.mp4",
-    "clipStartSec": 55.79,
-    "durationSec": 17.02,
-    "bytes": 2261046
+    "clipStartSec": 55.9,
+    "durationSec": 16.99,
+    "bytes": 2318698
   },
-  "finishedAt": "2026-11-29T02:28:43.570Z"
+  "finishedAt": "2026-11-29T03:15:02.833Z"
 }

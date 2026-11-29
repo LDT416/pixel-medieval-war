@@ -114,6 +114,8 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company) {
     if (!foe) return false;
     const reach = isMounted(u) ? (isMounted(foe) ? 30 : 25) : 16;
     const d = Math.hypot(foe.x - u.x, foe.y - u.y);
+    // 禁止单兵脱离本连队形超过 95px 孤身追击敌骑/溃兵（防止单兵脱队乱跑再折返踱步）
+    if (d > reach && Math.hypot(foe.x - c.x, foe.y - c.y) > Math.max(95, c.files * 7 + 65)) { u.foe = -1; return false; }
     if((fixed && d>16) || (!fixed && !closing && !c.engaged && (d>reach || foe.foe!==u.id))){u.foe=-1;return false;}
     faceToward(u,foe.x-u.x);
     if (d <= reach) {
@@ -149,6 +151,24 @@ export function advance(w: SimWorld, u: Soldier) {
     const lat=offset[0],dep=offset[1];
     let tx=c.x-lat*c.hy-dep*c.hx+u.jx, ty=c.y+lat*c.hx-dep*c.hy+u.jy;
     if(!parking && c.line===6 && layout.farm)[tx,ty]=courtyard(c,u.slot);
+
+    // 真实“先举枪瞄准再齐射”机制：已在阵位内（距槽位 <=10px）且接到指挥员举枪口令（u.fireAt > w.tick）的步兵原地定步端枪瞄准；
+    // 若士兵因变阵/转向尚在归位途中（>10px）、连队远距机动、停火或白刃突击，则先归位/机动。
+    if (u.fireAt > w.tick && !isMounted(u) && !isArtillery(u)) {
+        const companyMovingAway = Math.hypot(c.gx - c.x, c.gy - c.y) > 34;
+        const outOfSlot = Math.hypot(tx - u.x, ty - u.y) > 10;
+        if (companyMovingAway || outOfSlot || c.assaultStage === 'rush' || commandIntent(c)?.fireMode === 'holdFire') {
+            u.fireAt = -1;
+        } else {
+            u.moving = false;
+            u.vx = 0;
+            u.vy = 0;
+            const aimTarget = w.companies[u.shotTarget];
+            faceToward(u, aimTarget ? aimTarget.x - u.x : c.hx);
+            u.pose = 'aim';
+            return;
+        }
+    }
     
     const inBatLine = c.battalion >= 0 && c.battalionSlot >= 0 && !w.logistics.isCommitted(c);
     const batClosing = inBatLine && !!w.battalions[c.battalion]?.closing;
@@ -172,7 +192,7 @@ export function advance(w: SimWorld, u: Soldier) {
         u.pose=u.loadedAt>w.tick?'kneelLoad':'kneel';return;
     }
     if (isArtillery(u)) u.pose = since < 14 ? 'recoil' : u.cooldown > 30 ? 'load' : 'aim';
-    else if (u.fireAt > w.tick && u.fireAt - w.tick < 26) u.pose = 'aim';
+    else if (u.fireAt > w.tick && u.fireAt - w.tick <= 30) u.pose = 'aim';
     else if (since < 70 && !isMounted(u) && !isStandard(u)) u.pose = since < 6 ? 'aim' : 'load';
     else u.pose = 'stand';
 }
@@ -208,7 +228,7 @@ function pickTarget(w: SimWorld, c: Company) {
         if (o.faction === c.faction || o.status === 'gone' || o.alive <= 0 || o.line === 5) continue;
         const d = dist(c, o);
         if (d > reach || !visible(o)) continue;
-        let s = d + Math.abs(o.homeY-c.homeY)*.48 + Math.abs(o.y - c.y) * (isArtillery(c) ? .2 : .9);
+        let s = d + Math.abs(o.homeY-c.homeY)*.48 + Math.abs(o.y - c.y) * (isArtillery(c) ? .2 : .9) - (o.id === c.target ? 120 : 0);
         if (isMounted(c)) {
             s *= o.status === 'rout' ? .45 : o.formation === 'square' ? 3 : isArtillery(o) ? .55 : o.status === 'shaken' ? .6 : o.formUntil > w.tick && w.tick-o.leftSquare>300 ? .5 : 1;
             if (inWoods(o.x, o.y) || inRect(layout.farm, o.x, o.y, 30)) s *= 5;
@@ -362,20 +382,42 @@ export function updateCompany(w: SimWorld, c: Company) {
     if (isLineTroop(c) || isGuard(c)) {
         const sheltered = inRect(layout.farm, c.x, c.y, 20) || inWoods(c.x, c.y);
         let threat=false;
-        if(w.autoSquare){
+        if(w.autoSquare && w.tick - c.leftSquare >= 120){
+            // 仅当敌骑兵威胁足够大时才结方阵（单一小股骑兵正面接近不结阵，保持横队齐射迎击）：
+            // 1) >= 2 支编制齐整的敌骑兵中队（合计 >= 28 骑）在 480px 内逼近/冲锋；
+            // 2) 己方正面无近距敌步兵压制时，满编重骑（>= 18 骑）在 360px 内直冲暴露侧后；
+            // 3) 己方已动摇（shaken）且满编敌骑（>= 18 骑）在 320px 内正面发起冲锋。
+            const enemyFireLineClose = w.companies.some(o => o.faction !== c.faction && !isMounted(o) && o.line !== 5 && o.alive >= 12 && o.status !== 'rout' && o.status !== 'gone' && dist(c, o) < 540);
+            let threatSquadrons = 0, threatRiders = 0, flankRearCharge = false;
             for(const horse of w.companies){
-                if(horse.faction===c.faction || !isMounted(horse) || horse.line===5 || horse.alive<4 || horse.status==='rout' || horse.status==='gone' || !w.sight.canSee(w,c,horse))continue;
+                if(horse.faction===c.faction || !isMounted(horse) || horse.line===5 || horse.alive<12 || horse.status==='rout' || horse.status==='gone' || !w.sight.canSee(w,c,horse))continue;
                 const distance=dist(c,horse),previous=c.cavalryDistances.get(horse.id)??distance;
                 c.cavalryDistances.set(horse.id,distance);
-                const moving=Math.hypot(horse.vx,horse.vy)>3;
-                const playerChargeWarning=player && horse.order==='charge' && distance<900;
-                if(moving && (playerChargeWarning || distance<320 || (distance<560 && (previous-distance>5 || horse.cavTask==='threaten' || horse.order==='charge') && w.tick-c.leftSquare>=60))){
-                    c.lastHorse=w.tick;threat=true;
+                if (distance > 500) continue;
+                const sp = Math.hypot(horse.vx, horse.vy);
+                const toCx = (c.x - horse.x) / Math.max(1, distance), toCy = (c.y - horse.y) / Math.max(1, distance);
+                const closingDot = sp > 1 ? (horse.vx * toCx + horse.vy * toCy) / sp : 0;
+                const targetingUs = horse.order === 'charge' && (horse.forced === c.id || (c.battalion >= 0 && horse.forced >= 0 && w.companies[horse.forced]?.battalion === c.battalion));
+                const fastClosing = (sp > 75 && closingDot > 0.52) || (previous - distance > 16);
+                if (!targetingUs && !fastClosing) continue;
+                threatSquadrons++;
+                threatRiders += horse.alive;
+                if (horse.order === 'charge' && horse.alive >= 18 && distance <= 360) {
+                    const fromDirDot = ((horse.x - c.x) * c.hx + (horse.y - c.y) * c.hy) / Math.max(1, distance);
+                    if (fromDirDot < 0.35) flankRearCharge = true;
                 }
             }
+            if (
+                (threatSquadrons >= 2 && threatRiders >= 28) ||
+                (!enemyFireLineClose && flankRearCharge) ||
+                (!enemyFireLineClose && c.status === 'shaken' && threatSquadrons >= 1 && threatRiders >= 18)
+            ) {
+                c.lastHorse = w.tick;
+                threat = true;
+            }
         }
-        if((threat || (w.autoSquare && !player && w.director.plan.wantsSquare(c,w.tick) && w.tick-c.leftSquare>=60)) && !sheltered)setFormation(w,c,'square');
-        else if(c.formation==='square' && intent?.formation!=='square' && w.tick-c.lastHorse>=240 && w.tick-c.formedSquareAt>=900)setFormation(w,c,intent?.formation ?? (c.variant==='voltigeur'||c.variant==='rifles'?'skirmish':'line'));
+        if((threat || (w.autoSquare && !player && w.director.plan.wantsSquare(c,w.tick) && w.tick-c.leftSquare>=120)) && !sheltered)setFormation(w,c,'square');
+        else if(c.formation==='square' && intent?.formation!=='square' && w.tick-c.lastHorse>=150 && w.tick-c.formedSquareAt>=360)setFormation(w,c,intent?.formation ?? (c.variant==='voltigeur'||c.variant==='rifles'?'skirmish':'line'));
         else if (intent?.formation && c.formation !== 'square') setFormation(w, c, intent.formation);
         else if (!player && c.formation !== 'square' && c.battalion < 0) {
             const want: Formation = (c.variant==='voltigeur'||c.variant==='rifles') ? 'skirmish' : (!sheltered && c.order==='advance' && d>2100 ? 'column' : 'line');

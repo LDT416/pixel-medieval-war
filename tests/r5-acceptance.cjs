@@ -1569,8 +1569,16 @@ async function main() {
       await page.mouse.click(sbEnemy.sx, sbEnemy.sy, { button: 'right' });
     }
 
-    // Real 8s 1x wait (real wall clock)
+    // Real >=8s 1x wait (allow up to +3.5s for the 22-tick officer-aimed first volley to land)
     await page.waitForTimeout(8000);
+    for (let extra = 0; extra < 7; extra++) {
+      const dNow = await page.evaluate(() => {
+        const s = window.__arenaDebug.getState();
+        return s.dead[0] + s.dead[1];
+      });
+      if (dNow > 0) break;
+      await page.waitForTimeout(500);
+    }
 
     const sbBattle8s = await page.evaluate(() => {
       const s = window.__arenaDebug.getState();

@@ -37,10 +37,22 @@ if (!existsSync(join(distDir, 'index.html'))) {
 
 const pkgJson = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8'));
 
-// 1. Clean and copy dist/ into release/napoleon-1815-web/
-rmSync(outDir, { recursive: true, force: true });
+// 1. Clean and copy dist/ into release/napoleon-1815-web/ (supports hot-overwrite when folder/server is open on Windows)
+try {
+  rmSync(outDir, { recursive: true, force: true });
+} catch {
+  if (existsSync(outDir)) {
+    for (const entry of readdirSync(outDir)) {
+      try {
+        rmSync(join(outDir, entry), { recursive: true, force: true });
+      } catch {
+        /* keep active launcher/cwd handle intact and overwrite files in place */
+      }
+    }
+  }
+}
 mkdirSync(outDir, { recursive: true });
-cpSync(distDir, outDir, { recursive: true });
+cpSync(distDir, outDir, { recursive: true, force: true });
 
 // 2. Verify required static art/cover assets and offline relative URLs
 const requiredAssets = [

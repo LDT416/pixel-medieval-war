@@ -55,7 +55,11 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
     if (u.general) w.generalDown(u,explosive?'炮弹':'骑兵');
     return true;
 }
-/** 营级齐射窗口：同一批射手严格落在同一个 3 tick 窗口内开火（无随机延迟）。 */
+/** 指挥员口令“举枪—瞄准—放！”真实前置瞄准时长（tick）：全列停步端枪瞄准后再齐射出膛。 */
+export const VOLLEY_AIM_TICKS = 22;
+export const FREE_AIM_TICKS = 10;
+
+/** 营级齐射窗口：指挥员下令先举枪瞄准（VOLLEY_AIM_TICKS），随后同一批射手严格落在同一个 3 tick 窗口内齐射。 */
 export function battalionFireWindow(w: SimWorld, c: Company, t: Company, shooters: Soldier[], mode: Company['fireMode'], battalionId: number, guardFirstVolley: boolean) {
     if (!w.autoFire || commandIntent(c)?.fireMode === 'holdFire') return;
     if (!shooters.length || c.ammo <= 0 || c.status === 'rout') return;
@@ -63,11 +67,20 @@ export function battalionFireWindow(w: SimWorld, c: Company, t: Company, shooter
     c.target = t.id;
     c.volleys++;
     if (c.firingSince < 0) { c.firingSince = w.tick; c.firstVolleyAt = w.tick; }
-    for (const u of shooters) {
-        u.fireAt = mode === 'free' ? w.tick + 1 : w.tick + 1 + (u.slot % 3);
-        u.shotTarget = t.id;
+    const aimLead = mode === 'free' ? FREE_AIM_TICKS : VOLLEY_AIM_TICKS;
+    if (mode !== 'free') {
+        const officer = c.members.find(u => u.hp > 0 && u.officer) ?? shooters[0];
+        if (officer) emit(w, 'drum', officer, 0, 0, false, c.x, c.y);
     }
-    t.underFire = w.tick + 90;
+    for (const u of shooters) {
+        u.fireAt = w.tick + aimLead + (mode === 'free' ? (u.slot % 4) : (u.slot % 3));
+        u.shotTarget = t.id;
+        u.moving = false;
+        u.vx = 0;
+        u.vy = 0;
+        u.pose = 'aim';
+    }
+    t.underFire = w.tick + aimLead + 90;
     const losing = c.losses > Math.max(1, c.kills) * 1.3;
     shake(c, 0.06 * (losing ? 1.5 : 1));
     shake(t, (guardFirstVolley ? 0.30 : 0.16) * (t.formation === 'column' ? 0.7 : 1) * (t.losses > Math.max(1, t.kills) * 1.3 ? 1.5 : 1));
@@ -157,19 +170,21 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false){
     c.fireMode=mode;c.target=t.id;c.volleys++;
     if(first){c.firingSince=w.tick;c.firstVolleyAt=w.tick;}
     const cycle=Math.round(86*(isGuard(c)?.9:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)));
+    const aimLead = close ? 0 : mode === 'free' ? FREE_AIM_TICKS : VOLLEY_AIM_TICKS;
     for(const u of shooters){
         const g=mode==='platoon'?Math.min(1,Math.floor(u.slot%c.files*2/c.files)):Math.floor(u.slot/c.files)%c.ranks;
         if(mode!=='first' && mode!=='free' && g!==group)continue;
-        u.fireAt=mode==='free'?w.tick+1:w.tick+1+(u.slot%3);
+        u.fireAt=w.tick+aimLead+(mode==='free'?(u.slot%4):(u.slot%3));
         u.shotTarget=t.id;
         if(close){u.fireAt=-1;shoot(w,u,c);}
+        else{u.moving=false;u.vx=0;u.vy=0;u.pose='aim';}
     }
     for(const u of c.members){
         const rank=Math.floor(u.slot/c.files)%c.ranks;
-        if((first && rank===0)||(!first && rank<group))u.kneelUntil=w.tick+12;
+        if((first && rank===0)||(!first && rank<group))u.kneelUntil=w.tick+aimLead+14;
     }
-    c.nextGroup=(group+1)%groups;c.reloadAt=w.tick+(mode==='first'?cycle:mode==='free'?12:Math.max(12,Math.round(cycle/groups)));
-    t.underFire=w.tick+90;
+    c.nextGroup=(group+1)%groups;c.reloadAt=w.tick+(mode==='first'?cycle:mode==='free'?FREE_AIM_TICKS+8:Math.max(VOLLEY_AIM_TICKS+8,Math.round(cycle/groups)));
+    t.underFire=w.tick+aimLead+90;
     const losing=c.losses>Math.max(1,c.kills)*1.3;
     shake(c,.06*(losing?1.5:1));shake(t,.18*(t.formation==='column'?.7:1)*(t.losses>Math.max(1,t.kills)*1.3?1.5:1));
 }

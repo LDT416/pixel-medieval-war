@@ -114,7 +114,8 @@ export class Director {
                 if (!tComp || tComp.faction === f || tComp.alive <= 0 || tComp.status === 'gone' || tComp.status === 'rout' || tComp.line === 5 || isMounted(tComp)) { b.closing = false; continue; }
                 const tPos = (tBat && activeCompanies(w, tBat).length > 0) ? tBat : tComp;
                 const d = dist(b, tPos);
-                const cond = meetsAssaultConditions(w, b, tBat, tComp);
+                const commitClose = b.closing && avgMorale >= 38 && d <= 1300;
+                const cond = commitClose || meetsAssaultConditions(w, b, tBat, tComp);
                 // 正常交战要求至少打过首轮齐射后再压近或冲锋（除非已被迫贴脸 <= 220px 或侧后突袭）
                 const readyToCharge = b.firstVolleyCount >= 1 || d <= 220 || isFlankOrRear(b, tBat ?? tComp);
                 if (cond && readyToCharge && d <= 400) {

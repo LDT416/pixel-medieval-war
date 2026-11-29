@@ -89,9 +89,9 @@ export class CommandPlan {
         }
         // 骑兵侧翼掩护与巡逻由 evaluateCavalryAI 统一执行（D6），避免重复下发旧式静止点
         for(const sector of sectors){
-            const horse=enemy.filter(c=>isMounted(c) && c.sector===sector && c.order==='charge');
-            if(horse.length)for(const c of friendly.filter(c=>c.line===1 && c.sector===sector && c.id%2===0)){
-                if(horse.some(h=>dist(h,c)<480))this.squareUntil.set(c.id,w.tick+310);
+            const horse=enemy.filter(c=>isMounted(c) && c.alive>=12 && c.sector===sector && c.order==='charge');
+            if(horse.length>=2)for(const c of friendly.filter(c=>c.line===1 && c.sector===sector && c.id%2===0)){
+                if(horse.filter(h=>dist(h,c)<420).length>=2)this.squareUntil.set(c.id,w.tick+260);
             }
             const point=points.find(p=>p.sector===sector && p.owner!==f && (plan.role==='attack'||missing.includes(p)));
             if(!point || w.lostSectors[f][sector] || !opening || friendly.some(c=>foot(c)&&dist(c,point)<135))continue;

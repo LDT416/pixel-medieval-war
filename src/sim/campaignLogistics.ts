@@ -161,6 +161,13 @@ export class CampaignLogistics{
             if(!pending || !present(c) || !present(w.companies[pending[0]]))return;
             if(distance(c,w.companies[pending[0]])>105){pending[1].retireSent=-1;return;}
         }
+        // 若连队所属营已在执行刺刀冲锋或交火推进，忽略迟到的旧 hold 传令，防止营内命令冲突前后拉扯
+        if (c.battalion >= 0 && !m.relief && !m.returning) {
+            const b = w.battalions[c.battalion];
+            if (b && m.order === 'hold' && (b.order === 'assault' || (b.order === 'advance' && b.firingSince >= 0))) {
+                return;
+            }
+        }
         w.applyAiIntent(c,{order:m.order,forced:m.target});
         const point=m.point;
         const site=point && m.order==='hold' && m.target<0 && !m.relief && !m.returning && rifle(c)
