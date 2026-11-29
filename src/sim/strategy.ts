@@ -729,19 +729,7 @@ function meleePressure(w: SimWorld, a: Company, b: Company) {
 }
 function updateStaff(w: SimWorld, c: Company, threat: number, player: boolean) {
     const g = w.generals[c.faction], face = c.faction ? -1 : 1;
-    // 地图有三片交战区。以前把三处横坐标和纵坐标全部平均，指挥标志容易落在两处战区之间。
-    const sector=w.plans[c.faction].mainEffort;
-    let lead:Company|undefined;
-    if(!player){
-        for(const unit of w.companies){
-            if(unit.faction!==c.faction || unit.sector!==sector || unit.line>1 || !unit.alive || unit.status==='gone' || unit.status==='rout')continue;
-            if(!lead || (unit.x-lead.x)*face>0)lead=unit;
-        }
-    }
-    if(lead){
-        c.homeX=Math.max(80,Math.min(WIDTH-80,lead.x-face*1090));
-        c.homeY=lead.y;
-    }
+    // 将军目标位由 generalAI.ts 按 150 帧评分更新；参谋部只平滑机动并做近距避险。
     if (!player && threat < 300) { c.homeX -= face * 18; c.homeX = Math.min(WIDTH - 80, Math.max(80, c.homeX)); }
     const gd = Math.hypot(c.homeX - c.x, c.homeY - c.y);
     if (gd > 1) { const s = Math.min(gd, c.speed * 6 / 30); c.vx=(c.homeX-c.x)/gd*s*5; c.vy=(c.homeY-c.y)/gd*s*5; }

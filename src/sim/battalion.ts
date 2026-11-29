@@ -374,14 +374,34 @@ export function updateBattalions(w: SimWorld) {
             b.smoke = Math.max(0, b.smoke - (w.weather === 'fog' ? 0.012 : 0.024));
             for (const c of readyComps) c.smoke = Math.max(c.smoke, b.smoke);
 
-            // 2. 决策层（仅 AI）：如果传令兵或 AI 修改了营内过半连命令，同步到营
+            // 2. 营级命令同步与 K9 独连归并（营内只剩最后 1 连且同战区有其他友营时并入或回旅）
             if (isAi) {
+                if (readyComps.length === 1 && b.companies.length >= 2 && w.tick > w.deployEnd + 600) {
+                    const lone = readyComps[0];
+                    if (!lone.engaged && lone.order !== 'assault' && lone.order !== 'rally') {
+                        let bestBat: Battalion | null = null, bestD = 1600;
+                        for (const ob of w.battalions) {
+                            if (ob.id === b.id || ob.faction !== b.faction || ob.sector !== b.sector || ob.companies.length >= 5) continue;
+                            const oComps = activeCompanies(w, ob);
+                            if (oComps.length < 2) continue;
+                            const dBat = dist(lone, ob);
+                            if (dBat < bestD) { bestD = dBat; bestBat = ob; }
+                        }
+                        if (bestBat) {
+                            b.companies = b.companies.filter(id => id !== lone.id);
+                            bestBat.companies.push(lone.id);
+                            lone.battalion = bestBat.id;
+                            lone.battalionSlot = bestBat.companies.length - 1;
+                            continue;
+                        }
+                    }
+                }
                 const assaultCount = readyComps.filter(c => c.order === 'assault').length;
                 const advanceCount = readyComps.filter(c => c.order === 'advance').length;
                 const rallyCount = readyComps.filter(c => c.order === 'rally').length;
-                if (rallyCount >= Math.ceil(readyComps.length * 0.5)) { w.applyAiIntent(b, {order: 'rally'}); b.closing = false; }
-                else if (assaultCount > 0) { w.applyAiIntent(b, {order: 'assault'}); b.closing = false; }
-                else if (advanceCount >= Math.ceil(readyComps.length * 0.5) && b.order !== 'advance') { w.applyAiIntent(b, {order: 'advance'}); }
+                if (rallyCount >= Math.ceil(readyComps.length * 0.5)) { w.applyAiIntent(b, {order: 'rally'}, 'relay'); b.closing = false; }
+                else if (assaultCount > 0) { w.applyAiIntent(b, {order: 'assault'}, 'relay'); b.closing = false; }
+                else if (advanceCount >= Math.ceil(readyComps.length * 0.5) && b.order !== 'advance') { w.applyAiIntent(b, {order: 'advance'}, 'relay'); }
             }
 
             // 3. 目标探测（共享；玩家不写 AI 日志）
@@ -457,16 +477,16 @@ export function updateBattalions(w: SimWorld) {
                         const commitClose = b.closing && avgM >= 38 && d <= 1300;
                         if (readyCharge && (commitClose || meetsAssaultConditions(w, b, picked.battalion, picked.company))) {
                             if (d <= 400) {
-                                w.applyAiIntent(b, {order: 'assault'}); b.closing = false;
+                                w.applyAiIntent(b, {order: 'assault'}, 'local'); b.closing = false;
                                 if (b.firstChargeAt < 0) b.firstChargeAt = w.tick;
                                 w.assaultOrders.push({tick: w.tick, battalion: b.id, company: readyComps[0].id, dist: d, sinceFirstFire: b.firingSince >= 0 ? w.tick - b.firingSince : 0});
                                 for (const c of readyComps) {
-                                    w.applyAiIntent(c, {order: 'assault', forced: picked.company.id}); c.charges++;
+                                    w.applyAiIntent(c, {order: 'assault', forced: picked.company.id}, 'local'); c.charges++;
                                     c.freshAtStart = picked.company.alive === picked.company.peak && picked.company.morale > 60;
                                 }
-                            } else if (d <= 1250 && (b.firingSince >= 0 || b.order === 'advance')) {
+                                if (b.kind === 'guard_grenadier' || w.rng.next() < 0.35) w.say(`${b.name}上刺刀，全营冲锋！`, b.faction, b.x, b.y, b.kind === 'guard_grenadier' ? 2 : 1);
+                            } else if (d <= 1250 && b.order === 'advance') {
                                 b.closing = true;
-                                if (b.order === 'hold') { w.applyAiIntent(b, {order: 'advance'}); for (const c of readyComps) w.applyAiIntent(c, {order: 'advance'}); }
                             }
                         } else {
                             b.closing = false;

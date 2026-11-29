@@ -3,6 +3,7 @@ import type { Company, Faction } from './arenaTypes';
 import type { Sector } from './maps';
 import type { SimWorld } from './world';
 import {dist} from './combat';
+import {issueGeneralBattalionOrder, issueGeneralCompanyOrder} from './ai/commandChain';
 
 const names=['左翼','中央','右翼'];
 const sectors=[0,1,2] as const;
@@ -21,8 +22,8 @@ export class CommandPlan {
     assigned(c:Company,tick:number){return (this.tasks.get(c.id)?.until??-1)>tick;}
     wantsSquare(c:Company,tick:number){return (this.squareUntil.get(c.id)??-1)>tick;}
     private assign(w:SimWorld,c:Company,purpose:Task['purpose'],order:'hold'|'advance'|'charge',target=-1,point?:{x:number;y:number}){
-        const id=w.logistics.dispatch(w,c,order,target,point);
-        if(id<0)return false;
+        const res=issueGeneralCompanyOrder(w,c,order,{target,point});
+        if(res==='skipped')return false;
         this.tasks.set(c.id,{purpose,until:w.tick+(purpose==='point'?2700:900)});
         return true;
     }
@@ -51,10 +52,9 @@ export class CommandPlan {
             }
             if(target && phase.orders==='advance'){
                 for(const b of w.battalions)if(b.faction===f && b.sector===plan.mainEffort && b.line===0 && b.order==='hold'){
-                    w.applyAiIntent(b, {order: 'advance'});
-                    for(const id of b.companies){const c=w.companies[id];if(c&&active(c))w.logistics.dispatch(w,c,'advance',target.id);}
+                    issueGeneralBattalionOrder(w, b, 'advance', {target: target.id});
                 }
-                for(const c of available.filter(c=>c.battalion<0 && c.sector===plan.mainEffort && c.line===0 && c.order==='hold'))w.logistics.dispatch(w,c,'advance',target.id);
+                for(const c of available.filter(c=>c.battalion<0 && c.sector===plan.mainEffort && c.line===0 && c.order==='hold'))issueGeneralCompanyOrder(w,c,'advance',{target:target.id});
             }
         }
         this.nextPhase[f]=stage;
@@ -67,14 +67,18 @@ export class CommandPlan {
             if(c.battalion>=0 && w.battalions[c.battalion]){
                 const b=w.battalions[c.battalion];
                 const ord: 'hold'|'advance' = contact ? 'advance' : 'hold';
-                w.applyAiIntent(b, point && !contact ? {order: ord, homeX: point.x, homeY: point.y} : {order: ord});
-                if(point && !contact){b.stoppedAt=-1;b.aligned=false;}
-                for(const id of b.companies){
-                    const m=w.companies[id];
-                    if(m&&active(m)){this.assign(w,m,'reserve',ord,contact?.id??-1,contact?undefined:point);this.used.add(m.id);}
+                const res = issueGeneralBattalionOrder(w, b, ord, {
+                    target: contact?.id ?? -1,
+                    point: contact ? undefined : point,
+                });
+                if (res !== 'skipped') {
+                    for(const id of b.companies){
+                        const m=w.companies[id];
+                        if(m&&active(m)){this.tasks.set(m.id,{purpose:'reserve',until:w.tick+900});this.used.add(m.id);}
+                    }
+                    plan.reserveAt??=w.tick;
+                    w.say(w.generals[f].name+'投入'+b.name+'，增援'+names[sector],f,b.x,b.y,3);
                 }
-                plan.reserveAt??=w.tick;
-                w.say(w.generals[f].name+'投入'+b.name+'，增援'+names[sector],f,b.x,b.y,3);
             }else if(this.assign(w,c,'reserve',point && danger!==null?'hold':'advance',point && danger!==null?-1:contact?.id??-1,point)){
                 this.used.add(c.id);plan.reserveAt??=w.tick;
                 w.say(w.generals[f].name+'投入'+c.name+'，增援'+names[sector],f,c.x,c.y,3);
@@ -84,7 +88,7 @@ export class CommandPlan {
             const batteries=troops.filter(c=>isArtillery(c));
             for(const c of available.filter(c=>isArtillery(c)&&c.sector===plan.mainEffort)){
                 const aim=batteries.length>1?batteries.reduce((a,b)=>dist(c,a)<dist(c,b)?a:b):target;
-                if(c.forced!==aim.id && dist(c,aim)<5800)w.logistics.dispatch(w,c,'hold',aim.id);
+                if(c.forced!==aim.id && dist(c,aim)<5800)issueGeneralCompanyOrder(w,c,'hold',{target:aim.id});
             }
         }
         // 骑兵侧翼掩护与巡逻由 evaluateCavalryAI 统一执行（D6），避免重复下发旧式静止点
