@@ -1,0 +1,229 @@
+/**
+ * 士兵视觉动作状态机与流畅选帧器。
+ *
+ * 职责：
+ * 1. 将 sim 中的 u.pose / 连队状态映射为渲染用 Motion，并在图集缺动作时自动经 POSE_FALLBACK 安全回退；
+ * 2. 自动补全关键衔接过渡，杜绝硬切跳帧：
+ *    - march / run / charge -> stand：停步收脚过渡（4 tick）
+ *    - stand / march -> aim：自动先播 present（举枪 4 帧），再平滑转入 aim
+ *    - aim -> 开火瞬间：强制播放 fire（4 帧闪光后坐，同一批齐射火光帧严格对齐 3 tick 窗口）
+ *    - load / aim -> stand：自动播 lower（收枪回扛 3 帧），再平稳归位
+ *    - run -> charge -> thrust：保持步态相位连续不跳脚
+ * 3. 个体微差异：行走/待机起始相位按 u.id 错开 0~2 帧，相邻阵亡士兵错开 3 种死亡姿态；
+ * 4. 预留 air / knocked / down / getup 与军官 command 渲染接口。
+ */
+
+import type { Company, Soldier } from '../../sim/arenaTypes';
+import { deathVariantFor, POSE_META, resolveMotion, type Motion } from '../../sim/poses';
+import { PACE } from '../../sim/scale';
+
+export interface MotionAtlasView {
+    readonly counts: Readonly<Record<string, number>>;
+}
+
+export interface MotionTrack {
+    lastRaw: Motion;
+    enteredAt: number;
+    /** 上一个自然动作（用于检测 march->stand / stand->aim / load->stand 等衔接）。 */
+    prevStable: Motion;
+    /** 正在播的自动衔接动作（present / lower / stop）。 */
+    bridge: Motion | 'stop' | null;
+    bridgeStart: number;
+    bridgeDur: number;
+    /** 停步收脚时冻结的起始帧。 */
+    stopStartFrame: number;
+    /** 动作起始相位微偏移（0~2 帧，防同营动作完全机械同步）。 */
+    jitter: number;
+}
+
+export interface ResolvedMotion {
+    motion: Motion;
+    frame: number;
+    /** 供渲染层读取的额外垂直高度（被撞飞 air 高度，单位：身高倍率）。 */
+    air: number;
+    /** 供渲染层读取的空中倾角（弧度）。 */
+    tilt: number;
+}
+
+const tracks = new WeakMap<Soldier, MotionTrack>();
+
+function getTrack(u: Soldier, tick: number, initial: Motion): MotionTrack {
+    let tr = tracks.get(u);
+    if (!tr) {
+        const hash = Math.imul(u.id ^ 0x45d9f3b, 0x119de1f3) >>> 0;
+        tr = {
+            lastRaw: initial,
+            enteredAt: tick,
+            prevStable: initial,
+            bridge: null,
+            bridgeStart: -999,
+            bridgeDur: 0,
+            stopStartFrame: 0,
+            jitter: hash % 3,
+        };
+        tracks.set(u, tr);
+    }
+    return tr;
+}
+
+/** 计算当前 tick 下士兵语义上应当处于的原始动作（尚未经过图集回退）。 */
+export function desiredMotion(u: Soldier, c: Company, tick: number): Motion {
+    if (u.hp <= 0) return deathVariantFor(u.id);
+    if ((u.air ?? 0) > 0.04) return 'knocked';
+    if (u.downUntil !== undefined && u.downUntil > tick) {
+        return u.downUntil - tick <= 8 ? 'getup' : 'down';
+    }
+    if (c.status === 'rout') return 'flee';
+
+    // 军官在营/连发出齐射或冲锋口令的短窗口内自动挥刀号令
+    if (u.officer && !u.general && u.kind !== 'field_cannon' && u.commandUntil !== undefined && u.commandUntil > tick) {
+        return 'command';
+    }
+
+    // 步兵受击短暂踉跄（不打断近战开火或倒地）
+    if (
+        u.recoilUntil !== undefined &&
+        u.recoilUntil > tick &&
+        u.kind !== 'field_cannon' &&
+        u.kind !== 'cuirassier' &&
+        u.pose !== 'fire' &&
+        u.pose !== 'kneelFire' &&
+        u.pose !== 'thrust'
+    ) {
+        return 'recoil';
+    }
+
+    // 步兵开火瞬间优先进入 8 tick 的 fire / kneelFire（确保齐射火光与后坐清晰可见）
+    const sinceFire = tick - u.firedAt;
+    if (
+        sinceFire >= 0 &&
+        sinceFire < 8 &&
+        u.kind !== 'field_cannon' &&
+        u.kind !== 'cuirassier' &&
+        u.kind !== 'bannerman'
+    ) {
+        if (u.pose === 'kneel' || u.pose === 'kneelAim' || u.pose === 'kneelFire' || u.pose === 'kneelLoad' || u.kneelUntil > tick) {
+            return 'kneelFire';
+        }
+        return 'fire';
+    }
+
+    return u.pose;
+}
+
+/**
+ * 综合状态机、自然衔接过渡与图集回退，返回最终 (motion, frame, air, tilt)。
+ * 对所有 29+3 种动作保证零报错、零越界。
+ */
+export function motionFor(
+    u: Soldier,
+    c: Company,
+    tick: number,
+    atlas: MotionAtlasView,
+): ResolvedMotion {
+    const raw = desiredMotion(u, c, tick);
+    const tr = getTrack(u, tick, raw);
+
+    // 检测动作切换并触发自然过渡衔接
+    if (raw !== tr.lastRaw) {
+        const prev = tr.lastRaw;
+        tr.prevStable = prev;
+        tr.lastRaw = raw;
+        tr.enteredAt = tick;
+
+        const isFoot = u.kind === 'line_infantry' || u.kind === 'guard_grenadier';
+        if (u.hp <= 0 || raw === 'flee' || raw === 'fire' || raw === 'kneelFire' || raw === 'thrust' || raw === 'parry' || raw === 'recoil' || raw === 'knocked') {
+            // 高优先级战斗/死亡动作立即响应，不延迟
+            tr.bridge = null;
+        } else if (isFoot && raw === 'aim' && (prev === 'stand' || prev === 'march' || prev === 'retreat' || prev === 'run')) {
+            // 扛枪/站立 -> 瞄准：自动插播举枪起势 present（8 tick）
+            tr.bridge = 'present';
+            tr.bridgeStart = tick;
+            tr.bridgeDur = 8;
+        } else if (isFoot && raw === 'stand' && (prev === 'load' || prev === 'aim' || prev === 'fire')) {
+            // 装填/瞄准 -> 站立：自动插播收枪回扛 lower（6 tick）
+            tr.bridge = 'lower';
+            tr.bridgeStart = tick;
+            tr.bridgeDur = 6;
+        } else if (isFoot && raw === 'stand' && (prev === 'march' || prev === 'run' || prev === 'charge' || prev === 'retreat')) {
+            // 行进 -> 站立：停步收脚过渡（4 tick，把迈出的脚自然收归立正）
+            const marchCount = Math.max(1, atlas.counts.march ?? POSE_META.march.frames);
+            tr.bridge = 'stop';
+            tr.bridgeStart = tick;
+            tr.bridgeDur = 4;
+            tr.stopStartFrame = Math.floor((u.stride * marchCount) / PACE.strideLength) % marchCount;
+        } else {
+            tr.bridge = null;
+        }
+    }
+
+    // 决定最终激活的语义动作
+    let wanted: Motion = raw;
+    let stopT = -1;
+    if (tr.bridge !== null) {
+        const age = tick - tr.bridgeStart;
+        if (age >= 0 && age < tr.bridgeDur) {
+            if (tr.bridge === 'stop') {
+                wanted = 'march';
+                stopT = age / tr.bridgeDur;
+            } else {
+                wanted = tr.bridge;
+            }
+        } else {
+            tr.bridge = null;
+        }
+    }
+
+    // 图集回退解析
+    const motion = resolveMotion(wanted, atlas.counts);
+    const count = Math.max(1, atlas.counts[motion] ?? 1);
+
+    // 帧号计算
+    let fr = 0;
+    if (stopT >= 0 && motion === 'march') {
+        // 停步收脚：从当前迈步帧顺滑插值回最接近的立正帧（0 或 count/2）
+        const half = Math.floor(count / 2);
+        const start = tr.stopStartFrame % count;
+        const target = Math.abs(start - half) < Math.min(start, count - start) ? half : 0;
+        const delta = target - start;
+        fr = ((Math.round(start + delta * stopT) % count) + count) % count;
+    } else if (motion === 'die' || motion === 'dieForward' || motion === 'dieKneel') {
+        fr = Math.min(count - 1, Math.max(0, Math.floor((tick - u.diedAt) / 2)));
+    } else if (motion === 'fire' || motion === 'kneelFire') {
+        // 齐射同步关键：直接用 tick - u.firedAt，不加个体 jitter，保证火光帧（frame 1）落在同一 3-tick 窗口
+        const age = Math.max(0, tick - u.firedAt);
+        fr = Math.min(count - 1, Math.floor(age / 2));
+    } else if (motion === 'present') {
+        const age = Math.max(0, tick - (tr.bridge === 'present' ? tr.bridgeStart : tr.enteredAt));
+        fr = Math.min(count - 1, Math.floor((age * count) / 8));
+    } else if (motion === 'lower') {
+        const age = Math.max(0, tick - (tr.bridge === 'lower' ? tr.bridgeStart : tr.enteredAt));
+        fr = Math.min(count - 1, Math.floor((age * count) / 6));
+    } else if (motion === 'kneel') {
+        const age = Math.max(0, tick - tr.enteredAt);
+        fr = Math.min(count - 1, Math.floor(age / 2));
+    } else if (motion === 'recoil' || motion === 'parry' || motion === 'command' || motion === 'knocked' || motion === 'getup' || motion === 'rear') {
+        const age = Math.max(0, tick - tr.enteredAt);
+        const stepDiv = motion === 'recoil' ? 2 : motion === 'command' ? 3 : 2;
+        fr = Math.min(count - 1, Math.floor(age / stepDiv));
+    } else if (motion === 'march' || motion === 'run' || motion === 'charge' || motion === 'flee' || motion === 'retreat' || motion === 'gallop' || motion === 'crewPush') {
+        // 步幅相位连续，并加入微小的个体错位防止整排机械同步
+        const strideFrames = (u.stride * count) / PACE.strideLength;
+        fr = (Math.max(0, Math.floor(strideFrames)) + tr.jitter) % count;
+    } else if (motion === 'load' || motion === 'kneelLoad') {
+        const age = Math.max(0, tick - u.firedAt - 8);
+        fr = Math.min(count - 1, Math.floor(age / 7));
+    } else if (motion === 'thrust' || motion === 'slash') {
+        fr = Math.max(0, Math.floor((tick - tr.enteredAt + tr.jitter) / 3)) % count;
+    } else if (motion === 'crewFire') {
+        fr = Math.min(count - 1, Math.max(0, Math.floor((tick - u.firedAt) / 2)));
+    } else {
+        // stand / aim / kneelAim / down / crewLoad / crewLay
+        fr = Math.max(0, Math.floor((tick + tr.jitter * 4) / 6)) % count;
+    }
+
+    const air = Math.max(0, u.air ?? 0);
+    const tilt = air > 0.01 ? Math.sign((u.knockVx ?? 0) || -u.face) * Math.min(0.65, air * 0.45) : 0;
+
+    return { motion, frame: fr, air, tilt };
+}

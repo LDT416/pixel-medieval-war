@@ -1,9 +1,9 @@
 import { WIDTH } from '../../sim/maps';
 import * as T from 'three';
-import { PACE } from '../../sim/scale';
 import type { Company, ScaleTier, Soldier } from '../../sim/arenaTypes';
 import { toX, toZ, terrainHeight, getCameraView } from './terrain3d';
-import { loadSoldiers, groupKey, type Sheet, type Motion } from './soldierSheets';
+import { loadSoldiers, groupKey, type Sheet } from './soldierSheets';
+import { motionFor } from './motionFor';
 export { atlasPreview } from './soldierSheets';
 
 export function attribute(g: T.BufferGeometry, name: string, count: number, size: number) {
@@ -293,8 +293,8 @@ export class Standees {
         const tiles = sheet.data.tiles;
         const sheetW = sheet.data.width;
         const sheetH = sheet.data.height;
-        const baseUnitPx = sheet.fallback ? 0.055 : 0.074;
-        const generalBonus = sheet.fallback ? 1.3 : 1.22;
+        const baseUnitPx = sheet.fallback ? 0.082 : 0.074;
+        const generalBonus = sheet.fallback ? 1.24 : 1.22;
         const cap = this.mesh.instanceMatrix.count;
 
         let n = 0;
@@ -352,26 +352,9 @@ export class Standees {
                 this.unitGroups.set(u, state);
             }
 
-            const motion: Motion = u.hp <= 0 ? 'die' : c.status === 'rout' ? 'flee' : (u.pose as Motion);
-            if (motion === 'kneel') {
-                if (state.kneelAt < 0) state.kneelAt = tick;
-            } else {
-                state.kneelAt = -1;
-            }
-
-            const phase =
-                motion === 'kneel'
-                    ? Math.min(3, (tick - state.kneelAt) / 2)
-                    : motion === 'die'
-                      ? (tick - u.diedAt) / 2
-                      : motion === 'march' || motion === 'run' || motion === 'flee'
-                        ? (u.stride * sheet.counts[motion]) / PACE.strideLength
-                        : motion === 'load' || motion === 'kneelLoad'
-                          ? (tick - u.firedAt) / 8
-                          : motion === 'recoil'
-                            ? (tick - u.firedAt) / 2
-                            : (tick + u.id) / 5;
-            const fr = Math.max(0, Math.floor(phase)) % sheet.counts[motion];
+            const resolved = motionFor(u, c, tick, sheet);
+            const motion = resolved.motion;
+            const fr = resolved.frame;
 
             const free = c.status === 'rout' || c.engaged;
             const dx = free ? u.face * Math.max(8, Math.abs(u.vx)) : c.hx;
@@ -409,9 +392,10 @@ export class Standees {
 
             const entityScale = Standees.resolveEntityScale(u, c);
             const px = baseUnitPx * (u.general && entityScale === 1 ? generalBonus : entityScale);
+            const airLift = resolved.air * 2.15 * entityScale;
             const rise = (fy - hp * 0.5) * px;
             const posX = x + (flip ? -1 : 1) * (w * 0.5 - fx) * px;
-            const posY = h + 0.045 + rise * 0.99027;
+            const posY = h + 0.045 + airLift + rise * 0.99027;
             const posZ = z - rise * 0.13917;
             const sxW = w * px;
             const syH = hp * px;
@@ -419,7 +403,7 @@ export class Standees {
             // 手写列主序 4x4 矩阵，避免 Object3D.updateMatrix 在 3600~4800 人大场面的性能消耗
             // Rotation = Euler(-0.139626, 0, stagger, 'XYZ') = Rx(-0.139626) * Rz(stagger)
             const m16 = n * 16;
-            const stagger = u.hp > 0 && hitFlash > 0 ? hitFlash * u.face * 0.15 : 0;
+            const stagger = (u.hp > 0 && hitFlash > 0 ? hitFlash * u.face * 0.15 : 0) + resolved.tilt;
             if (stagger === 0) {
                 meshMatArr[m16] = sxW;
                 meshMatArr[m16 + 1] = 0;

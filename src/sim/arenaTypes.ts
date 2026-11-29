@@ -28,7 +28,8 @@ export const scales = [1200, 2400, 3600] as const;
 export const simulationScales = [...scales, 6000, 10000, 20000] as const;
 export type Scale = typeof simulationScales[number];
 export const TICKS = 30;
-export type Action = 'stand'|'march'|'run'|'aim'|'load'|'thrust'|'recoil'|'kneel'|'kneelLoad';
+import type { Action, Motion } from './poses';
+export type { Action, Motion };
 /** 连队队形：线列火力最强，纵队行军快，方阵克骑兵但怕炮，散兵适合轻步兵掩护，菱形用于骑兵冲锋。 */
 export type Formation = 'line'|'column'|'square'|'battery'|'wedge'|'staff'|'skirmish'|'diamond';
 export type BattalionFireMode = 'first'|'platoon'|'rank'|'free';
@@ -56,6 +57,15 @@ export interface Soldier {
     sanity?: number;
     maxSanity?: number;
     damageChannel?: DamageChannel;
+    /** 动作衔接与撞飞扩展接口（可选，不影响核心确定性数值）。 */
+    air?: number;
+    knockVx?: number;
+    knockVy?: number;
+    downUntil?: number;
+    presentUntil?: number;
+    lowerUntil?: number;
+    recoilUntil?: number;
+    commandUntil?: number;
 }
 export interface Company {
     objectiveParking?:import('./objectivePassage').ObjectiveParking;
