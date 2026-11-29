@@ -1,8 +1,8 @@
 {
   "glInfo": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 Laptop GPU (0x000027E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
   "loadedVfx": [
-    "200 art/vfx/explosion_atlas.png",
     "200 art/vfx/smoke_atlas.png",
+    "200 art/vfx/explosion_atlas.png",
     "200 art/vfx/muzzle_atlas.png"
   ],
   "musketPlan": {
@@ -31,7 +31,7 @@
     "tick": 4011,
     "frNow": 186,
     "coNow": 57,
-    "activeSmoke": 1486
+    "activeSmoke": 1493
   },
   "artilleryPlan": {
     "seed": 18150621,
@@ -63,12 +63,12 @@
   "perf3600": {
     "scale": 3600,
     "totalUnits": 3600,
-    "avgFps": 59.45,
-    "avgFrameMs": 16.82,
+    "avgFps": 59.95,
+    "avgFrameMs": 16.68,
     "p95FrameMs": 16.8,
-    "avgDrawCalls": 67.3,
-    "avgSmoke": 2351,
-    "peakSmoke": 2442
+    "avgDrawCalls": 67.2,
+    "avgSmoke": 2347,
+    "peakSmoke": 2414
   },
   "perf6000": {
     "scale": 6000,
@@ -76,9 +76,9 @@
     "avgFps": 59.95,
     "avgFrameMs": 16.68,
     "p95FrameMs": 16.8,
-    "avgDrawCalls": 66.4,
-    "avgSmoke": 2377,
-    "peakSmoke": 2498
+    "avgDrawCalls": 66.6,
+    "avgSmoke": 2386,
+    "peakSmoke": 2501
   },
   "consoleErrors": 0,
   "httpErrors": 0
