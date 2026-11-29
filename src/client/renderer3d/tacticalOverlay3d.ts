@@ -55,8 +55,18 @@ export interface OverlayGhostFormation {
     valid?: boolean;
 }
 
+export type OverlaySoldierTone = 'selected' | 'inspected' | 'hovered' | 'enemyTarget' | 'enemyHover';
+
+export interface OverlaySoldierMarker {
+    x: number;
+    y: number;
+    radius: number;
+    tone: OverlaySoldierTone;
+}
+
 export interface TacticalOverlayState {
     units: readonly OverlayUnitBox[];
+    soldierMarkers?: readonly OverlaySoldierMarker[];
     moveOrders: readonly OverlayMoveOrder[];
     attackOrders: readonly OverlayAttackOrder[];
     ghosts: readonly OverlayGhostFormation[];
@@ -66,7 +76,52 @@ export interface TacticalOverlayState {
 const MAX_FILL_VERTS = 18000;
 const MAX_LINE_VERTS = 48000;
 const MAX_DOT_INSTANCES = 4096;
+const MAX_SOLDIER_RINGS = 4096;
 const LIFT = 0.18;
+
+function makeSoldierRingMaterial(): T.ShaderMaterial {
+    return new T.ShaderMaterial({
+        vertexShader: `
+            attribute vec4 aAnchor;
+            attribute vec4 aRingColor;
+            varying vec2 vUv;
+            varying vec4 vColor;
+            void main() {
+                vUv = uv;
+                vColor = aRingColor;
+                vec3 wp = aAnchor.xyz + position * aAnchor.w;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
+            }
+        `,
+        fragmentShader: `
+            varying vec2 vUv;
+            varying vec4 vColor;
+            void main() {
+                if (vColor.a <= 0.004) discard;
+                vec2 p = vUv * 2.0 - 1.0;
+                float r = length(p);
+                if (r > 1.0) discard;
+                float outerEdge = 1.0 - smoothstep(0.90, 0.99, r);
+                float innerEdge = smoothstep(0.54, 0.66, r);
+                float ring = outerEdge * innerEdge;
+                float disc = (1.0 - smoothstep(0.56, 0.66, r)) * 0.22;
+                float alpha = vColor.a * clamp(ring + disc, 0.0, 1.0);
+                if (alpha <= 0.006) discard;
+                vec3 rgb = mix(vColor.rgb * 0.86, min(vec3(1.0), vColor.rgb * 1.12), ring);
+                vec3 lin = pow(max(rgb, vec3(0.0)), vec3(2.2));
+                gl_FragColor = vec4(lin, alpha);
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        depthTest: true,
+        side: T.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -5,
+        polygonOffsetUnits: -5,
+        toneMapped: false,
+    });
+}
 
 function makeRgbaShaderMaterial(renderOrder: number): {
     material: T.ShaderMaterial;
@@ -199,6 +254,9 @@ export class TacticalOverlay3d {
     private fills: DynamicOverlayMesh;
     private lines: DynamicOverlayMesh;
     private dots: T.InstancedMesh;
+    private soldierRings: T.InstancedMesh;
+    private ringAnchorAttr: T.InstancedBufferAttribute;
+    private ringColorAttr: T.InstancedBufferAttribute;
     private dotMatrix = new T.Matrix4();
     private dotColor = new T.Color();
     private dummy = new T.Object3D();
@@ -226,6 +284,20 @@ export class TacticalOverlay3d {
         this.dots.frustumCulled = false;
         this.dots.renderOrder = 19;
         scene.add(this.dots);
+
+        // Total War-style per-soldier terrain-hugging ground foot rings (1 DrawCall up to 4096 soldiers)
+        const ringGeom = new T.PlaneGeometry(2, 2);
+        ringGeom.rotateX(-Math.PI / 2);
+        this.ringAnchorAttr = new T.InstancedBufferAttribute(new Float32Array(MAX_SOLDIER_RINGS * 4), 4).setUsage(T.DynamicDrawUsage);
+        this.ringColorAttr = new T.InstancedBufferAttribute(new Float32Array(MAX_SOLDIER_RINGS * 4), 4).setUsage(T.DynamicDrawUsage);
+        ringGeom.setAttribute('aAnchor', this.ringAnchorAttr);
+        ringGeom.setAttribute('aRingColor', this.ringColorAttr);
+        this.soldierRings = new T.InstancedMesh(ringGeom, makeSoldierRingMaterial(), MAX_SOLDIER_RINGS);
+        this.soldierRings.count = 0;
+        this.soldierRings.visible = false;
+        this.soldierRings.frustumCulled = false;
+        this.soldierRings.renderOrder = 18;
+        scene.add(this.soldierRings);
     }
 
     reset() {
@@ -233,6 +305,8 @@ export class TacticalOverlay3d {
         this.lines.clear();
         this.dots.count = 0;
         this.dots.visible = false;
+        this.soldierRings.count = 0;
+        this.soldierRings.visible = false;
     }
 
     private sampleY(wx: number, wz: number, extraLift = 0): number {
@@ -563,42 +637,42 @@ export class TacticalOverlay3d {
         this.fills.begin();
         this.lines.begin();
 
-        // 1. Selected / Inspected / Hovered / Attack-target battalion frames
-        for (const u of state.units) {
-            if (u.selected || (u.owned && u.inspected)) {
-                const bright = u.inspected ? 1.0 : 0.92;
-                // Burnished brass battalion main rectangle + corners + front chevron (0 shattered company boxes)
-                this.drawTacticalFrame(u.x, u.y, u.heading, u.width, u.depth, 0.94, 0.74, 0.28, 0.95 * bright, {
-                    corners: true,
-                    chevron: true,
-                    glow: true,
-                    fillAlpha: 0.09,
-                    lineWidth: 0.13 * zoomScale,
-                });
-                // Attached skirmishers operating forward get lightweight dashed outlines
-                for (const sk of u.skirmishers) {
-                    this.drawTacticalFrame(sk.x, sk.y, sk.heading, sk.width, sk.depth, 0.90, 0.76, 0.42, 0.58, {
-                        dashed: true,
-                        chevron: true,
-                        lineWidth: 0.08 * zoomScale,
-                    });
-                }
-            } else if (u.attackTarget || (!u.owned && (u.hovered || u.inspected))) {
-                const pulse = 0.76 + 0.24 * Math.sin(clockSec * 6.0);
-                this.drawTacticalFrame(u.x, u.y, u.heading, u.width, u.depth, 0.96, 0.18, 0.14, 0.95 * pulse, {
-                    corners: true,
-                    chevron: true,
-                    glow: true,
-                    fillAlpha: 0.12 * pulse,
-                    lineWidth: 0.15 * zoomScale,
-                });
-            } else if (u.hovered && u.owned) {
-                this.drawTacticalFrame(u.x, u.y, u.heading, u.width, u.depth, 0.96, 0.80, 0.36, 0.56, {
-                    corners: true,
-                    chevron: true,
-                    lineWidth: 0.095 * zoomScale,
-                });
+        // 1. Total War-style per-soldier terrain-hugging ground foot rings (no outer selection boxes)
+        const markers = state.soldierMarkers ?? [];
+        const ringScale = Math.max(0.92, Math.min(1.42, cameraZoom / 160));
+        const enemyPulse = 0.78 + 0.22 * Math.sin(clockSec * 6.0);
+        const anchorArr = this.ringAnchorAttr.array as Float32Array;
+        const colorArr = this.ringColorAttr.array as Float32Array;
+        let ringCount = 0;
+        const cap = Math.min(markers.length, MAX_SOLDIER_RINGS);
+        for (let i = 0; i < cap; i++) {
+            const m = markers[i];
+            const wx = toX(m.x);
+            const wz = toZ(m.y);
+            const wy = this.sampleY(wx, wz, 0.02);
+            const o = ringCount * 4;
+            anchorArr[o] = wx;
+            anchorArr[o + 1] = wy;
+            anchorArr[o + 2] = wz;
+            anchorArr[o + 3] = m.radius * ringScale;
+            if (m.tone === 'inspected') {
+                colorArr[o] = 1.0; colorArr[o + 1] = 0.87; colorArr[o + 2] = 0.36; colorArr[o + 3] = 0.98;
+            } else if (m.tone === 'selected') {
+                colorArr[o] = 0.97; colorArr[o + 1] = 0.79; colorArr[o + 2] = 0.28; colorArr[o + 3] = 0.94;
+            } else if (m.tone === 'hovered') {
+                colorArr[o] = 0.98; colorArr[o + 1] = 0.84; colorArr[o + 2] = 0.44; colorArr[o + 3] = 0.64;
+            } else if (m.tone === 'enemyTarget') {
+                colorArr[o] = 0.98; colorArr[o + 1] = 0.20; colorArr[o + 2] = 0.15; colorArr[o + 3] = 0.96 * enemyPulse;
+            } else {
+                colorArr[o] = 0.94; colorArr[o + 1] = 0.28; colorArr[o + 2] = 0.22; colorArr[o + 3] = 0.70;
             }
+            ringCount++;
+        }
+        this.soldierRings.count = ringCount;
+        this.soldierRings.visible = ringCount > 0;
+        if (ringCount > 0) {
+            this.ringAnchorAttr.needsUpdate = true;
+            this.ringColorAttr.needsUpdate = true;
         }
 
         // 2. Move orders: warm parchment-gold dashed line + destination ghost box + direction arrow

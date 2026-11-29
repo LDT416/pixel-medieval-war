@@ -376,7 +376,8 @@ export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
                 b.sector=sectorOf(b.y,w.layout);
             }
         }
-        const priority=(d:Destination)=>d.role==='staff'?5:d.role==='horse'?0:d.formation==='skirmish'?1:d.role==='front'?2:d.role==='battery'?3:4;
+        const vanguardHorses = new Set(p.destinations.filter(d => d.role === 'horse').slice(0, 1).map(d => d.company));
+        const priority=(d:Destination)=>d.role==='staff'?5:d.role==='horse'?(vanguardHorses.has(d.company)?0:3):d.formation==='skirmish'?1:d.role==='front'?2:d.role==='battery'?4:4;
         const sorted=[...p.destinations].sort((a,b)=>{
             if(w.scenario.historicalEntry){
                 const pr=priority(a)-priority(b);
@@ -387,7 +388,7 @@ export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
             }
             return a.y-b.y||a.company-b.company;
         });
-        const lanes=w.scenario.historicalEntry?(sorted.length>=8?4:Math.max(1,Math.min(3,sorted.length))):1;
+        const lanes=w.scenario.historicalEntry?(sorted.length>=6?3:Math.max(1,sorted.length)):1;
         const queueDepth=new Array(lanes).fill(24);
         const traffic=sorted.map((d,i)=>{
             const start=openingStart(w,d,i,sorted.length);
@@ -395,8 +396,8 @@ export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
             const lane=i%lanes,c=w.companies[d.company],horse=isMounted(c),gun=isArtillery(c);
             const setback=queueDepth[lane];
             const colLen=gun?(c.members.length-1)*44+28:horse?(Math.ceil(c.members.length/2)-1)*26+22:(Math.ceil(c.members.length/3)-1)*13+12;
-            queueDepth[lane]+=colLen+132;
-            return {...start,wave:Math.floor(i/lanes),setback,y:w.layout.height/2+(lane-(lanes-1)/2)*115};
+            queueDepth[lane]+=colLen+108;
+            return {...start,wave:Math.floor(i/lanes),setback,y:w.layout.height/2+(lane-(lanes-1)/2)*40};
         });
         return sorted.map((d,i)=>setupRoute(w,d,i,p.legacy,traffic[i],traffic));
     }));

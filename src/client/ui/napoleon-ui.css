@@ -1100,7 +1100,7 @@ body.intel-open .unit-dock-root {
   overflow-x: auto;
   overflow-y: visible;
   padding: 5px 2px 2px;
-  max-width: calc(100vw - 140px);
+  max-width: min(1064px, calc(100vw - 740px));
   scrollbar-width: none;
   scroll-behavior: smooth;
 }
@@ -1424,14 +1424,16 @@ body:has(.tactical-map.collapsed) .zoom-panel {
   top: 8px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(1240px, calc(100vw - 24px));
+  width: fit-content;
+  min-width: min(1240px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
   height: 48px;
   max-height: 52px;
   padding: 0 10px;
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -1536,6 +1538,9 @@ body:has(.tactical-map.collapsed) .zoom-panel {
   font-size: 11px;
   color: var(--ink-muted);
   white-space: nowrap;
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-left: auto;
   padding: 0 4px;
 }
@@ -2628,8 +2633,8 @@ body.menu-open #hud {
 
   .news-drawer {
     top: 76px;
-    width: 276px;
-    max-height: 200px;
+    width: 242px;
+    max-height: 126px;
   }
 
   .hud-topbar {
@@ -2641,6 +2646,10 @@ body.menu-open #hud {
   .unit-dock-wrap {
     bottom: 6px;
     padding: 4px 6px;
+  }
+
+  .ud-cards-viewport {
+    max-width: min(392px, calc(100vw - 520px));
   }
 
   .ud-card {
@@ -2659,34 +2668,34 @@ body.menu-open #hud {
   }
 
   .cmd-palette {
-    bottom: 120px;
+    bottom: 114px;
     max-width: calc(100vw - 520px);
     padding: 4px 6px;
   }
 
   .cmd-btn {
     min-width: 48px;
-    height: 46px;
-    padding: 8px 6px 4px;
+    height: 44px;
+    padding: 7px 5px 4px;
   }
 
   .ud-detail {
-    bottom: 120px;
-    width: 236px;
-    padding: 7px 9px;
+    bottom: 114px;
+    width: 218px;
+    padding: 6px 8px;
   }
 
   .ud-toast {
-    bottom: 178px;
+    bottom: 168px;
   }
 
   .tactical-map {
-    bottom: 120px;
+    bottom: 114px;
     width: 168px;
   }
 
   .zoom-panel {
-    bottom: 244px;
+    bottom: 238px;
   }
 }
 

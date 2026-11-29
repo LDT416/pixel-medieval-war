@@ -385,10 +385,10 @@ class SceneryVistaBatch {
 
         // 2. 路肩与两侧近景田园农舍、风车、树篱与灌木剪影（保留图 04 优秀构图）
         const roadsideAnchors: { x: number; y: number; hero: Art }[] = [
-            { x: 260, y: HEIGHT * 0.5 - 245, hero: 'farmhouse' },
-            { x: 520, y: HEIGHT * 0.5 + 265, hero: 'windmill' },
-            { x: WIDTH - 270, y: HEIGHT * 0.5 - 245, hero: 'windmill' },
-            { x: WIDTH - 530, y: HEIGHT * 0.5 + 265, hero: 'farmhouse' },
+            { x: 260, y: HEIGHT * 0.5 - 320, hero: 'farmhouse' },
+            { x: 520, y: HEIGHT * 0.5 + 345, hero: 'windmill' },
+            { x: WIDTH - 270, y: HEIGHT * 0.5 - 320, hero: 'windmill' },
+            { x: WIDTH - 530, y: HEIGHT * 0.5 + 345, hero: 'farmhouse' },
         ];
         for (const rs of roadsideAnchors) {
             if (!isSafeMargin(rs.x, rs.y)) continue;
@@ -404,7 +404,7 @@ class SceneryVistaBatch {
         for (const sideLeft of [true, false]) {
             for (let i = 0; i < 16; i++) {
                 const sx = sideLeft ? 120 + rng.next() * 600 : WIDTH - 120 - rng.next() * 600;
-                const sy = HEIGHT * 0.5 + (rng.next() > 0.5 ? 1 : -1) * (150 + rng.next() * 480);
+                const sy = HEIGHT * 0.5 + (rng.next() > 0.5 ? 1 : -1) * (270 + rng.next() * 440);
                 if (!isSafeMargin(sx, sy)) continue;
                 const name: Art = rng.next() < 0.55 ? 'hedge' : rng.next() < 0.85 ? 'bush' : 'haystack';
                 props.push({

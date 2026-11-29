@@ -152,7 +152,9 @@ export function advance(w: SimWorld, u: Soldier) {
     const inBatLine = c.battalion >= 0 && c.battalionSlot >= 0 && !w.logistics.isCommitted(c);
     const batClosing = inBatLine && !!w.battalions[c.battalion]?.closing;
     const charging = c.order === 'charge' || (c.order === 'assault' && c.target>=0 && w.sight.canSee(w,c,w.companies[c.target]) && dist(c,w.companies[c.target]) < 320);
-    const horseGait = isMounted(u) && c.line !== 5 ? Math.max(PACE.horseWalk * cavalrySpeedMult(c), c.cavSpeed * 1.06) : u.speed;
+    const horseMult = cavalrySpeedMult(c);
+    const cavRegroup = w.tick >= c.restUntil && c.order !== 'charge' && c.chargePhase === 'idle' && c.cavTask !== 'threaten';
+    const horseGait = isMounted(u) && c.line !== 5 ? Math.max((cavRegroup ? PACE.horseTrot : PACE.horseWalk) * horseMult, c.cavSpeed * 1.06) : u.speed;
     const isSkirm = c.formation === 'skirmish' && c.battalion >= 0;
     const gait = isMounted(u) && c.line !== 5 ? horseGait : c.assaultStage === 'rush' ? PACE.footRush : isSkirm ? PACE.footRush * 1.12 : batClosing ? u.speed * 1.25 : u.speed;
     const moved=moveToward(w,u,tx,ty,gait*(commandIntent(c)?.run?1.35:1)*(1-PACE.maxFatiguePenalty*c.fatigue));

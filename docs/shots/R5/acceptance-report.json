@@ -1,0 +1,226 @@
+{
+  "startedAt": "2026-11-29T01:52:09.798Z",
+  "antiCheatCompliance": {
+    "usesStepFrames": false,
+    "usesDebugFocus": false
+  },
+  "futureWindows": {
+    "simFilesScanned": 41,
+    "purityViolations": 0,
+    "catalogValid": true,
+    "coreFactions": 2,
+    "coreUnits": 11,
+    "coreWeapons": 7,
+    "expFactions": 2,
+    "expUnits": 3,
+    "expStructures": 2,
+    "expAtmospheres": 2,
+    "eldritchBrowserPreset": {
+      "switchedToEldritch": true,
+      "eldritchMappedMode": "storm",
+      "restoredMode": "golden"
+    }
+  },
+  "enginePack": {
+    "fileSizeBytes": 43739,
+    "schemaVersion": "1.0.0",
+    "units": 11,
+    "weapons": 7,
+    "formations": 8,
+    "scenarios": 3,
+    "replayVerified": true,
+    "checkpoints": 4,
+    "finalStateHash": "e9af4f5a"
+  },
+  "scenes": {
+    "01-main-menu": {
+      "buttons": [
+        "指挥会战统筹步骑炮营阵线，即时定鼎胜负",
+        "沙盒演兵全屏真 3D 地形自由排兵，零秒开战",
+        "观战押注AI 统帅正面对决，沙盘推演胜率",
+        "战场设置音效、弹道显示、画质与镜头偏好"
+      ],
+      "hasReturnBtn": false,
+      "cardRight": 488,
+      "cardWidthPct": 19.9,
+      "cam": {
+        "distance": 190,
+        "desired": 190,
+        "x": 8000,
+        "y": 4000,
+        "quality": 0,
+        "yaw": 0
+      },
+      "menuCamDrift": 0,
+      "pass": true
+    },
+    "02-left-road-entry-march": {
+      "tick": 190,
+      "deployEnd": 5249,
+      "stillEntering": true,
+      "frEnteredCompanies": 5,
+      "overlaps": 0,
+      "camera": {
+        "distance": 85,
+        "desired": 85,
+        "x": 680,
+        "y": 4000,
+        "quality": 0,
+        "yaw": 0
+      },
+      "pass": true
+    },
+    "03-entry-override-order": {
+      "targetKey": "company29",
+      "targetName": "第10胸甲骑兵团",
+      "tick": 397,
+      "deployEnd": 5249,
+      "anyStillEntering": false,
+      "playerCmdCount": 1,
+      "stillDuringGlobalEntry": true,
+      "movedDist": 664.6,
+      "xAfter": 1693.0825244263538,
+      "yAfter": 4167.312895097828,
+      "pass": true
+    },
+    "04-click-select-and-unit-dock": {
+      "skipBtnHidden": true,
+      "tick": 507,
+      "deployEnd": 414,
+      "anyEntering": false,
+      "clickCamDrift": 0.113,
+      "topbarHeight": 50,
+      "cardSize": "76x94",
+      "truncatedCount": 0,
+      "pausedRunCheck": {
+        "pausePressed": true,
+        "activeSpeeds": 0,
+        "runBtnActive": true,
+        "detailHasSprint": true
+      },
+      "pass": true
+    },
+    "05-right-drag-3d-ghost": {
+      "rulerDefault": "3 支编阵 · 3 排 × 122 列 · 总正面 231 米",
+      "rulerRotated": "3 支编阵 · 3 排 × 121 列 · 总正面 231 米",
+      "yawDeltaRad": 1.35,
+      "defaultYawPrecision": {
+        "maxCenterPx": 9.32,
+        "maxAngleDeg": 0,
+        "maxFrontagePct": 0.66
+      },
+      "rotatedYawPrecision": {
+        "maxCenterPx": 9.45,
+        "maxAngleDeg": 1.562,
+        "maxFrontagePct": 3.49
+      },
+      "pass": true
+    },
+    "06-volley-smoke-and-cannon": {
+      "tick": 3796,
+      "activeSmoke": 1351,
+      "dead": [
+        26,
+        33
+      ],
+      "rounds": 0,
+      "peakSmoke": 1436,
+      "visibleFr06": 3,
+      "visibleCo06": 3,
+      "pass": true
+    },
+    "07-sandbox-3d-deploy": {
+      "dialogsOpen": 0,
+      "topbarHeight": 48,
+      "topbarScrollOverflow": false,
+      "beginBtnUnclipped": true,
+      "drawerWidth": 236,
+      "drawerSelects": 0,
+      "ctrl0": "法:玩家",
+      "ctrl1": "联:AI",
+      "initialUnits": 6,
+      "sandboxGhostRuler": "4 排 × 30 列 · 正面 70 米",
+      "afterPlaceCount": 7,
+      "afterEraseCount": 6,
+      "beforeLaunchCount": 7,
+      "pass": true
+    },
+    "08-sandbox-instant-battle": {
+      "launchInstant": {
+        "deployEnd": 0,
+        "controller": [
+          "player",
+          "ai"
+        ],
+        "paused": false,
+        "skipHidden": true,
+        "resetVisible": true
+      },
+      "sbBattle8s": {
+        "tick": 255,
+        "paused": false,
+        "activeSmoke": 1211,
+        "deadTotal": 5,
+        "dead": [
+          5,
+          0
+        ],
+        "alive": [
+          270,
+          155
+        ]
+      },
+      "afterReset": {
+        "drawerVisible": true,
+        "restoredUnits": 7
+      },
+      "pass": true
+    },
+    "09-grand-scale-3600": {
+      "scale": 3600,
+      "totalUnits": 3600,
+      "aliveTotal": 3581,
+      "frames": 149,
+      "avgFps": 60,
+      "avgFrameMs": 16.67,
+      "p99FrameMs": 17,
+      "avgDrawCalls": 70.9,
+      "peakDrawCalls": 73,
+      "activeSmoke": 1557,
+      "pass": true
+    },
+    "10-laptop-1366x768": {
+      "viewport": "1366x768",
+      "topbarHeight": 50,
+      "topbarHitsMast": false,
+      "topbarHitsControls": false,
+      "drawerHitsDetail": false,
+      "paletteHitsDock": false,
+      "overflowingButtons": [],
+      "dockOverflow": false,
+      "viewablePct": 82.23,
+      "pass": true
+    }
+  },
+  "offlinePackage": {
+    "manifestFiles": 46,
+    "manifestBytes": 3194540,
+    "zipBytes": 2171298,
+    "coverWidth": 640,
+    "briefingPortraits": 2,
+    "dockPortraitsChecked": 8,
+    "sandboxPortraitsChecked": 10,
+    "offlineSimTick": 49,
+    "httpErrors": 0,
+    "failedRequests": 0,
+    "consoleErrors": 0
+  },
+  "consoleErrors": [],
+  "highlightVideo": {
+    "path": "docs/shots/R5/r5-battle-highlight.mp4",
+    "clipStartSec": 55.6,
+    "durationSec": 17,
+    "bytes": 2440616
+  },
+  "finishedAt": "2026-11-29T01:53:53.564Z"
+}

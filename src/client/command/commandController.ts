@@ -4,11 +4,13 @@ import type {
     OverlayAttackOrder,
     OverlayGhostFormation,
     OverlayMoveOrder,
+    OverlaySoldierMarker,
+    OverlaySoldierTone,
     OverlayUnitBox,
 } from '../renderer3d/tacticalOverlay3d';
 import type { Footprint, UnitView } from '../../sim/formationSnapshot';
 import type { Command } from '../../sim/commands';
-import type { Faction, Formation } from '../../sim/arenaTypes';
+import type { Company, Faction, Formation } from '../../sim/arenaTypes';
 import type { SimWorld } from '../../sim/world';
 import { unitTypes } from '../../sim/units/unitTypes';
 import {
@@ -618,11 +620,22 @@ export class CommandController implements CommandBridge {
 
         const world = this.getWorld?.() ?? this.worldRef;
         const overlayUnits: OverlayUnitBox[] = [];
+        const soldierMarkers: OverlaySoldierMarker[] = [];
         const activeAttackTargets = new Set<string>();
 
         for (const p of this.paths.values()) {
             if (p.kind === 'attack' && p.targetKey) activeAttackTargets.add(p.targetKey);
         }
+
+        const pushCompanySoldiers = (c: Company | undefined, tone: OverlaySoldierTone) => {
+            if (!c || c.alive <= 0 || c.status === 'gone') return;
+            for (let i = 0; i < c.members.length; i++) {
+                const s = c.members[i];
+                if (s.hp <= 0 || s.escaped) continue;
+                const radius = s.kind === 'field_cannon' ? 0.92 : s.kind === 'cuirassier' ? 0.56 : 0.34;
+                soldierMarkers.push({ x: s.x, y: s.y, radius, tone });
+            }
+        };
 
         for (const u of this.units) {
             if (u.condition === 'gone' || u.alive <= 0) continue;
@@ -632,11 +645,31 @@ export class CommandController implements CommandBridge {
             const attackTarget = activeAttackTargets.has(u.key);
             if (!selected && !inspected && !hovered && !attackTarget) continue;
 
+            const owned = this.isOwned(u);
+            const tone: OverlaySoldierTone =
+                owned && inspected ? 'inspected' :
+                selected ? 'selected' :
+                attackTarget ? 'enemyTarget' :
+                !owned && (hovered || inspected) ? 'enemyHover' :
+                'hovered';
+
+            if (world) {
+                if (u.unitKind === 'battalion') {
+                    const bat = world.battalions[u.id];
+                    if (bat) {
+                        for (const cid of bat.companies) pushCompanySoldiers(world.companies[cid], tone);
+                        for (const cid of bat.skirmishers) pushCompanySoldiers(world.companies[cid], tone);
+                    }
+                } else {
+                    pushCompanySoldiers(world.companies[u.id], tone);
+                }
+            }
+
             const box = this.computeMainAndSkirmisherBoxes(u, world);
             overlayUnits.push({
                 key: u.key,
                 faction: u.faction,
-                owned: this.isOwned(u),
+                owned,
                 selected,
                 inspected,
                 hovered,
@@ -724,6 +757,7 @@ export class CommandController implements CommandBridge {
 
         this.arena.overlay3d.update({
             units: overlayUnits,
+            soldierMarkers,
             moveOrders,
             attackOrders,
             ghosts,
@@ -777,45 +811,82 @@ export class CommandController implements CommandBridge {
     private computeMainAndSkirmisherBoxes(u: UnitView, world: SimWorld | null): {
         x: number; y: number; heading: number; width: number; depth: number; skirmishers: Footprint[];
     } {
-        if (u.unitKind !== 'battalion' || !world) {
+        if (!u.footprints.length) {
             return { x: u.x, y: u.y, heading: u.heading, width: u.width, depth: u.depth, skirmishers: [] };
         }
-        const bat = world.battalions[u.id];
-        if (!bat || !bat.skirmishers.length) {
-            return { x: u.x, y: u.y, heading: u.heading, width: u.width, depth: u.depth, skirmishers: [] };
+        let mainParts: readonly Footprint[] = u.footprints;
+        let skirmishers: Footprint[] = [];
+        if (u.unitKind === 'battalion' && world) {
+            const bat = world.battalions[u.id];
+            const lineCount = bat && bat.skirmishers.length
+                ? bat.companies.filter(cid => {
+                    const c = world.companies[cid];
+                    return c && c.alive > 0 && c.status !== 'gone';
+                }).length
+                : 0;
+            if (lineCount > 0 && u.footprints.length > lineCount) {
+                mainParts = u.footprints.slice(0, lineCount);
+                skirmishers = u.footprints.slice(lineCount);
+            }
         }
-
-        const lineCount = bat.companies.filter(cid => {
-            const c = world.companies[cid];
-            return c && c.alive > 0 && c.status !== 'gone';
-        }).length;
-        if (!lineCount || u.footprints.length <= lineCount) {
-            return { x: u.x, y: u.y, heading: u.heading, width: u.width, depth: u.depth, skirmishers: [] };
+        if (mainParts.length === 1) {
+            const p = mainParts[0];
+            return {
+                x: p.x,
+                y: p.y,
+                heading: p.heading,
+                width: Math.max(24, p.width),
+                depth: Math.max(24, p.depth),
+                skirmishers,
+            };
         }
-
-        // formationSnapshot puts [...b.companies, ...b.skirmishers] in order
-        const mainParts = u.footprints.slice(0, lineCount);
-        const skirmishers = u.footprints.slice(lineCount);
-        const cx = mainParts.reduce((s, p) => s + p.x, 0) / mainParts.length;
-        const cy = mainParts.reduce((s, p) => s + p.y, 0) / mainParts.length;
-        const hx = mainParts.reduce((s, p) => s + Math.cos(p.heading), 0) / mainParts.length;
-        const hy = mainParts.reduce((s, p) => s + Math.sin(p.heading), 0) / mainParts.length;
-        const heading = Math.atan2(hy, hx);
-
-        let hw = 0, hd = 0;
+        // Keep the primary cohesive cluster around anchor (nearest to u.x, u.y); split detached companies (>380px) into lightweight secondary outlines
+        const anchor = [...mainParts].sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
+        const tightParts: Footprint[] = [];
         for (const p of mainParts) {
-            const dx = p.x - cx, dy = p.y - cy, a = p.heading - heading;
-            const cos = Math.abs(Math.cos(a)), sin = Math.abs(Math.sin(a));
-            hw = Math.max(hw, Math.abs(-dx * Math.sin(heading) + dy * Math.cos(heading)) + (p.width * cos + p.depth * sin) * 0.5);
-            hd = Math.max(hd, Math.abs(dx * Math.cos(heading) + dy * Math.sin(heading)) + (p.depth * cos + p.width * sin) * 0.5);
+            if (Math.hypot(p.x - anchor.x, p.y - anchor.y) <= 380) tightParts.push(p);
+            else skirmishers.push(p);
         }
+        if (!tightParts.length) tightParts.push(anchor);
+        if (tightParts.length === 1) {
+            const p = tightParts[0];
+            return {
+                x: p.x,
+                y: p.y,
+                heading: p.heading,
+                width: Math.max(24, p.width),
+                depth: Math.max(24, p.depth),
+                skirmishers,
+            };
+        }
+        const hx = tightParts.reduce((s, p) => s + Math.cos(p.heading), 0) / tightParts.length;
+        const hy = tightParts.reduce((s, p) => s + Math.sin(p.heading), 0) / tightParts.length;
+        const heading = Math.atan2(hy, hx);
+        const cosH = Math.cos(heading), sinH = Math.sin(heading);
+
+        let minLat = Infinity, maxLat = -Infinity, minDep = Infinity, maxDep = -Infinity;
+        for (const p of tightParts) {
+            const dx = p.x - anchor.x, dy = p.y - anchor.y;
+            const lat = -dx * sinH + dy * cosH;
+            const dep = dx * cosH + dy * sinH;
+            const a = p.heading - heading;
+            const cos = Math.abs(Math.cos(a)), sin = Math.abs(Math.sin(a));
+            const halfW = (p.width * cos + p.depth * sin) * 0.5;
+            const halfD = (p.depth * cos + p.width * sin) * 0.5;
+            minLat = Math.min(minLat, lat - halfW);
+            maxLat = Math.max(maxLat, lat + halfW);
+            minDep = Math.min(minDep, dep - halfD);
+            maxDep = Math.max(maxDep, dep + halfD);
+        }
+        const midLat = (minLat + maxLat) * 0.5;
+        const midDep = (minDep + maxDep) * 0.5;
 
         return {
-            x: cx,
-            y: cy,
+            x: anchor.x - sinH * midLat + cosH * midDep,
+            y: anchor.y + cosH * midLat + sinH * midDep,
             heading,
-            width: Math.max(24, hw * 2),
-            depth: Math.max(24, hd * 2),
+            width: Math.max(24, maxLat - minLat),
+            depth: Math.max(24, maxDep - minDep),
             skirmishers,
         };
     }
