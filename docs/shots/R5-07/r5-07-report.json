@@ -5,15 +5,15 @@
     "200 art/vfx/muzzle_atlas.png"
   ],
   "musketPlan": {
-    "score": 23.207526392257478,
+    "score": 21.90796960610379,
     "volleyTick": 3918,
-    "aftermathTick": 4032,
+    "aftermathTick": 4011,
     "volleyCount": 18,
-    "cx": 7952.215345960881,
-    "cy": 4002.210691721378,
-    "span": 775.8494721548504,
+    "cx": 7927.625771343866,
+    "cy": 4009.5006528347812,
+    "span": 801.8406078779242,
     "f0Count": 187,
-    "f1Count": 49,
+    "f1Count": 51,
     "nearbyNow": 0,
     "width": 16000,
     "height": 8000
@@ -22,15 +22,15 @@
     "tick": 3918,
     "zoom": 70,
     "firesNow": 18,
-    "frNow": 68,
+    "frNow": 100,
     "coNow": 57,
-    "activeSmoke": 1045
+    "activeSmoke": 1065
   },
   "aftermathVerified": {
-    "tick": 4032,
+    "tick": 4011,
     "frNow": 186,
-    "coNow": 122,
-    "activeSmoke": 1109
+    "coNow": 57,
+    "activeSmoke": 959
   },
   "artilleryPlan": {
     "score": -243.3790735178108,
@@ -54,7 +54,7 @@
   "artilleryVerified": {
     "tick": 2287,
     "zoom": 66,
-    "activeSmoke": 411
+    "activeSmoke": 520
   },
   "perf3600": {
     "scale": 3600,
@@ -62,19 +62,19 @@
     "avgFps": 60,
     "avgFrameMs": 16.67,
     "p95FrameMs": 16.8,
-    "avgDrawCalls": 69.8,
-    "avgSmoke": 1459,
-    "peakSmoke": 1502
+    "avgDrawCalls": 70,
+    "avgSmoke": 1464,
+    "peakSmoke": 1510
   },
   "perf6000": {
     "scale": 6000,
     "totalUnits": 6000,
-    "avgFps": 60,
-    "avgFrameMs": 16.67,
+    "avgFps": 60.01,
+    "avgFrameMs": 16.66,
     "p95FrameMs": 16.8,
     "avgDrawCalls": 69.3,
-    "avgSmoke": 1870,
-    "peakSmoke": 1944
+    "avgSmoke": 1807,
+    "peakSmoke": 1925
   },
   "consoleErrors": 0,
   "httpErrors": 0

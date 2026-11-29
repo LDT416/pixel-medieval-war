@@ -115,9 +115,9 @@ async function main() {
         });
         if (fireHistory.length > 165) fireHistory.shift();
 
-        if (fireHistory.length >= 120) {
-          // Search aftermath around 3.6s~4.4s after past volley where no distracting stray shots occur
-          const past = fireHistory[fireHistory.length - 115];
+        if (fireHistory.length >= 100) {
+          // Search aftermath around ~3.1s after past volley (when richer directional smoke gracefully thins out)
+          const past = fireHistory[fireHistory.length - 94];
           if (past.events.length >= 16) {
             let bestCluster = null;
             for (const ev of past.events) {
