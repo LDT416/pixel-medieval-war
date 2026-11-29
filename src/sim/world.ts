@@ -20,6 +20,7 @@ import {MarchRoutes} from './marchRoutes';
 import { SpatialHash } from './spatialHash';
 import { Director } from './aiDirector';
 import { LegacyDirector } from './legacyDirector';
+import { BaselineDirector } from './ai/baselineDirector';
 import { prepareDeployment, marchDeployment, finishAllDeployments, type BattlePlan } from './deployment';
 import { CampaignLogistics } from './campaignLogistics';
 import { CampaignObjectives } from './campaignObjectives';
@@ -170,6 +171,7 @@ export class SimWorld {
     rearGuard:[number|null,number|null]=[null,null];
     plans!: [BattlePlan,BattlePlan];
     private legacy?: LegacyDirector;
+    private baseline?: BaselineDirector;
     lostSectors:boolean[][]=[[],[]];
     readonly noAssault:[boolean,boolean]=[false,false];
     charges:{tick:number;company:number;target:number;fresh:boolean;outcome:'break'|'repulsed'|'melee'}[]=[];
@@ -203,7 +205,7 @@ export class SimWorld {
     wind?: EnvironmentWind = createDefaultWind();
     weather: Weather = 'clear'; posture: [Posture, Posture] = ['attack', 'defend']; layout!: Layout;
     reinforcement: Reinforcement | null = null; openingOdds = .5;
-    constructor(scale: Scale = 1200, seed = 1815, readonly legacySide:Faction|null=null) { this.reset(scale, seed); }
+    constructor(scale: Scale = 1200, seed = 1815, readonly legacySide:Faction|null=null, readonly baselineSide:Faction|null=null) { this.reset(scale, seed); }
 
     reset(scale: Scale = this.scale, seed = this.seed, scenario:Scenario=freshScenario()) {
         if (!simulationScales.includes(scale)) throw new RangeError('Unsupported army scale');
@@ -276,6 +278,16 @@ export class SimWorld {
             this.legacy.cannonadeEnd[this.legacySide]+=this.deployEnd;
             this.legacy.guardAt[this.legacySide]+=this.deployEnd;
             this.rng.state=next;
+        }
+        if(this.baselineSide!==null){
+            const next=this.rng.state;
+            this.baseline=new BaselineDirector();this.baseline.reset(this);
+            if(this.weather==='fog'){
+                this.baseline.cannonadeEnd[this.baselineSide]=Math.min(this.baseline.cannonadeEnd[this.baselineSide],this.deployEnd+300);
+            }
+            this.rng.state=next;
+        }else{
+            this.baseline=undefined;
         }
         this.logistics.reset(this);this.objectives.reset();
         this.hash.rebuild([]);
@@ -591,6 +603,7 @@ export class SimWorld {
             this.sight.scan(this);
             this.director.update(this);
             if(this.legacy && this.legacySide!==null && this.controller[this.legacySide]==='ai' && !this.broken[this.legacySide])this.legacy.army(this,this.legacySide);
+            if(this.baseline && this.baselineSide!==null && this.controller[this.baselineSide]==='ai' && !this.broken[this.baselineSide])this.baseline.updateSide(this,this.baselineSide);
         }else if(this.tick<=this.deployEnd && this.tick%30===1 && this.winner===null){
             this.sight.scan(this);
         }

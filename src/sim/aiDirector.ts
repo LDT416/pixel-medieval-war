@@ -27,7 +27,7 @@ export class Director {
         }
     }
     update(w: SimWorld) {
-        for (const f of [0, 1] as const) if (w.controller[f] === 'ai' && !w.broken[f] && w.legacySide!==f){
+        for (const f of [0, 1] as const) if (w.controller[f] === 'ai' && !w.broken[f] && w.legacySide!==f && w.baselineSide!==f){
             if((w.tick-w.deployEnd-1)%300===0)this.plan.review(w,f);
             this.army(w,f);
         }
