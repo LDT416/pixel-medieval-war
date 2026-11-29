@@ -49,17 +49,30 @@ async function loadArt() {
         const drop = i >= 12;
         const scorch = i >= 4 && i < 8; // 额外焦黑弹坑变体，给榴弹/重炮爆炸使用
         const path = new Path2D();
-        for (let j = 0; j < 40; j++) {
-            const a = (j / 40) * Math.PI * 2;
-            const r = (drop ? 12 : scorch ? 24 : 21) + rng.next() * (drop ? 3 : 5) + Math.sin(a * 3 + i) * 2.7;
+        for (let j = 0; j < 44; j++) {
+            const a = (j / 44) * Math.PI * 2;
+            const rays = scorch || crater ? Math.sin(a * 7 + i * 1.9) * 3.8 + Math.cos(a * 11 - i) * 2.4 : Math.sin(a * 3 + i) * 2.7;
+            const baseR = drop ? 12 : scorch ? 19 : crater ? 18 : 21;
+            const r = Math.max(6, baseR + rng.next() * (drop ? 3 : 5) + rays);
             const x = Math.cos(a) * r;
-            const y = Math.sin(a) * r * (scorch ? 0.92 : 0.78);
+            const y = Math.sin(a) * r * (scorch ? 0.88 : 0.78);
             if (!j) path.moveTo(x, y);
             else path.lineTo(x, y);
         }
         path.closePath();
-        c.fillStyle = crater ? '#59422b' : scorch ? '#3d2c1e' : drop ? '#a22224' : '#57151d';
-        c.fill(path);
+        if (scorch || crater) {
+            // Soft radial scorched soot halo so explosions never leave a sharp dark-brown circle disc
+            c.fillStyle = crater ? 'rgba(89, 66, 43, 0.42)' : 'rgba(61, 44, 30, 0.44)';
+            c.fill(path);
+            c.save();
+            c.scale(0.62, 0.62);
+            c.fillStyle = crater ? 'rgba(72, 52, 34, 0.72)' : 'rgba(46, 33, 22, 0.76)';
+            c.fill(path);
+            c.restore();
+        } else {
+            c.fillStyle = drop ? '#a22224' : '#57151d';
+            c.fill(path);
+        }
         c.save();
         c.clip(path);
         for (let j = 0; j < 110; j++) {

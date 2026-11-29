@@ -65,6 +65,8 @@ const requiredAssets = [
   'art/portrait_field_cannon.webp',
   'art/soldiers/regiments.json',
   'art/soldiers/regiments.png',
+  'art/vfx/smoke_atlas.png',
+  'art/vfx/muzzle_atlas.png',
 ];
 
 for (const rel of requiredAssets) {

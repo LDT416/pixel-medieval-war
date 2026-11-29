@@ -176,7 +176,12 @@ export class ArenaRenderer3d {
 
     static async create(canvas: HTMLCanvasElement) {
         const arena = new ArenaRenderer3d(canvas);
-        [arena.gore] = await Promise.all([GoreSystem.create(arena.scene, arena.lights), arena.terrain.load(), arena.standees.ready]);
+        [arena.gore] = await Promise.all([
+            GoreSystem.create(arena.scene, arena.lights),
+            arena.terrain.load(),
+            arena.standees.ready,
+            arena.smoke.ready,
+        ]);
         return arena;
     }
 

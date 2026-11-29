@@ -1,0 +1,81 @@
+{
+  "glInfo": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4080 Laptop GPU (0x000027E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "loadedVfx": [
+    "200 art/vfx/smoke_atlas.png",
+    "200 art/vfx/muzzle_atlas.png"
+  ],
+  "musketPlan": {
+    "score": 23.207526392257478,
+    "volleyTick": 3918,
+    "aftermathTick": 4032,
+    "volleyCount": 18,
+    "cx": 7952.215345960881,
+    "cy": 4002.210691721378,
+    "span": 775.8494721548504,
+    "f0Count": 187,
+    "f1Count": 49,
+    "nearbyNow": 0,
+    "width": 16000,
+    "height": 8000
+  },
+  "volleyVerified": {
+    "tick": 3918,
+    "zoom": 70,
+    "firesNow": 18,
+    "frNow": 68,
+    "coNow": 57,
+    "activeSmoke": 1045
+  },
+  "aftermathVerified": {
+    "tick": 4032,
+    "frNow": 186,
+    "coNow": 122,
+    "activeSmoke": 1109
+  },
+  "artilleryPlan": {
+    "score": -243.3790735178108,
+    "tick": 2287,
+    "fireTick": 2287,
+    "burstTick": 2284,
+    "fireAgeTicks": 0,
+    "burstAgeTicks": 3,
+    "bx": 6409.3361299012995,
+    "by": 4571.289419284359,
+    "fx": 6405.607375043828,
+    "fy": 4291.935229935276,
+    "companyId": 1,
+    "compCx": 6407.840930645903,
+    "compCy": 4494.305946344053,
+    "dist": 279.3790735178108,
+    "nearUnits": 2,
+    "width": 16000,
+    "height": 8000
+  },
+  "artilleryVerified": {
+    "tick": 2287,
+    "zoom": 66,
+    "activeSmoke": 411
+  },
+  "perf3600": {
+    "scale": 3600,
+    "totalUnits": 3600,
+    "avgFps": 60,
+    "avgFrameMs": 16.67,
+    "p95FrameMs": 16.8,
+    "avgDrawCalls": 69.8,
+    "avgSmoke": 1459,
+    "peakSmoke": 1502
+  },
+  "perf6000": {
+    "scale": 6000,
+    "totalUnits": 6000,
+    "avgFps": 60,
+    "avgFrameMs": 16.67,
+    "p95FrameMs": 16.8,
+    "avgDrawCalls": 69.3,
+    "avgSmoke": 1870,
+    "peakSmoke": 1944
+  },
+  "consoleErrors": 0,
+  "httpErrors": 0
+}

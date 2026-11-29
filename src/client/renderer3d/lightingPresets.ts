@@ -354,16 +354,16 @@ export class BattlefieldLight {
             }
             if (p.intensity < light.intensity) light = p;
         }
-        light.position.set(x, y + 1.38, z);
-        light.distance = big ? 10.5 : 5.0;
-        const modeScale = this.activePreset === 'golden' && this.timeOfDay === 'noon' ? 0.85 : 1.05;
-        // 收敛火炮闪光峰值，防止把像素炮手、炮架与前方地面步兵冲成死白“荷包蛋”
-        light.intensity = Math.max(light.intensity, (big ? 22 : 5.5) * modeScale);
+        light.position.set(x, y + 1.32, z);
+        light.distance = big ? 7.8 : 3.8;
+        const modeScale = this.activePreset === 'golden' && this.timeOfDay === 'noon' ? 0.85 : 1.0;
+        // R5-07: 收敛枪炮瞬时点光源峰值并加快消退，杜绝草地与士兵局部过曝死白
+        light.intensity = Math.max(light.intensity, (big ? 12.0 : 2.8) * modeScale);
     }
 
     update(target: T.Vector3, distance: number, aspect: number, dt: number) {
         for (const p of this.flashes) {
-            p.intensity *= Math.exp(-dt * 15);
+            p.intensity *= Math.exp(-dt * 22);
             if (p.intensity < 0.02) p.intensity = 0;
         }
         const maxShadowRadius = distance > 280 ? 255 : 160;
