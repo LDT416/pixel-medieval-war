@@ -20,7 +20,7 @@ export function activeCompanies(w: SimWorld, b: Battalion): Company[] {
     const out: Company[] = [];
     for (const id of b.companies) {
         const c = w.companies[id];
-        if (c && c.alive > 0 && c.status !== 'rout' && c.status !== 'gone') out.push(c);
+        if (c && c.battalion === b.id && c.alive > 0 && c.status !== 'rout' && c.status !== 'gone') out.push(c);
     }
     return out;
 }
@@ -167,6 +167,19 @@ export function pickBattalionTarget(w: SimWorld, b: Battalion, comps: Company[])
         const score = (d + Math.abs(o.y - b.y) * 0.85 + offAxisPen) * pen + sticky;
         if (score < bestScore) {
             bestScore = score; bestDist = d; bestBat = null; bestComp = o;
+        }
+    }
+    // 若正面扇区完全找不到任何可见敌军（残局双方错身而过），兜底搜索全场最近可见敌营，避免双方背对背发呆至超时
+    if (!bestBat && !bestComp) {
+        for (const eb of w.battalions) {
+            if (eb.faction === b.faction) continue;
+            const eComps = activeCompanies(w, eb);
+            if (!eComps.length) continue;
+            const d = dist(b, eb);
+            if (d > reach) continue;
+            const seenComp = eComps.find(ec => anySees(ec));
+            if (!seenComp) continue;
+            if (d < bestScore) { bestScore = d; bestDist = d; bestBat = eb; bestComp = seenComp; }
         }
     }
     return {battalion: bestBat, company: bestComp, d: bestDist};

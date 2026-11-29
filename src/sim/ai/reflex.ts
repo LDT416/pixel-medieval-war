@@ -316,7 +316,7 @@ export function stepCompanyReflexes(w: SimWorld, c: Company): ReflexStepResult {
 
     // 优先级 6A：K5 躲避炮火（跪下降低身高、纵队改横队、700px 内出现敌步骑立即起立）
     if (isFoot) {
-        stepK5ArtilleryDodge(w, c);
+        stepK5ArtilleryDodge(w, c, nearestEnemyDist);
     }
 
     // 优先级 6B：K2 让路与归位（低优先级驻守/预备连为高优先级推进/冲锋/挂车炮兵让出通道，通过后 300 帧内归位）
@@ -743,7 +743,7 @@ export function notifyArtilleryLanding(w: SimWorld, shooterFaction: 0 | 1, x: nu
 }
 
 /** K5 躲避炮火：90 帧内 120px 落弹或被炮击、700px 无敌步骑、hold 状态 -> 全连跪下 & 纵队变横队；敌入 700px 立刻起立。 */
-function stepK5ArtilleryDodge(w: SimWorld, c: Company) {
+function stepK5ArtilleryDodge(w: SimWorld, c: Company, nearestEnemyDist: number) {
     if (!initiativeEnabled(w, c, 'k5DodgeArtillery')) return;
     const ducking = c.artilleryDuckUntil > w.tick;
     const recentThreat = w.tick - c.artilleryThreatAt <= REFLEX.k5ArtilleryWindow;
@@ -784,10 +784,10 @@ function stepK5ArtilleryDodge(w: SimWorld, c: Company) {
         setFormation(w, c, 'line');
     }
 
-    // AI 部队若附近 300px 内有反斜面且冷却允许，触发 K3 退到反斜面
+    // AI 部队若附近 300px 内有反斜面、900px 内无任何敌军且冷却允许，触发 K3 退到反斜面
     if (w.controller[c.faction] === 'ai' && initiativeEnabled(w, c, 'k3SeekTerrain') && w.layout.ridgeOwner === c.faction) {
         if (c.battalion < 0) {
-            stepK3CompanySeekTerrain(w, c, 9999, 300, true);
+            stepK3CompanySeekTerrain(w, c, nearestEnemyDist, 300, true);
         }
     }
 }
