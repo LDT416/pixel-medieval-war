@@ -41,6 +41,17 @@ export function updateCompanyIntruders(w: SimWorld, c: Company) {
     }
 
     const radius = Math.max(companyHalfWidth(c), c.ranks * 16) + SOLDIER_AI.intruderPad + 16;
+    // 快速距离剪枝：若 320px 内无敌连且无近战受击记录，无需扫空间哈希
+    let nearEnemy = false;
+    const quickR = radius + 160;
+    const quickR2 = quickR * quickR;
+    for (const o of w.companies) {
+        if (o.faction === c.faction || o.alive <= 0 || o.status === 'gone' || o.line === 5) continue;
+        const dx = o.x - c.x, dy = o.y - c.y;
+        if (dx * dx + dy * dy <= quickR2) { nearEnemy = true; break; }
+    }
+    if (!nearEnemy && !c.intruderHandlers?.size) return;
+
     const intruders: Soldier[] = [];
     const byEnemyComp = new Map<number, Soldier[]>();
     w.hash.visit(c.x, c.y, radius, o => {
@@ -231,6 +242,17 @@ export function pickFreeFireTarget(w: SimWorld, u: Soldier, c: Company): Soldier
         if (isSkirm) return true;
         return (dx * fx + dy * fy) / Math.max(1, d) >= minCos;
     };
+
+    // 快速剪枝：若本连周围 360px 内无任何敌连且非来复枪兵，200px 局部哈希必为空，直接 O(1) 返回
+    if (c.variant !== 'rifles') {
+        let anyClose = false;
+        for (const oc of w.companies) {
+            if (oc.faction === c.faction || oc.alive <= 0 || oc.status === 'gone' || oc.line === 5) continue;
+            const dx = oc.x - c.x, dy = oc.y - c.y;
+            if (dx * dx + dy * dy <= 360 * 360) { anyClose = true; break; }
+        }
+        if (!anyClose) return null;
+    }
 
     let prio1: Soldier | null = null, prio1D: number = SOLDIER_AI.priorityChargeDist;
     let prio2: Soldier | null = null, prio2D: number = SOLDIER_AI.priorityCloseDist;

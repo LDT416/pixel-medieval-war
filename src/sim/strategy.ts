@@ -180,10 +180,12 @@ export function advance(w: SimWorld, u: Soldier) {
     let tx=c.x-lat*c.hy-dep*c.hx+u.jx, ty=c.y+lat*c.hx-dep*c.hy+u.jy;
     if(!parking && c.line===6 && layout.farm)[tx,ty]=courtyard(c,u.slot);
 
-    // R6-02 个体决策（I1/I2/I4，分 6 帧轮询，单独计入 profile.soldierAI）
-    const sAiStart = w.profile ? performance.now() : 0;
-    stepSoldierAI(w, u, c, tx, ty);
-    if (w.profile) w.profile.soldierAI = (w.profile.soldierAI ?? 0) + (performance.now() - sAiStart);
+    // R6-02 个体决策（I1/I2/I4，严格按 (w.tick + u.id) % 6 分帧轮询，单独计入 profile.soldierAI）
+    if ((w.tick + u.id) % SOLDIER_AI.pollMod === 0) {
+        const sAiStart = w.profile ? performance.now() : 0;
+        stepSoldierAI(w, u, c, tx, ty);
+        if (w.profile) w.profile.soldierAI = (w.profile.soldierAI ?? 0) + (performance.now() - sAiStart);
+    }
 
     if ((c.engaged || u.foe >= 0 || (u.intruderFoe !== undefined && u.intruderFoe >= 0) || (w.tick + u.id) % 6 === 0) && meleeStep(w, u, c, tx, ty)) return;
 

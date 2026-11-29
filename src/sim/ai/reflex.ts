@@ -388,12 +388,16 @@ export function stepCompanyReflexes(w: SimWorld, c: Company): ReflexStepResult {
 
 /** 每帧极轻量检查等待近距齐射的连（K6/K7）与 K5 躲炮起立（敌步骑进入 700px 立即起立）。 */
 export function tickUrgentCloseVolley(w: SimWorld) {
+    const checkDuck = w.tick % 3 === 0;
     for (const c of w.companies) {
-        if (c.artilleryDuckUntil > w.tick && c.alive > 0 && c.status !== 'rout' && c.status !== 'gone') {
-            const enemyClose700 = w.companies.some(o =>
-                o.faction !== c.faction && o.alive > 0 && o.status !== 'rout' && o.status !== 'gone' && o.line !== 5 && !isArtillery(o) &&
-                dist(c, o) <= REFLEX.k5EnemySafeDist + 30
-            );
+        if (checkDuck && c.artilleryDuckUntil > w.tick && c.alive > 0 && c.status !== 'rout' && c.status !== 'gone') {
+            const safeR2 = (REFLEX.k5EnemySafeDist + 30) ** 2;
+            let enemyClose700 = false;
+            for (const o of w.companies) {
+                if (o.faction === c.faction || o.alive <= 0 || o.status === 'rout' || o.status === 'gone' || o.line === 5 || isArtillery(o)) continue;
+                const dx = o.x - c.x, dy = o.y - c.y;
+                if (dx * dx + dy * dy <= safeR2) { enemyClose700 = true; break; }
+            }
             if (enemyClose700 || c.order !== 'hold' || c.engaged) {
                 c.artilleryDuckUntil = 0;
                 for (const u of c.members) {
@@ -741,25 +745,33 @@ export function notifyArtilleryLanding(w: SimWorld, shooterFaction: 0 | 1, x: nu
 /** K5 躲避炮火：90 帧内 120px 落弹或被炮击、700px 无敌步骑、hold 状态 -> 全连跪下 & 纵队变横队；敌入 700px 立刻起立。 */
 function stepK5ArtilleryDodge(w: SimWorld, c: Company) {
     if (!initiativeEnabled(w, c, 'k5DodgeArtillery')) return;
+    const ducking = c.artilleryDuckUntil > w.tick;
+    const recentThreat = w.tick - c.artilleryThreatAt <= REFLEX.k5ArtilleryWindow;
+    if (!ducking && !recentThreat) return;
 
-    const enemyClose700 = w.companies.some(o =>
-        o.faction !== c.faction && o.alive > 0 && o.status !== 'rout' && o.status !== 'gone' && o.line !== 5 && !isArtillery(o) &&
-        dist(c, o) <= REFLEX.k5EnemySafeDist
-    );
+    const safeR2 = REFLEX.k5EnemySafeDist * REFLEX.k5EnemySafeDist;
+    let enemyClose700 = false;
+    for (const o of w.companies) {
+        if (o.faction === c.faction || o.alive <= 0 || o.status === 'rout' || o.status === 'gone' || o.line === 5 || isArtillery(o)) continue;
+        const dx = o.x - c.x, dy = o.y - c.y;
+        if (dx * dx + dy * dy <= safeR2) { enemyClose700 = true; break; }
+    }
 
     // 敌步骑进入 700px 或不再 hold/已白刃 -> 立即起立解除躲炮跪姿（远快于 60 帧）
-    if (c.artilleryDuckUntil > w.tick) {
+    if (ducking) {
         if (enemyClose700 || c.order !== 'hold' || c.engaged) {
             c.artilleryDuckUntil = 0;
             for (const u of c.members) {
-                if (u.hp > 0 && u.kneelUntil > w.tick) u.kneelUntil = 0;
+                if (u.hp > 0 && u.kneelUntil > w.tick) {
+                    u.kneelUntil = 0;
+                    if (u.pose === 'kneel') u.pose = 'stand';
+                }
             }
             return;
         }
     }
 
-    if (c.order !== 'hold' || c.engaged || enemyClose700 || Math.hypot(c.vx, c.vy) > 18) return;
-    if (w.tick - c.artilleryThreatAt > REFLEX.k5ArtilleryWindow) return;
+    if (!recentThreat || c.order !== 'hold' || c.engaged || enemyClose700 || Math.hypot(c.vx, c.vy) > 18) return;
 
     // 满足 K5：全连跪下降低中弹高度（0.55），纵队立即展开横队
     c.artilleryDuckUntil = w.tick + REFLEX.k5KneelDuration;
@@ -850,6 +862,7 @@ function findApproachingHigherPriority(
 
     for (const other of w.companies) {
         if (other === c || other.faction !== c.faction || other.alive <= 0 || other.status === 'rout' || other.status === 'gone' || other.line === 5) continue;
+        if (Math.abs(other.x - c.x) > 460 || Math.abs(other.y - c.y) > 460) continue;
         if (c.battalion >= 0 && other.battalion === c.battalion) continue;
         const p = movePriority(w, other);
         if (p <= myPrio) continue;
