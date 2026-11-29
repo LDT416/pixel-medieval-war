@@ -156,6 +156,10 @@ export interface Battalion {
     terrainSeekAt: number;
     withdrawState?: { origX: number; origY: number; origOrder: Order; targetX: number; targetY: number; reason: string; active: boolean };
     reflexTargetOverride?: { companyId: number; battalionId: number; until: number };
+    losBlockedSince?: number;
+    sidestepGoal?: { x: number; y: number; until: number };
+    lastFiredTick?: number;
+    assaultStartedAt?: number;
 }
 export interface General {
     faction: Faction; name: string; title: string; trait: Trait;

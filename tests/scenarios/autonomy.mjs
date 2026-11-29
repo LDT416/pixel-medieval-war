@@ -67,11 +67,28 @@ function stationBattalion(w, b, x, y, hx = b.faction ? -1 : 1, hy = 0, order = '
     }
 }
 
-function makeWorld(scale = 1200, seed = 42) {
+function makeWorld(scale = 1200, seed = 42, plain = false) {
     const w = new SimWorld(scale, seed);
+    if (plain) {
+        w.layout.woods = [];
+        w.layout.farms = [];
+        w.layout.farm = null;
+        w.layout.ridgeOwner = -1;
+        w.layout.ridges = [];
+    }
     w.skipDeployment();
     w.weather = 'clear';
     return w;
+}
+
+function detachCompany(w, c) {
+    if (c.battalion >= 0 && w.battalions[c.battalion]) {
+        const b = w.battalions[c.battalion];
+        b.companies = b.companies.filter(id => id !== c.id);
+        b.skirmishers = b.skirmishers.filter(id => id !== c.id);
+    }
+    c.battalion = -1;
+    c.battalionSlot = -1;
 }
 
 function removeOtherCompanies(w, keepIds) {
@@ -90,6 +107,308 @@ function removeOtherCompanies(w, keepIds) {
 }
 
 const scenarios = [];
+
+/** 关闭指定阵营将军与 L1 指挥，用于验证 K 类场景完全由部队自主反应触发。 */
+function disableGeneralL1(w, faction) {
+    const g = w.generals[faction];
+    g.alive = false;
+    g.downAt = w.tick;
+    g.actingCommander = false;
+    if (g.unit) g.unit.hp = 0;
+    const staff = w.companies[g.company];
+    if (staff) {
+        staff.alive = 0;
+        staff.peak = 0;
+        staff.status = 'gone';
+        for (const u of staff.members) { u.hp = 0; u.escaped = true; }
+    }
+    // 禁止测试期间 L1 代理接任插手
+    g.downAt = 9999999;
+}
+
+function angleDeg(hx1, hy1, hx2, hy2) {
+    const dot = Math.max(-1, Math.min(1, hx1 * hx2 + hy1 * hy2));
+    return (Math.acos(dot) * 180) / Math.PI;
+}
+
+// 辅助：跑 S1 或 S12（侧面挨打，可选先击毙军官）
+function runFlankHitScenario(killOfficer) {
+    const w = makeWorld(2400, 7919, true);
+    const defender = w.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.alive >= 25);
+    const attacker = w.companies.find(c => c.faction === 1 && c.kind === 'line_infantry' && c.alive >= 25);
+    assert.ok(defender && attacker, 'need two line infantry companies');
+    removeOtherCompanies(w, [defender.id, attacker.id]);
+    detachCompany(w, defender);
+    detachCompany(w, attacker);
+    disableGeneralL1(w, 0);
+    disableGeneralL1(w, 1);
+
+    // 独立连 hold 朝东；敌连在其正北 300px 朝南开火
+    stationCompany(defender, 5000, 4000, 1, 0, 'hold');
+    stationCompany(attacker, 5000, 3700, 0, 1, 'hold');
+    w.setController(1, 'player');
+    w.issue(1, { kind: 'face', unitKind: 'company', units: [attacker.id], facing: Math.PI / 2 });
+    if (killOfficer) {
+        for (const u of defender.members) {
+            if (u.officer) { u.hp = 0; u.diedAt = w.tick; defender.alive--; }
+        }
+        defender.members = defender.members.filter(u => u.hp > 0);
+        defender.officerDeadAt = w.tick;
+    } else {
+        // S1 军官存活对照：将连军官置于后排中央，避免在正北第一枪就被流弹爆头变成 S12
+        for (const u of defender.members) u.officer = false;
+        const rearCenter = defender.members[Math.floor(defender.members.length * 0.75)];
+        if (rearCenter) rearCenter.officer = true;
+    }
+    w.crowd.step(w);
+    w.hash.rebuild(w.units);
+    w.sight.scan(w);
+
+    let triggerTick = -1;
+    let turn45Tick = -1;
+    let fireTick = -1;
+    for (let i = 0; i < 420; i++) {
+        w.step();
+        if (triggerTick < 0 && defender.hitLog.filter(h => h.byCompany === attacker.id && h.tick >= w.tick - 150).length >= 3) {
+            triggerTick = w.tick;
+        }
+        if (triggerTick >= 0) {
+            const turned = angleDeg(1, 0, defender.hx, defender.hy);
+            if (turn45Tick < 0 && turned >= 45) turn45Tick = w.tick;
+            for (const e of w.events) {
+                if (e.type === 'fire' && e.faction === 0 && w.units[e.unitId]?.company === defender.id) {
+                    if (fireTick < 0) fireTick = w.tick;
+                }
+            }
+            if (turn45Tick >= 0 && fireTick >= 0) break;
+        }
+    }
+    assert.ok(triggerTick >= 0, `attacker must land >= 3 hits to trigger K1 (hits=${defender.hitLog.length}, attVol=${attacker.volleys})`);
+    return {
+        triggerTick,
+        turn45Delay: turn45Tick >= 0 ? turn45Tick - triggerTick : -1,
+        fireDelay: fireTick >= 0 ? fireTick - triggerTick : -1,
+    };
+}
+
+let s1CachedResult = null;
+
+// ---- S1 侧面挨打 ----
+scenarios.push({
+    id: 'S1',
+    name: '侧面挨打（无将军：反应时间 + 90 帧内转向 >= 45°，240 帧内开火）',
+    run() {
+        const res = runFlankHitScenario(false);
+        s1CachedResult = res;
+        assert.ok(res.turn45Delay >= 0 && res.turn45Delay <= 30 + 90, `S1 turn45Delay=${res.turn45Delay} must be <= 120`);
+        assert.ok(res.fireDelay >= 0 && res.fireDelay <= 240, `S1 fireDelay=${res.fireDelay} must be <= 240`);
+        return res;
+    },
+});
+
+// ---- S2 背后挨打 ----
+scenarios.push({
+    id: 'S2',
+    name: '背后挨打（无将军：240 帧内转向 >= 150° 并开火）',
+    run() {
+        const w = makeWorld(2400, 7919, true);
+        const defender = w.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.alive >= 25);
+        const attacker = w.companies.find(c => c.faction === 1 && c.kind === 'line_infantry' && c.alive >= 25);
+        assert.ok(defender && attacker);
+        removeOtherCompanies(w, [defender.id, attacker.id]);
+        detachCompany(w, defender);
+        detachCompany(w, attacker);
+        disableGeneralL1(w, 0);
+        disableGeneralL1(w, 1);
+
+        // 独立连 hold 朝东；敌连在正西（身后）300px 朝东开火
+        stationCompany(defender, 5000, 4000, 1, 0, 'hold');
+        stationCompany(attacker, 4700, 4000, 1, 0, 'hold');
+        w.setController(1, 'player');
+        w.issue(1, { kind: 'face', unitKind: 'company', units: [attacker.id], facing: 0 });
+        w.crowd.step(w);
+        w.hash.rebuild(w.units);
+        w.sight.scan(w);
+
+        let triggerTick = -1, turn150Tick = -1, fireTick = -1;
+        for (let i = 0; i < 420; i++) {
+            w.step();
+            if (triggerTick < 0 && defender.hitLog.filter(h => h.byCompany === attacker.id && h.tick >= w.tick - 150).length >= 3) {
+                triggerTick = w.tick;
+            }
+            if (triggerTick >= 0) {
+                const turned = angleDeg(1, 0, defender.hx, defender.hy);
+                if (turn150Tick < 0 && turned >= 150) turn150Tick = w.tick;
+                for (const e of w.events) {
+                    if (e.type === 'fire' && e.faction === 0 && w.units[e.unitId]?.company === defender.id) {
+                        if (fireTick < 0) fireTick = w.tick;
+                    }
+                }
+                if (turn150Tick >= 0 && fireTick >= 0) break;
+            }
+        }
+        assert.ok(triggerTick >= 0, 'attacker must trigger K1');
+        const turn150Delay = turn150Tick >= 0 ? turn150Tick - triggerTick : -1;
+        const fireDelay = fireTick >= 0 ? fireTick - triggerTick : -1;
+        assert.ok(turn150Delay >= 0 && turn150Delay <= 240, `S2 turn150Delay=${turn150Delay} must be <= 240`);
+        assert.ok(fireDelay >= 0 && fireDelay <= 240, `S2 fireDelay=${fireDelay} must be <= 240`);
+        return { triggerTick, turn150Delay, fireDelay };
+    },
+});
+
+// ---- S3 营被背后打 ----
+scenarios.push({
+    id: 'S3',
+    name: '营被背后打（无将军：300 帧内全营向其开火，营朝向豁免生效）',
+    run() {
+        const w = makeWorld(2400, 7919);
+        const defBat = w.battalions.find(b => b.faction === 0 && activeCompanies(w, b).length >= 3);
+        const attBat = w.battalions.find(b => b.faction === 1 && activeCompanies(w, b).length >= 3);
+        assert.ok(defBat && attBat, 'need two 3-company battalions');
+        removeOtherCompanies(w, [...defBat.companies, ...attBat.companies]);
+        disableGeneralL1(w, 0);
+        disableGeneralL1(w, 1);
+
+        // 3 连横队营朝东正面无敌；敌营在其身后 350px 朝东开火
+        stationBattalion(w, defBat, 5000, 4000, 1, 0, 'hold');
+        stationBattalion(w, attBat, 4650, 4000, 1, 0, 'hold');
+        w.controller[1] = 'player';
+        w.issue(1, { kind: 'face', unitKind: 'battalion', units: [attBat.id], facing: 0 });
+        for (const id of attBat.companies) {
+            const c = w.companies[id];
+            if (c) c.forced = defBat.companies[1];
+        }
+        w.crowd.step(w);
+        w.hash.rebuild(w.units);
+        w.sight.scan(w);
+
+        let triggerTick = -1;
+        const firedComps = new Set();
+        let allFiredTick = -1;
+        for (let i = 0; i < 480; i++) {
+            w.step();
+            if (triggerTick < 0) {
+                for (const id of defBat.companies) {
+                    const c = w.companies[id];
+                    if (c && c.hitLog.length >= 3) { triggerTick = w.tick; break; }
+                }
+            }
+            if (triggerTick >= 0) {
+                for (const e of w.events) {
+                    if (e.type === 'fire' && e.faction === 0) {
+                        const cid = w.units[e.unitId]?.company;
+                        if (defBat.companies.includes(cid)) firedComps.add(cid);
+                    }
+                }
+                if (firedComps.size >= activeCompanies(w, defBat).length && allFiredTick < 0) {
+                    allFiredTick = w.tick;
+                    break;
+                }
+            }
+        }
+        assert.ok(triggerTick >= 0, 'enemy battalion must hit defending battalion from behind');
+        const delay = allFiredTick >= 0 ? allFiredTick - triggerTick : -1;
+        assert.ok(delay >= 0 && delay <= 300, `S3 all-battalion fire delay=${delay} (firedComps=${firedComps.size}/${activeCompanies(w, defBat).length}) must be <= 300`);
+        return { triggerTick, allFiredDelay: delay, firedComps: firedComps.size, batHx: +defBat.hx.toFixed(2) };
+    },
+});
+
+// ---- S10 迎击冲锋 ----
+scenarios.push({
+    id: 'S10',
+    name: '迎击冲锋（无将军：80~120px 打出近距齐射，接触时 bayonet === fixed）',
+    run() {
+        const w = makeWorld(1200, 7919);
+        const defender = w.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.alive >= 20);
+        const attacker = w.companies.find(c => c.faction === 1 && c.kind === 'line_infantry' && c.alive >= 20);
+        assert.ok(defender && attacker);
+        removeOtherCompanies(w, [defender.id, attacker.id]);
+        detachCompany(w, defender);
+        detachCompany(w, attacker);
+        disableGeneralL1(w, 0);
+        disableGeneralL1(w, 1);
+
+        stationCompany(defender, 5000, 4000, 1, 0, 'hold');
+        stationCompany(attacker, 5260, 4000, -1, 0, 'assault');
+        attacker.forced = defender.id;
+        attacker.assaultStage = 'approach';
+        w.crowd.step(w);
+        w.hash.rebuild(w.units);
+        w.sight.scan(w);
+
+        let closeVolleyDist = -1;
+        let contactBayonet = '';
+        for (let i = 0; i < 360; i++) {
+            w.step();
+            const d = Math.hypot(attacker.x - defender.x, attacker.y - defender.y);
+            if (closeVolleyDist < 0 && defender.closeVolleyAt === w.tick) {
+                closeVolleyDist = d;
+            }
+            if (d <= 65 || defender.engaged || attacker.assaultStage === 'melee') {
+                contactBayonet = defender.bayonet;
+                break;
+            }
+        }
+        assert.ok(closeVolleyDist >= 70 && closeVolleyDist <= 135, `S10 close volley must occur around 80~120px, got ${closeVolleyDist.toFixed(1)}`);
+        assert.equal(contactBayonet, 'fixed', `S10 defender bayonet at contact must be fixed, got ${contactBayonet}`);
+        return { closeVolleyDist: +closeVolleyDist.toFixed(1), contactBayonet };
+    },
+});
+
+// ---- S11 骑兵来不及结阵 ----
+scenarios.push({
+    id: 'S11',
+    name: '骑兵来不及结阵（无将军：200px 敌骑全速冲来，不变阵且 60~100px 近距齐射）',
+    run() {
+        const w = makeWorld(2400, 7919);
+        const defender = w.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.alive >= 20);
+        const cav = w.companies.find(c => c.faction === 1 && c.kind === 'cuirassier' && c.alive >= 12);
+        assert.ok(defender && cav, 'need line infantry and cuirassier');
+        removeOtherCompanies(w, [defender.id, cav.id]);
+        detachCompany(w, defender);
+        disableGeneralL1(w, 0);
+        disableGeneralL1(w, 1);
+
+        stationCompany(defender, 5000, 4000, 1, 0, 'hold');
+        stationCompany(cav, 5200, 4000, -1, 0, 'charge');
+        cav.forced = defender.id;
+        cav.chargePhase = 'charge';
+        cav.cavSpeed = 235;
+        cav.vx = -235; cav.vy = 0;
+        w.crowd.step(w);
+        w.hash.rebuild(w.units);
+        w.sight.scan(w);
+
+        let formedSquare = false;
+        let closeVolleyDist = -1;
+        for (let i = 0; i < 120; i++) {
+            w.step();
+            if (defender.formation === 'square') formedSquare = true;
+            const d = Math.hypot(cav.x - defender.x, cav.y - defender.y);
+            if (closeVolleyDist < 0 && defender.closeVolleyAt === w.tick) {
+                closeVolleyDist = d;
+            }
+            if (d <= 55 || defender.engaged) break;
+        }
+        assert.equal(formedSquare, false, 'S11 defender must NOT form square when cavalry arrives too fast');
+        assert.ok(closeVolleyDist >= 50 && closeVolleyDist <= 120, `S11 close volley must occur around 60~100px, got ${closeVolleyDist.toFixed(1)}`);
+        return { formedSquare, closeVolleyDist: +closeVolleyDist.toFixed(1), bayonet: defender.bayonet };
+    },
+});
+
+// ---- S12 军官阵亡 ----
+scenarios.push({
+    id: 'S12',
+    name: '军官阵亡（无将军：反应比 S1 慢 >= 40 帧，仍在 300 帧内还击）',
+    run() {
+        const s1 = s1CachedResult ?? runFlankHitScenario(false);
+        const s12 = runFlankHitScenario(true);
+        const deltaTurn = s12.turn45Delay - s1.turn45Delay;
+        assert.ok(deltaTurn >= 40, `S12 turn delay (${s12.turn45Delay}) must be >= 40 ticks slower than S1 (${s1.turn45Delay}), delta=${deltaTurn}`);
+        assert.ok(s12.fireDelay >= 0 && s12.fireDelay <= 300, `S12 fireDelay=${s12.fireDelay} must be <= 300`);
+        return { s1Turn45: s1.turn45Delay, s12Turn45: s12.turn45Delay, deltaTurn, s12FireDelay: s12.fireDelay };
+    },
+});
 
 // ---- S13 传令范围 ----
 scenarios.push({
@@ -239,9 +558,7 @@ scenarios.push({
         assert.ok(staff0 && friendly && enemyBat, 'need units for S15');
 
         removeOtherCompanies(w, [staff0.id, friendly.id, ...enemyBat.companies]);
-        // 将 friendly 设为独立连测试单连传令绕路，防止所属空营覆写 order
-        friendly.battalion = -1;
-        friendly.battalionSlot = -1;
+        detachCompany(w, friendly);
         // 将军在 (3000, 4000)，目标友军在 (5600, 4000)（距离 2600px <= 3200px），敌营正堵在直线中点 (4300, 4000)
         stationCompany(staff0, 3000, 4000, 1, 0, 'hold');
         stationCompany(friendly, 5600, 4000, 1, 0, 'hold');

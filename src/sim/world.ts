@@ -10,6 +10,7 @@ import { simulationScales, type Scale, type Faction, type Kind, type Soldier, ty
     type EnvironmentWind, type TheatreMode, type AiLogEntry, type CommandModel } from './arenaTypes';
 import { createCommandChainState, releaseCommandChainFaction, stepCommandChain, type CommandChainState } from './ai/commandChain';
 import { updateGeneralAI } from './ai/generalAI';
+import { tickUrgentCloseVolley } from './ai/reflex';
 import { createDefaultWind } from './schema/worldWindows';
 import { WIDTH, HEIGHT, CX, CY, LINE_GAP, layout as activeLayout, createCampaignLayout, setLayout, ridgeLine, type Layout } from './maps';
 import { Rng } from './rng';
@@ -619,6 +620,9 @@ export class SimWorld {
             const c=this.companies[i];
             if(!skipAfterEntry(c) && this.controller[c.faction]!=='none')updateCompany(this, c);
         }
+        const urgentStart = profile ? performance.now() : 0;
+        tickUrgentCloseVolley(this);
+        if (profile) profile.reflex = (profile.reflex ?? 0) + (performance.now() - urgentStart);
         for(const c of this.companies) if(!skipAfterEntry(c) && c.status!=='gone' && c.status!=='rout'){c.x+=c.vx/30;c.y+=c.vy/30;}
         if(profile)phaseStart=recordPhase(profile,'companies',phaseStart);
         if(this.hasEldritch)stepEldritchSystems(this);

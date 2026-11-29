@@ -475,9 +475,9 @@ if (isMainThread) {
                 if (!rec) { rec = { firstTick: w.tick, count: 0 }; st.hitsBySrc.set(ac.id, rec); }
                 rec.count++;
 
-                // G2: check if source is outside front ±60° (dot < 0.5)
+                // G2: check if source is outside front ±60° (dot < 0.5) for firearm-equipped infantry companies
                 const dot = ((ac.x - vc.x) * vc.hx + (ac.y - vc.y) * vc.hy) / Math.max(1, d);
-                if (dot < 0.5) {
+                if (dot < 0.5 && !isMounted(vc) && vc.ammo > 0) {
                     const key = `${vc.id}:${ac.id}`;
                     let arr = g2RecentHits.get(key);
                     if (!arr) { arr = []; g2RecentHits.set(key, arr); }

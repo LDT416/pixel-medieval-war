@@ -5,6 +5,8 @@ import type { SimWorld } from './world';
 import { WIDTH, HEIGHT, movementAt, behindCrest, inWoods, inRect, layout } from './maps';
 import { MUSKET, CANISTER, gunRange, dist, shake, emit, volley, skirmishFire, shoot, strike, gunFire, angleDiffRad } from './combat';
 import { diamondSlotOffset, stepCavalryCompany, cavalrySpeedMult } from './cavalry';
+import { stepCompanyReflexes } from './ai/reflex';
+import { activeCompanies } from './battalion';
 
 import {formationTicks,setupTicks} from './units/roster';
 import {unitTypes} from './units/unitTypes';
@@ -223,11 +225,17 @@ function pickTarget(w: SimWorld, c: Company) {
     const lockedOrder = commandIntent(c)?.movement === 'attack' || commandIntent(c)?.movement === 'charge';
     if (!lockedOrder || !forced || forced.status === 'gone' || forced.alive <= 0) c.forced = -1;
     const reach = isArtillery(c) ? gunRange(w) : w.weather === 'fog' ? 1400 : 7500;
+    // R6-02 K1：处于 hold 的独立非散兵步兵连默认关注正面 ±60° 内的敌军；侧后敌军须由 K1 反射（含反应时间）触发转向还击
+    const footHoldArc = c.battalion < 0 && (isLineTroop(c) || isGuard(c)) && c.formation !== 'skirmish' && c.formation !== 'square' && c.order === 'hold';
     let best: Company | undefined, score = Infinity;
     for (const o of w.companies) {
         if (o.faction === c.faction || o.status === 'gone' || o.alive <= 0 || o.line === 5) continue;
         const d = dist(c, o);
         if (d > reach || !visible(o)) continue;
+        if (footHoldArc && d > 150) {
+            const dot = ((o.x - c.x) * c.hx + (o.y - c.y) * c.hy) / Math.max(1, d);
+            if (dot < 0.5) continue;
+        }
         let s = d + Math.abs(o.homeY-c.homeY)*.48 + Math.abs(o.y - c.y) * (isArtillery(c) ? .2 : .9) - (o.id === c.target ? 120 : 0);
         if (isMounted(c)) {
             s *= o.status === 'rout' ? .45 : o.formation === 'square' ? 3 : isArtillery(o) ? .55 : o.status === 'shaken' ? .6 : o.formUntil > w.tick && w.tick-o.leftSquare>300 ? .5 : 1;
@@ -371,8 +379,17 @@ export function updateCompany(w: SimWorld, c: Company) {
     const intent = commandIntent(c);deployOrderedFront(c);
     if (c.line === 5) return updateStaff(w, c, near.d, player);
 
+    // ---- R6-02 连级生存反射（K6/K7/K8/K1，在 profile 里单独计入 reflex 段） ----
+    const reflexStart = w.profile ? performance.now() : 0;
+    const reflex = stepCompanyReflexes(w, c);
+    if (w.profile) w.profile.reflex = (w.profile.reflex ?? 0) + (performance.now() - reflexStart);
+
     // ---- 目标 ----
-    const t = pickTarget(w, c);
+    let t = pickTarget(w, c);
+    if (reflex.overrideTargetId >= 0) {
+        const ot = w.companies[reflex.overrideTargetId];
+        if (ot && ot.alive > 0 && ot.status !== 'gone') t = ot;
+    }
     c.target = t ? t.id : -1;
     const d = t ? dist(c, t) : Infinity;
     const forcedAlive = c.forced >= 0 && (intent?.movement === 'attack' || intent?.movement === 'charge') ? w.companies[c.forced] : undefined;
@@ -416,7 +433,7 @@ export function updateCompany(w: SimWorld, c: Company) {
                 threat = true;
             }
         }
-        if((threat || (w.autoSquare && !player && w.director.plan.wantsSquare(c,w.tick) && w.tick-c.leftSquare>=120)) && !sheltered)setFormation(w,c,'square');
+        if(!reflex.suppressSquare && (threat || (w.autoSquare && !player && w.director.plan.wantsSquare(c,w.tick) && w.tick-c.leftSquare>=120)) && !sheltered)setFormation(w,c,'square');
         else if(c.formation==='square' && intent?.formation!=='square' && w.tick-c.lastHorse>=150 && w.tick-c.formedSquareAt>=360)setFormation(w,c,intent?.formation ?? (c.variant==='voltigeur'||c.variant==='rifles'?'skirmish':'line'));
         else if (intent?.formation && c.formation !== 'square') setFormation(w, c, intent.formation);
         else if (!player && c.formation !== 'square' && c.battalion < 0) {
@@ -592,7 +609,10 @@ export function updateCompany(w: SimWorld, c: Company) {
     const face = c.faction ? -1 : 1;
     let ax = t ? t.x - c.x : face, ay = t ? t.y - c.y : 0;
     let turnRate = 0.1;
-    if (inBatLine && c.order !== 'assault' && c.order !== 'rally') {
+    if (reflex.overrideFacing !== undefined && (!inBatLine || c.order === 'assault' || c.order === 'rally')) {
+        ax = Math.cos(reflex.overrideFacing); ay = Math.sin(reflex.overrideFacing);
+        if (reflex.emergencyOverride) turnRate = 0.28;
+    } else if (inBatLine && c.order !== 'assault' && c.order !== 'rally') {
         const b = w.battalions[c.battalion];
         if (b) {
             const ang = Math.atan2(b.hy, b.hx) + c.refuseAngle;
@@ -713,10 +733,12 @@ export function updateCompany(w: SimWorld, c: Company) {
                 }
             }
         }
-    } else if (player && c.formation === 'skirmish' && w.tick >= c.reloadAt) {
+    } else if (c.formation === 'skirmish' && (player || c.battalion < 0 || !w.battalions[c.battalion] || activeCompanies(w, w.battalions[c.battalion]).length === 0) && w.tick >= c.reloadAt) {
         skirmishFire(w, c);
-    } else if (t && !isMounted(c) && c.formation !== 'skirmish' && (!inBatLine || c.formation === 'square' || Math.abs(c.refuseAngle) > 0.1) && c.assaultStage!=='rush' && c.assaultStage!=='melee' && !c.engaged && d < MUSKET && w.tick >= c.reloadAt && c.order !== 'charge') {
-        volley(w, c, t);
+    } else if (t && !reflex.holdForCloseVolley && !isMounted(c) && c.formation !== 'skirmish' && (!inBatLine || c.formation === 'square' || Math.abs(c.refuseAngle) > 0.1 || c.reflexPending?.kind === 'k1_active' || reflex.overrideTargetId === t.id) && (c.assaultStage !== 'rush' || (Math.hypot(c.vx, c.vy) < 12 && (c.reflexPending?.kind === 'k1_active' || reflex.overrideTargetId === t.id))) && c.assaultStage!=='melee' && !c.engaged && d < MUSKET && w.tick >= c.reloadAt && c.order !== 'charge') {
+        // K1 侧后转向中的独立连/端连：待朝向基本转正（夹角 <= 55°）再开火
+        const fireDot = reflex.overrideFacing !== undefined ? ((t.x - c.x) * c.hx + (t.y - c.y) * c.hy) / Math.max(1, d) : 1;
+        if (fireDot >= 0.55) volley(w, c, t);
     }
 }
 /** 混战中的意志较量：吃亏的一方士气持续下滑。 */

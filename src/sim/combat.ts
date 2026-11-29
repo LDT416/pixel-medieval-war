@@ -6,6 +6,8 @@ import {commandIntent} from './commands';
 import type { SimWorld } from './world';
 import { WIDTH, HEIGHT, behindCrest } from './maps';
 import { cavalryImpactMult } from './cavalry';
+import { BAYONET } from './ai/reflexConfig';
+import { recordCompanyHit } from './ai/reflex';
 
 import {RANGE} from './scale';
 export const MUSKET=RANGE.effective,CANISTER=RANGE.scatter;
@@ -32,6 +34,10 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
             if (amount >= u.hp) w.say('黑泥塌陷，千眼同时熄灭。修格斯已被击杀！', u.faction, u.x, u.y, 3);
             else if (u.hp > 2100 && u.hp - amount <= 2100) w.say('修格斯裂开了第二张巨口。旧日巨兽陷入狂暴！', u.faction, u.x, u.y, 3);
         }
+    }
+    // R6-02 K1：记录攻击来源连与来向角（保留最近 300 帧）
+    if (by && by.faction !== u.faction) {
+        recordCompanyHit(w, w.companies[u.company], by);
     }
     // H2：火力或突袭命中炮位时，70% 打死一名炮手（crew - 1），30% 打在炮身上扣血
     if (isArtillery(u) && u.crew > 0) {
@@ -124,11 +130,12 @@ export function skirmishFire(w: SimWorld, c: Company) {
     }
     if (!best) { c.reloadAt = w.tick + 12; return; }
     if (intent?.fireMode && intent.fireMode !== 'free') { volley(w,c,best); return; }
-    const ready = c.members.filter(u => u.hp > 0 && u.ammo > 0 && !u.moving && u.loadedAt <= w.tick && u.fireAt <= w.tick);
+    const ready = c.members.filter(u => u.hp > 0 && u.ammo > 0 && (!u.moving || Math.hypot(c.vx, c.vy) < 10) && u.loadedAt <= w.tick && u.fireAt <= w.tick);
     if (!ready.length) { c.reloadAt = w.tick + 6; return; }
     c.fireMode = 'free'; c.target = best.id;
     if (c.firingSince < 0) { c.firingSince = w.tick; c.firstVolleyAt = w.tick; }
     for (const u of ready) {
+        u.moving = false; u.vx = 0; u.vy = 0;
         u.fireAt = w.tick + 1;
         u.shotTarget = best.id;
     }
@@ -139,17 +146,21 @@ export function skirmishFire(w: SimWorld, c: Company) {
     c.reloadAt = w.tick + 10;
 }
 /** 首轮齐射后切换到排或列射击。删除 2700 帧自动转自由射击与 rng(0,35) 随机延迟。 */
-export function volley(w:SimWorld,c:Company,t:Company,close=false){
+export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency=false){
     const fireOrder=commandIntent(c)?.fireMode;
-    if(!w.autoFire || fireOrder==='holdFire' || c.ammo<=0 || c.status==='rout')return;
-    // 近卫掷弹兵沉着射击：首轮齐射前 > 600px 不开火（非近距冲锋齐射）
-    if(isGuard(c) && !close && c.firingSince<0 && dist(c,t)>600)return;
+    if(!w.autoFire || (!forceEmergency && fireOrder==='holdFire') || c.ammo<=0 || c.status==='rout')return;
+    // 近卫掷弹兵沉着射击：首轮齐射前 > 600px 不开火（非近距冲锋齐射，且未被敌火力命中）
+    if(isGuard(c) && !close && c.firingSince<0 && dist(c,t)>600 && c.hitLog.length<3)return;
     // 射击纪律：目标连里混着己方士兵（正在白刃或骑兵冲进去了），整连不向它开火。
-    const reach=Math.max(40,t.files*7+20);
-    if(w.hash.factionNear(t.x,t.y,reach,c.faction,true).length){w.ballistics.discipline.heldFire++;c.reloadAt=w.tick+15;return;}
+    // 注意：近距对峙/迎击冲锋时（80~120px），不得把距离目标还有一段距离的射手本连误判为“混进敌连”而拦截近距齐射！
+    const dTarget = dist(c, t);
+    const reach = Math.min(Math.max(40, t.files * 7 + 20), Math.max(24, dTarget - 32));
+    const mixedFriends = w.hash.factionNear(t.x, t.y, reach, c.faction, true);
+    if (mixedFriends.some(o => o.company !== c.id || c.engaged)) { w.ballistics.discipline.heldFire++; c.reloadAt = w.tick + 15; return; }
     const first=c.firingSince<0;
     const lowAmmo=c.ammo < Math.max(1, c.peak * 40) * 0.25;
-    const mode=fireOrder==='volley'?'first':fireOrder ?? (first?'first':(c.status==='shaken'||lowAmmo||c.formation==='square'||c.formation==='skirmish')?'free':c.faction===1?'platoon':'rank');
+    const effFireOrder = fireOrder === 'holdFire' ? undefined : fireOrder;
+    const mode=effFireOrder==='volley'?'first':effFireOrder ?? (first?'first':(c.status==='shaken'||lowAmmo||c.formation==='square'||c.formation==='skirmish')?'free':c.faction===1?'platoon':'rank');
     const groups=mode==='platoon'?2:c.ranks;
     const dx=t.x-c.x,dy=t.y-c.y,side=-dx*c.hy+dy*c.hx;
     const facing=(dx*c.hx+dy*c.hy)/Math.max(1,Math.hypot(dx,dy));
@@ -159,8 +170,9 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false){
     let group=c.nextGroup%groups;
     let wantedReady=false,firstGroup=-1,multipleReady=false;
     const targetDistance=Math.hypot(dx,dy);
+    const companyHalted = Math.hypot(c.vx, c.vy) < 10 && Math.hypot(c.gx - c.x, c.gy - c.y) <= 34;
     for(const u of c.members){
-        if(u.hp<=0 || u.ammo<=0 || u.moving || u.loadedAt>w.tick || u.fireAt>w.tick ||
+        if(u.hp<=0 || u.ammo<=0 || (!close && !companyHalted && u.moving) || u.loadedAt>w.tick || u.fireAt>w.tick ||
             (c.formation==='column' && u.slot>=c.files*2))continue;
         if(close && facing<.5){
             const canTurn=facing<-.707 ? u.slot>=Math.max(0,c.capacity-c.files) :
@@ -190,7 +202,7 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false){
         if(mode!=='first' && mode!=='free' && g!==group)continue;
         u.fireAt=w.tick+aimLead+(mode==='free'?(u.slot%4):(u.slot%3));
         u.shotTarget=t.id;
-        if(close){u.fireAt=-1;shoot(w,u,c);}
+        if(close){u.fireAt=-1;shoot(w,u,c,forceEmergency);}
         else{u.moving=false;u.vx=0;u.vy=0;u.pose='aim';}
     }
     for(const u of c.members){
@@ -229,9 +241,9 @@ function spreadOf(w:SimWorld,c:Company,t:Company){
         *(guardFirst?.75:c.fireMode==='first'?.82:c.fireMode==='free'?1.25:1)
         *(isGuard(c)?.85:1)*rifleMult*(w.weather==='rain'?1.12:1);
 }
-export function shoot(w:SimWorld,u:Soldier,c:Company){
+export function shoot(w:SimWorld,u:Soldier,c:Company,forceEmergency=false){
     const t=w.companies[u.shotTarget];
-    if(!w.autoFire || commandIntent(c)?.fireMode==='holdFire' || !t || !w.sight.canSee(w,c,t) || t.status==='gone' || c.status==='rout' || u.moving || u.ammo<=0 || c.assaultStage==='rush')return;
+    if(!w.autoFire || (!forceEmergency && commandIntent(c)?.fireMode==='holdFire') || !t || !w.sight.canSee(w,c,t) || t.status==='gone' || c.status==='rout' || u.moving || u.ammo<=0 || (c.assaultStage==='rush' && Math.hypot(c.vx,c.vy)>12))return;
     const aim=pickAim(w,u,c,t);if(!aim)return;
     // 射击纪律：火线上有站立的友军就不开火（新兵偶尔会失误照开）。
     const kneeling=u.kneelUntil>w.tick;
@@ -260,7 +272,15 @@ export function strike(w: SimWorld, u: Soldier, foe: Soldier) {
     const c = w.companies[u.company], fc = w.companies[foe.company];
     const dx = foe.x - u.x, dy = foe.y - u.y, d = Math.max(1, Math.hypot(dx, dy));
     emit(w, 'slash', u, dx / d, dy / d, false);
+    // R6-02 K8：未上刺刀步兵用枪托格斗，命中与伤害均乘以 BAYONET.unfixedMeleeMult (0.6)
+    const unfixedFoot = !isMounted(u) && !isArtillery(u) && c.bayonet !== 'fixed';
+    if (unfixedFoot && w.rng.next() > BAYONET.unfixedMeleeMult) {
+        u.cooldown = w.rng.int(92, 126);
+        u.firedAt = w.tick;
+        return;
+    }
     let dmg = isMounted(u) ? w.rng.int(3, 9) : w.rng.int(4, 10);
+    if (unfixedFoot) dmg *= BAYONET.unfixedMeleeMult;
     if (isMounted(u)) {
         // B2 动量冲击伤害 & E1/E2/E3 骑兵变体差异
         if (w.tick - c.chargeAt <= 50 && c.impactSpeed > 0) {
