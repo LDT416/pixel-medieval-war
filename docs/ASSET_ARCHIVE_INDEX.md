@@ -18,7 +18,12 @@
   2. `3d_cannons/`（126 个文件）：Kenney `pirate_kit`（35 `.glb`，含 `cannon-mobile.glb`、`cannon-ball.glb`、`barrel.glb`）及 OpenGameArt `oga_ship_cannon/`。可用于高精轮式火炮与炮位道具参考。
   3. `3d_nature/`（332 个文件）：Kenney `kenney_nature/`（329 `.glb` 树木、灌木、岩石、营帐）。
   4. `sfx_artillery_musket/`（213 个文件）：`cannon_fire_and_impact/`、`musket_and_gunfire/`、`explosions/`、`drums/`、`impacts_melee_wood_metal/`。**精选标准化转码后的 24 个轻量 `.mp3`（共约 349 KB）已收录至 `public/sfx/`**，其余原始大文件留存外部按需选用。
-  5. `smoke_vfx/`（53 个文件）：Kenney `kenney_particles/` 透明粒子序列（`smoke_01~10`、`muzzle_01~05`、`spark_01~07`、`dirt_01~03`），供硝烟与炮口火焰参考。
+  5. `smoke_vfx/`（53 个文件）：Kenney `kenney_particles/` 透明粒子序列（`smoke_01~10`、`muzzle_01~05`、`spark_01~07`、`dirt_01~03`），供历史基准对照与火星参考。
+  6. `smoke_vfx_online/`（总归档清单见 `assets_collected/smoke_vfx_online/SOURCES_AND_LICENSES.md`）：R5-07B 联网筛选的 **CC0 1.0 / Public Domain** 高质量黑火药 VFX 素材，包含：
+     - **Unity Labs Paris Free VFX Flipbooks**（CC0 1.0）：`Cloud01/02/03/04`、`WispySmoke01/02/03`、`DiscSmoke01`、`Explosion00/01/02`、`Explosion01-nofire`、`Flame02/03`、`SmallFlame01`、`FireBall01/03`；
+     - **Wikimedia Commons**（Public Domain / CC0）：`Cowpens` 18 世纪燧发枪实拍、`Howitzer_memorial_dedication_ceremony_2019` 滑膛炮实拍、`Muzzle_flash_VFX` / `_2` / `_4` 射流火舌；
+     - **OpenGameArt**（CC0 1.0）：`explosion_512_shampuan`、`blender_volumetric_tinyboat`、`firesheet5x5`、`fireball_eff1/2`、`sparkling_fb` 等留档备选库。
+     - **主线极简离线合成输出**：由 `scripts/build-vfx-atlases.py` 从上述素材烘焙为 3 张总计仅 **~1.64 MB** 的 WebGL Flipbook 离线图集，放入 `public/art/vfx/`。
 
 ---
 
@@ -50,6 +55,7 @@
 
 ## 四、主线已正式收录的轻量化静态资源（`public/`）
 
+- `public/art/vfx/`：R5-07B 烘焙的 3 张轻量化 CC0/Public Domain 黑火药 VFX 图集（`smoke_atlas.png` 927,892 B、`explosion_atlas.png` 129,562 B、`muzzle_atlas.png` 663,138 B，合集约 1.64 MB），供 3D 枪炮火焰与体积硝烟系统使用。
 - `public/sfx/`：24 个 CC0 标准化 `.mp3` 战争音效（`cannon_fire_01~05`, `cannon_impact_01~04`, `distant_boom_01~02`, `musket_01~04`, `melee_01~03`, `bounce_01`, `hit_01`, `hoof_01~02`, `drum_01~02`），用于 3D 空间声学播放。
 - `public/art/officers/`：12 张英法日系二次元像素军官立绘（`britain_*.png` × 6, `france_*.png` × 6），规范见 `docs/ANIME_OFFICER_ART_GUIDE.md`。
 - `public/art/eldritch/`：`README.txt` 与 `manifest.json`（保留外部 PNG 覆写扩展口，默认零 404 请求使用程序化深渊像素绘制）。
