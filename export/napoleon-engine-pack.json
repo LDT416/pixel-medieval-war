@@ -5,7 +5,7 @@
     "id": "napoleon-1815",
     "title": "《拿破仑 1815》跨引擎数据包",
     "ticksPerSecond": 30,
-    "exportedAt": "2026-11-29T03:13:10.434Z"
+    "exportedAt": "2026-11-29T13:14:28.240Z"
   },
   "coordinateConvention": {
     "simAxes": "2d_top_down_pixels_x_right_y_down",
@@ -1210,6 +1210,575 @@
       ]
     }
   ],
+  "animationSpec": {
+    "version": "1.0.0",
+    "directions": [
+      "right",
+      "left",
+      "front_diag",
+      "back_diag"
+    ],
+    "motions": {
+      "stand": {
+        "id": "stand",
+        "label": "站立待机",
+        "frames": 4,
+        "fps": 4,
+        "loop": true,
+        "fallback": "stand",
+        "transitions": {
+          "interruptible": true
+        }
+      },
+      "march": {
+        "id": "march",
+        "label": "扛枪行走",
+        "frames": 8,
+        "fps": 10,
+        "loop": true,
+        "fallback": "march",
+        "events": {
+          "footstepFrames": [
+            1,
+            5
+          ],
+          "soundHint": "step_march"
+        },
+        "transitions": {
+          "blendFrom": [
+            "stand",
+            "lower",
+            "retreat"
+          ],
+          "interruptible": true
+        }
+      },
+      "run": {
+        "id": "run",
+        "label": "战术奔跑",
+        "frames": 8,
+        "fps": 14,
+        "loop": true,
+        "fallback": "run",
+        "events": {
+          "footstepFrames": [
+            1,
+            5
+          ],
+          "soundHint": "step_run"
+        },
+        "transitions": {
+          "blendFrom": [
+            "march",
+            "stand"
+          ],
+          "interruptible": true
+        }
+      },
+      "retreat": {
+        "id": "retreat",
+        "label": "有序撤退",
+        "frames": 6,
+        "fps": 10,
+        "loop": true,
+        "fallback": "march",
+        "events": {
+          "footstepFrames": [
+            1,
+            4
+          ],
+          "soundHint": "step_march"
+        },
+        "transitions": {
+          "blendFrom": [
+            "stand",
+            "aim",
+            "march"
+          ],
+          "interruptible": true
+        }
+      },
+      "flee": {
+        "id": "flee",
+        "label": "溃逃逃跑",
+        "frames": 8,
+        "fps": 15,
+        "loop": true,
+        "fallback": "run",
+        "events": {
+          "footstepFrames": [
+            1,
+            5
+          ],
+          "soundHint": "step_run"
+        },
+        "transitions": {
+          "interruptible": true
+        }
+      },
+      "present": {
+        "id": "present",
+        "label": "举枪起势",
+        "frames": 4,
+        "fps": 14,
+        "loop": false,
+        "fallback": "aim",
+        "transitions": {
+          "next": "aim",
+          "blendFrom": [
+            "stand",
+            "march",
+            "load"
+          ],
+          "interruptible": true
+        }
+      },
+      "aim": {
+        "id": "aim",
+        "label": "举枪瞄准",
+        "frames": 4,
+        "fps": 5,
+        "loop": true,
+        "fallback": "aim",
+        "transitions": {
+          "next": "fire",
+          "blendFrom": [
+            "present",
+            "load"
+          ],
+          "interruptible": true
+        }
+      },
+      "fire": {
+        "id": "fire",
+        "label": "射击与后坐",
+        "frames": 4,
+        "fps": 15,
+        "loop": false,
+        "fallback": "aim",
+        "events": {
+          "muzzleFrame": 1,
+          "soundHint": "musket_fire"
+        },
+        "transitions": {
+          "next": "load",
+          "blendFrom": [
+            "aim"
+          ],
+          "interruptible": false
+        }
+      },
+      "lower": {
+        "id": "lower",
+        "label": "收枪回扛",
+        "frames": 3,
+        "fps": 12,
+        "loop": false,
+        "fallback": "stand",
+        "transitions": {
+          "next": "stand",
+          "blendFrom": [
+            "aim",
+            "fire",
+            "load"
+          ],
+          "interruptible": true
+        }
+      },
+      "load": {
+        "id": "load",
+        "label": "拔通条装弹",
+        "frames": 8,
+        "fps": 5,
+        "loop": false,
+        "fallback": "load",
+        "transitions": {
+          "next": "lower",
+          "blendFrom": [
+            "fire"
+          ],
+          "interruptible": true
+        }
+      },
+      "kneel": {
+        "id": "kneel",
+        "label": "单膝跪姿",
+        "frames": 4,
+        "fps": 12,
+        "loop": false,
+        "fallback": "kneel",
+        "transitions": {
+          "next": "kneelAim",
+          "blendFrom": [
+            "stand",
+            "march"
+          ],
+          "interruptible": true
+        }
+      },
+      "kneelAim": {
+        "id": "kneelAim",
+        "label": "跪姿瞄准",
+        "frames": 2,
+        "fps": 4,
+        "loop": true,
+        "fallback": "kneel",
+        "transitions": {
+          "next": "kneelFire",
+          "blendFrom": [
+            "kneel",
+            "kneelLoad"
+          ],
+          "interruptible": true
+        }
+      },
+      "kneelFire": {
+        "id": "kneelFire",
+        "label": "跪姿射击",
+        "frames": 4,
+        "fps": 15,
+        "loop": false,
+        "fallback": "kneel",
+        "events": {
+          "muzzleFrame": 1,
+          "soundHint": "musket_fire"
+        },
+        "transitions": {
+          "next": "kneelLoad",
+          "blendFrom": [
+            "kneelAim"
+          ],
+          "interruptible": false
+        }
+      },
+      "kneelLoad": {
+        "id": "kneelLoad",
+        "label": "跪姿装弹",
+        "frames": 8,
+        "fps": 5,
+        "loop": false,
+        "fallback": "kneelLoad",
+        "transitions": {
+          "next": "kneelAim",
+          "blendFrom": [
+            "kneelFire"
+          ],
+          "interruptible": true
+        }
+      },
+      "charge": {
+        "id": "charge",
+        "label": "刺刀冲锋",
+        "frames": 8,
+        "fps": 15,
+        "loop": true,
+        "fallback": "run",
+        "events": {
+          "footstepFrames": [
+            1,
+            5
+          ],
+          "soundHint": "charge_shout"
+        },
+        "transitions": {
+          "blendFrom": [
+            "run",
+            "march",
+            "stand"
+          ],
+          "interruptible": true
+        }
+      },
+      "thrust": {
+        "id": "thrust",
+        "label": "刺刀突刺",
+        "frames": 6,
+        "fps": 14,
+        "loop": true,
+        "fallback": "thrust",
+        "events": {
+          "hitFrame": 3,
+          "soundHint": "melee_thrust"
+        },
+        "transitions": {
+          "blendFrom": [
+            "charge",
+            "parry",
+            "stand"
+          ],
+          "interruptible": true
+        }
+      },
+      "parry": {
+        "id": "parry",
+        "label": "枪身格挡",
+        "frames": 4,
+        "fps": 12,
+        "loop": false,
+        "fallback": "thrust",
+        "events": {
+          "hitFrame": 1,
+          "soundHint": "melee_parry"
+        },
+        "transitions": {
+          "next": "thrust",
+          "blendFrom": [
+            "thrust",
+            "charge"
+          ],
+          "interruptible": true
+        }
+      },
+      "recoil": {
+        "id": "recoil",
+        "label": "受击踉跄",
+        "frames": 3,
+        "fps": 12,
+        "loop": false,
+        "fallback": "recoil",
+        "transitions": {
+          "next": "stand",
+          "interruptible": false
+        }
+      },
+      "knocked": {
+        "id": "knocked",
+        "label": "撞飞翻滚",
+        "frames": 4,
+        "fps": 12,
+        "loop": false,
+        "fallback": "recoil",
+        "transitions": {
+          "next": "down",
+          "interruptible": false
+        }
+      },
+      "down": {
+        "id": "down",
+        "label": "倒地挣扎",
+        "frames": 2,
+        "fps": 4,
+        "loop": true,
+        "fallback": "die",
+        "transitions": {
+          "next": "getup",
+          "blendFrom": [
+            "knocked"
+          ],
+          "interruptible": false
+        }
+      },
+      "getup": {
+        "id": "getup",
+        "label": "撑地爬起",
+        "frames": 4,
+        "fps": 8,
+        "loop": false,
+        "fallback": "kneel",
+        "transitions": {
+          "next": "stand",
+          "blendFrom": [
+            "down"
+          ],
+          "interruptible": false
+        }
+      },
+      "command": {
+        "id": "command",
+        "label": "军官挥刀号令",
+        "frames": 6,
+        "fps": 10,
+        "loop": false,
+        "fallback": "aim",
+        "events": {
+          "hitFrame": 2,
+          "soundHint": "officer_order"
+        },
+        "transitions": {
+          "next": "stand",
+          "interruptible": true
+        }
+      },
+      "gallop": {
+        "id": "gallop",
+        "label": "骑兵疾驰",
+        "frames": 8,
+        "fps": 16,
+        "loop": true,
+        "fallback": "run",
+        "events": {
+          "footstepFrames": [
+            0,
+            2,
+            4,
+            6
+          ],
+          "soundHint": "hoof_gallop"
+        },
+        "transitions": {
+          "blendFrom": [
+            "run",
+            "march"
+          ],
+          "interruptible": true
+        }
+      },
+      "slash": {
+        "id": "slash",
+        "label": "马刀劈砍",
+        "frames": 6,
+        "fps": 14,
+        "loop": true,
+        "fallback": "thrust",
+        "events": {
+          "hitFrame": 3,
+          "soundHint": "melee_slash"
+        },
+        "transitions": {
+          "blendFrom": [
+            "charge",
+            "gallop"
+          ],
+          "interruptible": true
+        }
+      },
+      "rear": {
+        "id": "rear",
+        "label": "战马人立",
+        "frames": 6,
+        "fps": 10,
+        "loop": false,
+        "fallback": "stand",
+        "transitions": {
+          "next": "stand",
+          "blendFrom": [
+            "charge",
+            "gallop"
+          ],
+          "interruptible": true
+        }
+      },
+      "crewLoad": {
+        "id": "crewLoad",
+        "label": "炮手装填",
+        "frames": 8,
+        "fps": 6,
+        "loop": true,
+        "fallback": "load",
+        "transitions": {
+          "next": "crewLay",
+          "interruptible": true
+        }
+      },
+      "crewLay": {
+        "id": "crewLay",
+        "label": "炮手瞄准",
+        "frames": 4,
+        "fps": 6,
+        "loop": true,
+        "fallback": "aim",
+        "transitions": {
+          "next": "crewFire",
+          "interruptible": true
+        }
+      },
+      "crewFire": {
+        "id": "crewFire",
+        "label": "炮手点火后退",
+        "frames": 4,
+        "fps": 12,
+        "loop": false,
+        "fallback": "recoil",
+        "events": {
+          "muzzleFrame": 1,
+          "soundHint": "cannon_fire"
+        },
+        "transitions": {
+          "next": "crewLoad",
+          "interruptible": false
+        }
+      },
+      "crewPush": {
+        "id": "crewPush",
+        "label": "炮手推炮",
+        "frames": 8,
+        "fps": 9,
+        "loop": true,
+        "fallback": "march",
+        "transitions": {
+          "next": "crewLay",
+          "interruptible": true
+        }
+      },
+      "die": {
+        "id": "die",
+        "label": "仰倒阵亡",
+        "frames": 6,
+        "fps": 12,
+        "loop": false,
+        "fallback": "die",
+        "transitions": {
+          "interruptible": false
+        }
+      },
+      "dieForward": {
+        "id": "dieForward",
+        "label": "前扑阵亡",
+        "frames": 6,
+        "fps": 12,
+        "loop": false,
+        "fallback": "die",
+        "transitions": {
+          "interruptible": false
+        }
+      },
+      "dieKneel": {
+        "id": "dieKneel",
+        "label": "跪倒阵亡",
+        "frames": 6,
+        "fps": 12,
+        "loop": false,
+        "fallback": "die",
+        "transitions": {
+          "interruptible": false
+        }
+      }
+    },
+    "fallback": {
+      "stand": "stand",
+      "march": "march",
+      "run": "run",
+      "retreat": "march",
+      "flee": "run",
+      "present": "aim",
+      "aim": "aim",
+      "fire": "aim",
+      "lower": "stand",
+      "load": "load",
+      "kneel": "kneel",
+      "kneelAim": "kneel",
+      "kneelFire": "kneel",
+      "kneelLoad": "kneelLoad",
+      "charge": "run",
+      "thrust": "thrust",
+      "parry": "thrust",
+      "recoil": "recoil",
+      "knocked": "recoil",
+      "down": "die",
+      "getup": "kneel",
+      "command": "aim",
+      "gallop": "run",
+      "slash": "thrust",
+      "rear": "stand",
+      "crewLoad": "load",
+      "crewLay": "aim",
+      "crewFire": "recoil",
+      "crewPush": "march",
+      "die": "die",
+      "dieForward": "die",
+      "dieKneel": "die"
+    }
+  },
   "experimentalWindows": {
     "description": "未来扩展窗口非激活模板（克苏鲁/攻城战/海战），验证多世界观 Schema 解析，默认不注入 1815 战局。",
     "activeByDefault": false,
@@ -1241,8 +1810,8 @@
       {
         "id": "deep_one_pack",
         "baseKind": "cuirassier",
-        "variant": null,
-        "name": "深潜者突击群",
+        "variant": "deep_one_pack",
+        "name": "印斯茅斯深潜者突击群",
         "shortName": "深潜群",
         "factionIds": [
           "deep_ones",
@@ -1252,7 +1821,7 @@
         "theatre": "land",
         "hp": 190,
         "morale": 100,
-        "speed": 98,
+        "speed": 145,
         "value": 2.4,
         "capacity": 24,
         "ammoPerSoldier": 0,
@@ -1272,8 +1841,8 @@
         "entityScale": {
           "scaleTier": "monster",
           "footprintRadius": 10,
-          "renderScale": 1.35,
-          "fearAuraRadius": 180,
+          "renderScale": 2.45,
+          "fearAuraRadius": 190,
           "fearDps": 4.5,
           "horrorResist": 1
         },
@@ -1281,20 +1850,21 @@
           "maxSanity": 999,
           "horrorResist": 1,
           "sanityLinkedToMorale": false,
-          "fearAuraRadius": 180,
+          "fearAuraRadius": 190,
           "fearDps": 4.5
         },
         "damageResistances": {
-          "kinetic": 0.2,
+          "kinetic": 0.22,
           "silver_blessed": -0.5,
           "fire": -0.25
         },
-        "experimental": true
+        "experimental": true,
+        "psychologyModel": "hive_mind"
       },
       {
         "id": "shoggoth_titan",
-        "baseKind": "field_cannon",
-        "variant": null,
+        "baseKind": "cuirassier",
+        "variant": "shoggoth_titan",
         "name": "修格斯旧日巨兽",
         "shortName": "修格斯",
         "factionIds": [
@@ -1303,12 +1873,12 @@
         ],
         "role": "eldritch_titan",
         "theatre": "land",
-        "hp": 4800,
+        "hp": 4200,
         "morale": 100,
         "speed": 52,
         "value": 36,
         "capacity": 1,
-        "ammoPerSoldier": 999,
+        "ammoPerSoldier": 0,
         "goldCost": 520,
         "weapons": [
           "shoggoth_acid_wave",
@@ -1324,9 +1894,9 @@
         "entityScale": {
           "scaleTier": "titan",
           "footprintRadius": 42,
-          "renderScale": 3.6,
+          "renderScale": 8,
           "fearAuraRadius": 420,
-          "fearDps": 14,
+          "fearDps": 9,
           "horrorResist": 1
         },
         "sanity": {
@@ -1334,14 +1904,116 @@
           "horrorResist": 1,
           "sanityLinkedToMorale": false,
           "fearAuraRadius": 420,
-          "fearDps": 14
+          "fearDps": 9
         },
         "damageResistances": {
-          "kinetic": 0.65,
+          "kinetic": 0.45,
           "canister": 0.55,
-          "explosive": 0.15,
+          "explosive": -0.25,
           "fire": -0.4,
           "silver_blessed": -0.6
+        },
+        "experimental": true,
+        "psychologyModel": "hive_mind"
+      },
+      {
+        "id": "abyssal_tentacle",
+        "baseKind": "cuirassier",
+        "variant": "abyssal_tentacle",
+        "name": "深渊破土触手群",
+        "shortName": "触手群",
+        "factionIds": [
+          "deep_ones",
+          "cthulhu_cult"
+        ],
+        "role": "eldritch_swarm",
+        "theatre": "land",
+        "hp": 680,
+        "morale": 100,
+        "speed": 42,
+        "value": 2.4,
+        "capacity": 4,
+        "ammoPerSoldier": 0,
+        "goldCost": 140,
+        "weapons": [
+          "bayonet_melee",
+          "eldritch_gaze"
+        ],
+        "allowedFormations": [
+          "wedge",
+          "skirmish",
+          "column"
+        ],
+        "formationChangeTicks": 30,
+        "squareTicks": 0,
+        "portraitKey": "portrait_abyssal_tentacle",
+        "entityScale": {
+          "scaleTier": "monster",
+          "footprintRadius": 10,
+          "renderScale": 3.1,
+          "fearAuraRadius": 260,
+          "fearDps": 6,
+          "horrorResist": 1
+        },
+        "sanity": {
+          "maxSanity": 999,
+          "horrorResist": 1,
+          "sanityLinkedToMorale": false,
+          "fearAuraRadius": 260,
+          "fearDps": 6
+        },
+        "damageResistances": {
+          "kinetic": 0.25,
+          "silver_blessed": -0.5,
+          "fire": -0.35
+        },
+        "experimental": true,
+        "psychologyModel": "hive_mind"
+      },
+      {
+        "id": "silver_guard",
+        "baseKind": "guard_grenadier",
+        "variant": "silver_guard",
+        "name": "帝国祝圣银弹近卫连",
+        "shortName": "银弹近卫",
+        "factionIds": [
+          "france_1815",
+          "coalition_1815"
+        ],
+        "role": "guard_infantry",
+        "theatre": "land",
+        "hp": 116,
+        "morale": 92,
+        "speed": 66,
+        "value": 1.55,
+        "capacity": 30,
+        "ammoPerSoldier": 40,
+        "goldCost": 115,
+        "weapons": [
+          "silver_blessed_volley",
+          "bayonet_melee"
+        ],
+        "allowedFormations": [
+          "line",
+          "column",
+          "square",
+          "skirmish"
+        ],
+        "formationChangeTicks": 55,
+        "squareTicks": 36,
+        "paceMult": 1,
+        "portraitKey": "portrait_guard_grenadier",
+        "entityScale": {
+          "scaleTier": "human",
+          "footprintRadius": 4.5,
+          "renderScale": 1.06,
+          "maxSanity": 150,
+          "horrorResist": 0.45
+        },
+        "sanity": {
+          "maxSanity": 150,
+          "horrorResist": 0.45,
+          "sanityLinkedToMorale": true
         },
         "experimental": true
       },
@@ -1471,13 +2143,13 @@
         "damageChannel": "acid",
         "arcMode": "direct",
         "surfaceImpact": "ground",
-        "range": 240,
-        "effectiveRange": 180,
+        "range": 560,
+        "effectiveRange": 560,
         "minRange": 0,
-        "damageMin": 65,
-        "damageMax": 135,
-        "reloadTicksMin": 140,
-        "reloadTicksMax": 175,
+        "damageMin": 36,
+        "damageMax": 54,
+        "reloadTicksMin": 120,
+        "reloadTicksMax": 120,
         "armorPenetration": 55,
         "siegeDamage": 180,
         "blastRadius": 95,

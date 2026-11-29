@@ -66,6 +66,7 @@ const requiredAssets = [
   'art/soldiers/regiments.json',
   'art/soldiers/regiments.png',
   'art/vfx/smoke_atlas.png',
+  'art/vfx/explosion_atlas.png',
   'art/vfx/muzzle_atlas.png',
 ];
 
