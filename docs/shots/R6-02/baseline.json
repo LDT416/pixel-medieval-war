@@ -1,0 +1,1006 @@
+{
+  "meta": {
+    "seeds": 24,
+    "scale": 2400,
+    "node": "v24.19.0",
+    "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics        ",
+    "elapsedSec": 269.1,
+    "hasCommandChain": false
+  },
+  "G1": {
+    "passiveEpisodesTotal": 484,
+    "passiveEpisodesPerGame": 20.167,
+    "target": "<= 0.3 and -80% vs baseline"
+  },
+  "G2": {
+    "responded": 8,
+    "triggers": 247,
+    "flankRetaliationRate": 0.0324,
+    "target": ">= 0.85"
+  },
+  "G3": {
+    "bypassed": null,
+    "couriersOver3200": 292,
+    "maxDispatchDist": 6104.6,
+    "target": "bypassed=0, over3200=0"
+  },
+  "G4": {
+    "mobileGames": 18,
+    "totalGames": 24,
+    "mobileGameRate": 0.75,
+    "avgGeneralDistPx": 9867.7,
+    "avgQueueWaitTicks": 0,
+    "queuedCount": 0,
+    "courierLossRate": 0.0854,
+    "couriersDelivered": 2141,
+    "couriersLost": 200,
+    "target": ">= 0.70"
+  },
+  "G5": {
+    "delayTicks": {
+      "count": 2144,
+      "min": 5,
+      "p10": 61,
+      "p25": 108,
+      "p50": 183,
+      "p75": 401,
+      "p90": 513,
+      "max": 939
+    },
+    "target": "p50 in [60, 480]"
+  },
+  "G6": {
+    "charges": 640,
+    "closeVolley": 56,
+    "closeVolleyRate": 0.0875,
+    "fixedBayonet": 0,
+    "fixedBayonetRate": 0,
+    "target": "closeVolley >= 0.70, fixed >= 0.80"
+  },
+  "G7": {
+    "triggers": 668,
+    "kneelOk": 2,
+    "kneelRate": 0.003,
+    "standTriggers": 0,
+    "standOk": 0,
+    "standUpRate": null,
+    "target": "kneel >= 0.80, standUp within 60 ticks"
+  },
+  "G8": {
+    "congestionEpisodesTotal": 3750,
+    "congestionEpisodesPerGame": 156.25,
+    "target": "-50% vs baseline"
+  },
+  "G9": {
+    "squareLineFlipsTotal": 4299,
+    "squareLineFlipsPerGame": 179.13,
+    "quickFlipsTotal": 0,
+    "flipsPerSec": 0.0049,
+    "poseTogglesPerSec": 0.0273,
+    "k3MaxPer1800Ticks": 0,
+    "target": "jitter/flips <= +10% vs baseline, k3 <= 1"
+  },
+  "G11": {
+    "avgBattleSec": 622.6,
+    "avgBattleMin": 10.38,
+    "target": ">= 480s (8 min) and >= 90% baseline"
+  },
+  "G12_2400": {
+    "avgMeanMs": 5.606,
+    "worstP99Ms": 21.28
+  },
+  "perSeed": [
+    {
+      "seed": 7919,
+      "winner": 0,
+      "battleSec": 499,
+      "g1": 12,
+      "g2": [
+        1,
+        13
+      ],
+      "g3": [
+        null,
+        8
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          11006,
+          16097
+        ],
+        "sectors": [
+          2,
+          1
+        ]
+      },
+      "g5Med": 169,
+      "g6": [
+        1,
+        0,
+        48
+      ],
+      "g7": [
+        0,
+        24,
+        0,
+        0
+      ],
+      "g8": 162
+    },
+    {
+      "seed": 15838,
+      "winner": 1,
+      "battleSec": 430,
+      "g1": 26,
+      "g2": [
+        1,
+        6
+      ],
+      "g3": [
+        null,
+        3
+      ],
+      "g4": {
+        "mobile": false,
+        "dists": [
+          6638,
+          8932
+        ],
+        "sectors": [
+          1,
+          1
+        ]
+      },
+      "g5Med": 169,
+      "g6": [
+        0,
+        0,
+        0
+      ],
+      "g7": [
+        0,
+        45,
+        0,
+        0
+      ],
+      "g8": 20
+    },
+    {
+      "seed": 23757,
+      "winner": 0,
+      "battleSec": 480.5,
+      "g1": 15,
+      "g2": [
+        0,
+        12
+      ],
+      "g3": [
+        null,
+        6
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          6353,
+          5704
+        ],
+        "sectors": [
+          2,
+          1
+        ]
+      },
+      "g5Med": 318,
+      "g6": [
+        0,
+        0,
+        14
+      ],
+      "g7": [
+        0,
+        58,
+        0,
+        0
+      ],
+      "g8": 13
+    },
+    {
+      "seed": 31676,
+      "winner": 0,
+      "battleSec": 1200,
+      "g1": 52,
+      "g2": [
+        3,
+        16
+      ],
+      "g3": [
+        null,
+        10
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          12066,
+          13569
+        ],
+        "sectors": [
+          1,
+          2
+        ]
+      },
+      "g5Med": 169,
+      "g6": [
+        3,
+        0,
+        69
+      ],
+      "g7": [
+        0,
+        26,
+        0,
+        0
+      ],
+      "g8": 23
+    },
+    {
+      "seed": 39595,
+      "winner": 0,
+      "battleSec": 380,
+      "g1": 16,
+      "g2": [
+        0,
+        7
+      ],
+      "g3": [
+        null,
+        3
+      ],
+      "g4": {
+        "mobile": false,
+        "dists": [
+          4729,
+          5244
+        ],
+        "sectors": [
+          1,
+          1
+        ]
+      },
+      "g5Med": 157,
+      "g6": [
+        3,
+        0,
+        15
+      ],
+      "g7": [
+        0,
+        50,
+        0,
+        0
+      ],
+      "g8": 327
+    },
+    {
+      "seed": 47514,
+      "winner": 0,
+      "battleSec": 356,
+      "g1": 8,
+      "g2": [
+        0,
+        14
+      ],
+      "g3": [
+        null,
+        17
+      ],
+      "g4": {
+        "mobile": false,
+        "dists": [
+          5121,
+          10003
+        ],
+        "sectors": [
+          1,
+          1
+        ]
+      },
+      "g5Med": 195,
+      "g6": [
+        1,
+        0,
+        26
+      ],
+      "g7": [
+        0,
+        27,
+        0,
+        0
+      ],
+      "g8": 157
+    },
+    {
+      "seed": 55433,
+      "winner": 0,
+      "battleSec": 359.5,
+      "g1": 5,
+      "g2": [
+        0,
+        0
+      ],
+      "g3": [
+        null,
+        7
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          9240,
+          9756
+        ],
+        "sectors": [
+          1,
+          2
+        ]
+      },
+      "g5Med": 171,
+      "g6": [
+        5,
+        0,
+        48
+      ],
+      "g7": [
+        0,
+        24,
+        0,
+        0
+      ],
+      "g8": 77
+    },
+    {
+      "seed": 63352,
+      "winner": 1,
+      "battleSec": 1200,
+      "g1": 2,
+      "g2": [
+        0,
+        1
+      ],
+      "g3": [
+        null,
+        9
+      ],
+      "g4": {
+        "mobile": false,
+        "dists": [
+          4366,
+          6220
+        ],
+        "sectors": [
+          1,
+          1
+        ]
+      },
+      "g5Med": 169,
+      "g6": [
+        0,
+        0,
+        16
+      ],
+      "g7": [
+        0,
+        27,
+        0,
+        0
+      ],
+      "g8": 371
+    },
+    {
+      "seed": 71271,
+      "winner": 1,
+      "battleSec": 398,
+      "g1": 13,
+      "g2": [
+        0,
+        8
+      ],
+      "g3": [
+        null,
+        18
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          6509,
+          12181
+        ],
+        "sectors": [
+          2,
+          2
+        ]
+      },
+      "g5Med": 247,
+      "g6": [
+        6,
+        0,
+        46
+      ],
+      "g7": [
+        0,
+        27,
+        0,
+        0
+      ],
+      "g8": 24
+    },
+    {
+      "seed": 79190,
+      "winner": 1,
+      "battleSec": 506.5,
+      "g1": 21,
+      "g2": [
+        0,
+        7
+      ],
+      "g3": [
+        null,
+        1
+      ],
+      "g4": {
+        "mobile": false,
+        "dists": [
+          8913,
+          5818
+        ],
+        "sectors": [
+          1,
+          1
+        ]
+      },
+      "g5Med": 172,
+      "g6": [
+        4,
+        0,
+        18
+      ],
+      "g7": [
+        0,
+        33,
+        0,
+        0
+      ],
+      "g8": 106
+    },
+    {
+      "seed": 87109,
+      "winner": 0,
+      "battleSec": 681.5,
+      "g1": 35,
+      "g2": [
+        1,
+        16
+      ],
+      "g3": [
+        null,
+        18
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          10478,
+          9311
+        ],
+        "sectors": [
+          2,
+          2
+        ]
+      },
+      "g5Med": 343,
+      "g6": [
+        1,
+        0,
+        11
+      ],
+      "g7": [
+        0,
+        23,
+        0,
+        0
+      ],
+      "g8": 312
+    },
+    {
+      "seed": 95028,
+      "winner": 0,
+      "battleSec": 1200,
+      "g1": 18,
+      "g2": [
+        0,
+        21
+      ],
+      "g3": [
+        null,
+        22
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          17879,
+          17095
+        ],
+        "sectors": [
+          2,
+          3
+        ]
+      },
+      "g5Med": 429,
+      "g6": [
+        0,
+        0,
+        12
+      ],
+      "g7": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "g8": 0
+    },
+    {
+      "seed": 102947,
+      "winner": 0,
+      "battleSec": 1200,
+      "g1": 23,
+      "g2": [
+        0,
+        4
+      ],
+      "g3": [
+        null,
+        11
+      ],
+      "g4": {
+        "mobile": false,
+        "dists": [
+          11381,
+          5260
+        ],
+        "sectors": [
+          1,
+          1
+        ]
+      },
+      "g5Med": 114,
+      "g6": [
+        0,
+        0,
+        9
+      ],
+      "g7": [
+        0,
+        18,
+        0,
+        0
+      ],
+      "g8": 526
+    },
+    {
+      "seed": 110866,
+      "winner": 0,
+      "battleSec": 351.5,
+      "g1": 23,
+      "g2": [
+        0,
+        14
+      ],
+      "g3": [
+        null,
+        18
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          8655,
+          12895
+        ],
+        "sectors": [
+          2,
+          2
+        ]
+      },
+      "g5Med": 222,
+      "g6": [
+        2,
+        0,
+        24
+      ],
+      "g7": [
+        1,
+        55,
+        0,
+        0
+      ],
+      "g8": 101
+    },
+    {
+      "seed": 118785,
+      "winner": 0,
+      "battleSec": 1072,
+      "g1": 27,
+      "g2": [
+        0,
+        10
+      ],
+      "g3": [
+        null,
+        15
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          7707,
+          20625
+        ],
+        "sectors": [
+          1,
+          2
+        ]
+      },
+      "g5Med": 153,
+      "g6": [
+        1,
+        0,
+        19
+      ],
+      "g7": [
+        0,
+        2,
+        0,
+        0
+      ],
+      "g8": 120
+    },
+    {
+      "seed": 126704,
+      "winner": 1,
+      "battleSec": 307,
+      "g1": 9,
+      "g2": [
+        0,
+        5
+      ],
+      "g3": [
+        null,
+        15
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          8705,
+          9081
+        ],
+        "sectors": [
+          2,
+          1
+        ]
+      },
+      "g5Med": 211,
+      "g6": [
+        7,
+        0,
+        69
+      ],
+      "g7": [
+        0,
+        18,
+        0,
+        0
+      ],
+      "g8": 3
+    },
+    {
+      "seed": 134623,
+      "winner": 1,
+      "battleSec": 433.5,
+      "g1": 16,
+      "g2": [
+        0,
+        6
+      ],
+      "g3": [
+        null,
+        18
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          12218,
+          7268
+        ],
+        "sectors": [
+          2,
+          2
+        ]
+      },
+      "g5Med": 186,
+      "g6": [
+        2,
+        0,
+        21
+      ],
+      "g7": [
+        1,
+        31,
+        0,
+        0
+      ],
+      "g8": 392
+    },
+    {
+      "seed": 142542,
+      "winner": 1,
+      "battleSec": 405,
+      "g1": 22,
+      "g2": [
+        1,
+        12
+      ],
+      "g3": [
+        null,
+        11
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          5746,
+          13090
+        ],
+        "sectors": [
+          1,
+          2
+        ]
+      },
+      "g5Med": 211,
+      "g6": [
+        0,
+        0,
+        7
+      ],
+      "g7": [
+        0,
+        27,
+        0,
+        0
+      ],
+      "g8": 38
+    },
+    {
+      "seed": 150461,
+      "winner": 1,
+      "battleSec": 1089,
+      "g1": 16,
+      "g2": [
+        0,
+        13
+      ],
+      "g3": [
+        null,
+        18
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          15180,
+          13698
+        ],
+        "sectors": [
+          2,
+          2
+        ]
+      },
+      "g5Med": 346,
+      "g6": [
+        0,
+        0,
+        17
+      ],
+      "g7": [
+        0,
+        13,
+        0,
+        0
+      ],
+      "g8": 564
+    },
+    {
+      "seed": 158380,
+      "winner": 0,
+      "battleSec": 431,
+      "g1": 29,
+      "g2": [
+        0,
+        15
+      ],
+      "g3": [
+        null,
+        7
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          7868,
+          12734
+        ],
+        "sectors": [
+          1,
+          2
+        ]
+      },
+      "g5Med": 280,
+      "g6": [
+        3,
+        0,
+        34
+      ],
+      "g7": [
+        0,
+        8,
+        0,
+        0
+      ],
+      "g8": 59
+    },
+    {
+      "seed": 166299,
+      "winner": 1,
+      "battleSec": 412.5,
+      "g1": 30,
+      "g2": [
+        1,
+        21
+      ],
+      "g3": [
+        null,
+        7
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          8724,
+          13420
+        ],
+        "sectors": [
+          2,
+          2
+        ]
+      },
+      "g5Med": 290,
+      "g6": [
+        3,
+        0,
+        5
+      ],
+      "g7": [
+        0,
+        67,
+        0,
+        0
+      ],
+      "g8": 156
+    },
+    {
+      "seed": 174218,
+      "winner": 1,
+      "battleSec": 765.5,
+      "g1": 35,
+      "g2": [
+        0,
+        19
+      ],
+      "g3": [
+        null,
+        23
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          11401,
+          6729
+        ],
+        "sectors": [
+          2,
+          2
+        ]
+      },
+      "g5Med": 329,
+      "g6": [
+        7,
+        0,
+        50
+      ],
+      "g7": [
+        0,
+        27,
+        0,
+        0
+      ],
+      "g8": 4
+    },
+    {
+      "seed": 182137,
+      "winner": 0,
+      "battleSec": 364.5,
+      "g1": 21,
+      "g2": [
+        0,
+        2
+      ],
+      "g3": [
+        null,
+        11
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          9688,
+          5696
+        ],
+        "sectors": [
+          2,
+          1
+        ]
+      },
+      "g5Med": 142,
+      "g6": [
+        1,
+        0,
+        24
+      ],
+      "g7": [
+        0,
+        23,
+        0,
+        0
+      ],
+      "g8": 131
+    },
+    {
+      "seed": 190056,
+      "winner": 1,
+      "battleSec": 419,
+      "g1": 10,
+      "g2": [
+        0,
+        5
+      ],
+      "g3": [
+        null,
+        16
+      ],
+      "g4": {
+        "mobile": true,
+        "dists": [
+          11536,
+          11114
+        ],
+        "sectors": [
+          2,
+          2
+        ]
+      },
+      "g5Med": 313,
+      "g6": [
+        6,
+        0,
+        38
+      ],
+      "g7": [
+        0,
+        15,
+        0,
+        0
+      ],
+      "g8": 64
+    }
+  ]
+}
