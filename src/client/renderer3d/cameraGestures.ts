@@ -2,6 +2,7 @@ type Point = { x: number; y: number };
 
 export interface GestureCamera {
     distance: () => number;
+    eclipse?: () => boolean;
     clampZoom: (d: number) => number;
     zoom: (d: number) => void;
     move: (x: number, z: number) => void;
@@ -13,15 +14,17 @@ export interface GestureCamera {
     isBlocked?: () => boolean;
 }
 
-export function viewElevation(distance: number) {
+export function viewElevation(distance: number, eclipse = false) {
     const t = Math.min(1, Math.max(0, (distance - 300) / 600));
+    if (eclipse && distance < 220) return (8 + 31 * Math.min(1, Math.max(0, (distance - 110) / 110))) * Math.PI / 180;
     return (39 + 32 * t * t * (3 - 2 * t)) * Math.PI / 180;
 }
 
 /** 平面与屏幕射线的交点相对相机注视点的偏移（场景单位）。 */
-export function groundOffset(nx: number, ny: number, d: number, aspect: number) {
-    const angle = viewElevation(d), f = Math.tan(14 * Math.PI / 180);
+export function groundOffset(nx: number, ny: number, d: number, aspect: number, eclipse = false) {
+    const angle = viewElevation(d, eclipse), f = Math.tan(14 * Math.PI / 180);
     const denom = Math.sin(angle) - ny * f * Math.cos(angle);
+    if (eclipse && denom < .08) return { x: d * nx * f * aspect * 4, z: -d * 4 };
     const safeDenom = Math.abs(denom) < 0.08 ? (denom >= 0 ? 0.08 : -0.08) : denom;
     const t = d * Math.sin(angle) / safeDenom;
     return { x: t * nx * f * aspect, z: d * Math.cos(angle) + t * (-Math.cos(angle) - ny * f * Math.sin(angle)) };
@@ -77,6 +80,7 @@ export class CameraGestures {
             1 - (p.y - b.top) / Math.max(1, b.height) * 2,
             d,
             Math.max(0.2, b.width / Math.max(1, b.height)),
+            this.camera.eclipse?.(),
         );
     }
 

@@ -1,7 +1,7 @@
 import * as T from 'three';
 
-export type Lighting = 'golden' | 'storm' | 'fog';
-export type ExtendedLighting = Lighting | 'eldritch_eclipse' | 'abyssal_fog';
+export type Lighting = 'golden' | 'storm' | 'fog' | 'eldritch_eclipse' | 'abyssal_fog';
+export type ExtendedLighting = Lighting;
 export type TimeOfDay = 'morning' | 'noon' | 'evening';
 
 export const lightings: Lighting[] = ['golden', 'storm', 'fog'];
@@ -86,7 +86,7 @@ const presets: Record<ExtendedLighting, LightingPresetConfig> = {
         sanityDistortion: 0.56,
         rainWetness: 0.36,
         vignetteTint: 0x18092c,
-        lockSunDirection: [-0.78, 0.28, 0.56],
+        lockSunDirection: [-0.67, 0.48, 0.56],
     },
     abyssal_fog: {
         sun: 0x6ba69d,
@@ -212,6 +212,7 @@ export class BattlefieldLight {
             sunColor: { value: new T.Color() },
             sunDir: { value: new T.Vector3() },
             eclipse: { value: 0 },
+            phase: { value: 0 },
         },
         vertexShader: `
             varying vec3 vDir;
@@ -222,21 +223,31 @@ export class BattlefieldLight {
         `,
         fragmentShader: `
             uniform vec3 top, haze, sunColor, sunDir;
-            uniform float eclipse;
+            uniform float eclipse, phase;
             varying vec3 vDir;
             void main() {
                 float h = vDir.y;
                 vec3 sky = mix(haze, top, smoothstep(-0.06, 0.72, h));
                 float mu = max(0.0, dot(normalize(vDir), normalize(sunDir)));
                 // 地平线太阳能辉与低角度暖光晕
-                sky += sunColor * (pow(mu, 10.0) * 0.18 + pow(mu, 96.0) * 0.42) * (1.0 - eclipse * 0.55);
-                if (eclipse > 0.01) {
-                    // 19 世纪厚重克苏鲁日蚀天光：深紫暗蓝蚀日黑盘 + 异星双环日冕
-                    float disc = smoothstep(0.9965, 0.9985, mu);
-                    float corona1 = pow(max(0.0, 1.0 - abs(mu - 0.9958) * 260.0), 3.0) * 1.15;
-                    float corona2 = pow(max(0.0, 1.0 - abs(mu - 0.9912) * 180.0), 3.0) * 0.65;
-                    sky = mix(sky, vec3(0.03, 0.015, 0.06), disc * eclipse);
-                    sky += vec3(0.42, 0.82, 0.78) * corona1 * eclipse + vec3(0.55, 0.34, 0.88) * corona2 * eclipse;
+                if (eclipse < 0.01) {
+                    sky += sunColor * (pow(mu, 10.0) * 0.18 + pow(mu, 96.0) * 0.42);
+                } else {
+                    // A low eclipsed disk against the horizon, lit by diffuse sky from above.
+                    vec3 axis = normalize(vec3(.17, .038, -.98));
+                    vec3 dir = normalize(vDir);
+                    if (dot(dir, axis) > .97) {
+                        vec3 right = normalize(cross(axis, vec3(0., 1., 0.)));
+                        vec2 q = vec2(dot(dir, right), dot(dir, cross(right, axis)));
+                        float a = atan(q.y, q.x), r = length(q), radius = .045;
+                        float rim = r - radius;
+                        float braid = .5 + .5 * sin(19. * a + phase * .45 + 2.4 * sin(7. * a - phase * .3));
+                        float strand = .5 + .5 * sin(53. * a + rim * 81. - phase * .73);
+                        float outer = exp(-max(0., rim) / (0.006 + .008 * braid)) * (.18 + .18 * strand);
+                        float thread = exp(-abs(rim - .003 * sin(11. * a + phase * .3)) * 470.);
+                        sky += vec3(.15, .25, .24) * outer + mix(vec3(.20, .10, .31), vec3(.28, .58, .45), braid) * thread;
+                        sky = mix(vec3(.014, .008, .024), sky, smoothstep(-.0015, .0005, rim));
+                    }
                 }
                 gl_FragColor = vec4(sky, 1.0);
             }
@@ -280,7 +291,7 @@ export class BattlefieldLight {
     set(mode: ExtendedLighting | string) {
         const resolved: ExtendedLighting = Object.hasOwn(presets, mode) ? (mode as ExtendedLighting) : 'golden';
         this.activePreset = resolved;
-        this.mode = resolved === 'storm' || resolved === 'fog' ? resolved : resolved === 'abyssal_fog' ? 'fog' : resolved === 'eldritch_eclipse' ? 'storm' : 'golden';
+        this.mode = resolved;
         this.apply();
     }
 
@@ -362,6 +373,7 @@ export class BattlefieldLight {
     }
 
     update(target: T.Vector3, distance: number, aspect: number, dt: number) {
+        this.skyMat.uniforms.phase.value += dt;
         for (const p of this.flashes) {
             p.intensity *= Math.exp(-dt * 19);
             if (p.intensity < 0.02) p.intensity = 0;

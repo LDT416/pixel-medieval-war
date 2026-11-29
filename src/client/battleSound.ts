@@ -50,10 +50,11 @@ class WarAcousticsLayer {
         }
     }
 
-    syncGain(muted: boolean) {
+    syncGain(muted: boolean, sampleBacked = false) {
         if (!this.ctx || !this.bus) return;
         const vol = Number(localStorage.getItem('1815-volume') ?? 80) / 100;
-        this.bus.gain.setTargetAtTime(muted ? 0 : 0.34 * vol, this.ctx.currentTime, 0.025);
+        const base = sampleBacked ? 0.18 : 0.34;
+        this.bus.gain.setTargetAtTime(muted ? 0 : base * vol, this.ctx.currentTime, 0.025);
     }
 
     private playCannonBoom(x: number, y: number, ear: { x: number; y: number; distance: number }, isBurst: boolean) {
@@ -145,7 +146,7 @@ class WarAcousticsLayer {
         }
     }
 
-    private playImpactThud(x: number, y: number, ear: { x: number; y: number; distance: number }) {
+    private playImpactThud(x: number, y: number, ear: { x: number; y: number; distance: number }, acid = false) {
         const a = this.ctx;
         const bus = this.bus;
         if (!a || !bus || !this.noise || a.state !== 'running' || this.voices >= 14) return;
@@ -159,12 +160,12 @@ class WarAcousticsLayer {
         const src = a.createBufferSource();
         src.buffer = this.noise;
         const lp = a.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.setValueAtTime(320, now);
-        lp.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+        lp.type = acid ? 'bandpass' : 'lowpass';
+        lp.frequency.setValueAtTime(acid ? 3300 : 320, now);
+        lp.frequency.exponentialRampToValueAtTime(acid ? 750 : 48, now + (acid ? 0.65 : 0.16));
         const g = a.createGain();
         g.gain.setValueAtTime(level * 0.34, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        g.gain.exponentialRampToValueAtTime(0.001, now + (acid ? 0.74 : 0.18));
         src.connect(lp);
         lp.connect(g);
         g.connect(bus);
@@ -176,7 +177,7 @@ class WarAcousticsLayer {
             g.disconnect();
         };
         src.start(now);
-        src.stop(now + 0.19);
+        src.stop(now + (acid ? 0.75 : 0.19));
     }
 
     /** 百人齐射“撕裂绸缎式”清脆火枪排响集群 */
@@ -220,24 +221,26 @@ class WarAcousticsLayer {
         }
     }
 
-    process(events: readonly BattleEvent[], ear: { x: number; y: number; distance: number }) {
+    process(events: readonly BattleEvent[], ear: { x: number; y: number; distance: number }, sampleBacked = false) {
         let musketCount = 0;
         let mx = 0;
         let my = 0;
         for (const e of events) {
-            if (e.type === 'fire' && e.explosive) {
+            if (e.type === 'eldritchWave') {
+                this.playImpactThud(e.endX ?? e.x, e.endY ?? e.y, ear, e.damageChannel === 'acid');
+            } else if (e.type === 'fire' && e.explosive) {
                 this.playCannonBoom(e.x, e.y, ear, false);
             } else if (e.type === 'burst') {
                 this.playCannonBoom(e.x, e.y, ear, true);
-            } else if (e.type === 'impact' || e.type === 'bounce') {
+            } else if (!sampleBacked && (e.type === 'impact' || e.type === 'bounce')) {
                 this.playImpactThud(e.x, e.y, ear);
-            } else if (e.type === 'fire' && !e.explosive) {
+            } else if (!sampleBacked && e.type === 'fire' && !e.explosive) {
                 musketCount++;
                 mx += e.x;
                 my += e.y;
             }
         }
-        if (musketCount >= 3) {
+        if (!sampleBacked && musketCount >= 3) {
             this.playRippingVolley(musketCount, mx / musketCount, my / musketCount, ear);
         }
     }
@@ -267,7 +270,7 @@ export class BattleSound {
         };
         window.addEventListener('1815-preferences', () => {
             this.audio.setMuted(this.audio.muted);
-            this.acoustics.syncGain(this.audio.muted);
+            this.acoustics.syncGain(this.audio.muted, this.audio.hasLoadedSamples);
         });
         this.audio.setMuted(localStorage.getItem('1815-sound') === 'off');
         refresh();
@@ -286,12 +289,14 @@ export class BattleSound {
         window.addEventListener('keydown', unlock, { capture: true });
         button.onclick = () => {
             this.audio.setMuted(!this.audio.muted);
-            this.acoustics.syncGain(this.audio.muted);
+            this.acoustics.syncGain(this.audio.muted, this.audio.hasLoadedSamples);
             localStorage.setItem('1815-sound', this.audio.muted ? 'off' : 'on');
             unlock();
             refresh();
         };
-        document.querySelector('#tracer-mode')?.after(button);
+        const bar = document.createElement('div');
+        bar.className = 'hud-audio-bar hud-spectator-sub napoleon-panel';
+        bar.append(button);
 
         const row = document.createElement('div');
         row.className = 'controlrow music-row';
@@ -341,15 +346,18 @@ export class BattleSound {
             refreshMusic();
         };
         row.append(musicBtn, trackBadge, nextBtn);
-        document.querySelector('#hud nav.controls')?.append(row);
+        bar.append(row);
+        document.querySelector('#hud .hud-audio-bar')?.remove();
+        const host = document.querySelector('#hud .hud-controls') ?? document.querySelector('#hud');
+        host?.append(bar);
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
                 this.audio.environment(0, 0);
                 this.audio.updateMusic(true, 'march', null);
-                this.acoustics.syncGain(true);
+                this.acoustics.syncGain(true, this.audio.hasLoadedSamples);
             } else {
-                this.acoustics.syncGain(this.audio.muted);
+                this.acoustics.syncGain(this.audio.muted, this.audio.hasLoadedSamples);
             }
         });
     }
@@ -366,11 +374,17 @@ export class BattleSound {
     step(w: SimWorld) {
         if (!this.unlocked || this.audio.muted) return;
         const ear = this.arena.cameraInfo;
+        const sampleBacked = this.audio.hasLoadedSamples;
         if (w.events.length) {
-            // 将基础鼓号与非重炮事件交给原声部，同时由 WarAcousticsLayer 合成高冲击炮声、爆裂声与齐射排枪声
-            const baseEvents = w.events.filter(e => !(e.type === 'fire' && e.explosive) && e.type !== 'burst' && e.type !== 'impact' && e.type !== 'bounce');
-            if (baseEvents.length) this.audio.play(baseEvents, ear);
-            this.acoustics.process(w.events, ear);
+            // 将全量空间事件交给 BattleAudio（CC0 真实采样 + BiquadFilter 空气吸收 + StereoPanner），
+            // 同时由 WarAcousticsLayer 叠加低频炮雷下潜、山谷回响及克苏鲁波动音效
+            if (sampleBacked) {
+                this.audio.play(w.events, ear);
+            } else {
+                const baseEvents = w.events.filter(e => !(e.type === 'fire' && e.explosive) && e.type !== 'burst' && e.type !== 'impact' && e.type !== 'bounce');
+                if (baseEvents.length) this.audio.play(baseEvents, ear);
+            }
+            this.acoustics.process(w.events, ear, sampleBacked);
             this.activity += w.events.filter(e => e.type === 'fire' || e.type === 'impact' || e.type === 'burst').length;
         }
         if (w.tick % 10 === 0 && ear.distance < 300) {
@@ -390,8 +404,11 @@ export class BattleSound {
 
     update(dt: number, paused: boolean, world?: SimWorld) {
         this.activity *= Math.exp(-dt * 2);
-        this.audio.environment(this.arena.zoom, paused || document.hidden ? 0 : this.activity);
+        const ear = this.arena.cameraInfo;
+        this.audio.updateListener(ear);
+        this.audio.environment(ear.distance, paused || document.hidden ? 0 : this.activity);
         if (!this.unlocked) return;
+        this.acoustics.syncGain(this.audio.muted || document.hidden, this.audio.hasLoadedSamples);
         let phase: BattlePhase = 'battle';
         let winner: Faction | null = null;
         if (world) {

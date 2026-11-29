@@ -2,7 +2,7 @@ import type { Faction, Formation, Kind } from '../../sim/arenaTypes';
 import type { UnitView } from '../../sim/formationSnapshot';
 import { names } from '../../sim/scenario';
 import { unitTypes } from '../../sim/units/unitTypes';
-import { variants } from '../../sim/units/roster';
+import { deployableVariants } from '../../sim/units/roster';
 import type { CommandActionId, CommandBridge, CommandSelectionState } from './commandBridge';
 import { flagBadge, svgIcon, unitPortraitUrl, type IconName } from '../ui/icons';
 
@@ -156,6 +156,10 @@ export function shortUnitName(u: UnitView): string {
   const numMatch = raw.match(/(\d+)/);
   const num = numMatch ? numMatch[1] : '';
 
+  if(u.variant==='silver_guard')return '银弹近卫';
+  if(u.variant==='shoggoth_titan')return '修格斯';
+  if(u.variant==='abyssal_tentacle')return '破土触手';
+  if(u.variant==='deep_one_pack')return '深潜者';
   if (u.variant === 'voltigeur') return num ? `${num}轻步` : '轻步连';
   if (u.variant === 'rifles') return num ? `${num}来复` : '来复连';
   if (u.variant === 'lancer') return num ? `枪骑${num}` : '枪骑连';
@@ -379,14 +383,14 @@ export class UnitDock {
             <div class="ud-bars">
               <div class="ud-bar hp"><i></i></div>
               <div class="ud-bar morale"><i></i></div>
+              <div class="ud-bar san" hidden aria-label="SAN 理智"><i></i></div>
               <div class="ud-bar ammo"><i></i></div>
             </div>
           </div>
           <span class="ud-card-name"></span>
         `;
         const img = card.querySelector('img')!;
-        img.src = unitPortraitUrl(u.kind, u.faction, u.variant);
-        img.alt = u.name;
+
         img.onerror = () => {
           img.hidden = true;
         };
@@ -407,6 +411,17 @@ export class UnitDock {
       this.cardsViewport.append(card);
 
       card.className = `ud-card ${u.condition}${u.underFire ? ' under-fire' : ''}${u.morale < 35 ? ' low-morale' : ''}`;
+      const portrait=card.querySelector('img')!;
+      const url=unitPortraitUrl(u.kind,u.faction,u.variant);
+      if(portrait.getAttribute('src')!==url){portrait.src=url;portrait.hidden=false;}
+      portrait.alt=u.name;
+      const san=card.querySelector<HTMLElement>('.ud-bar.san')!;
+      san.hidden=u.sanityRatio===undefined;
+      if(u.sanityRatio!==undefined){
+        const percent=Math.round(u.sanityRatio*100)+'%';
+        san.firstElementChild!.setAttribute('style','width:'+percent);
+        san.title='SAN 理智 '+percent;
+      }
       card.dataset.faction = String(u.faction);
       card.setAttribute('aria-pressed', String(this.state.selectedKeys.has(u.key)));
 
@@ -425,7 +440,14 @@ export class UnitDock {
         badgeEl.title = '';
       }
 
-      card.querySelector('.ud-alive')!.textContent = String(u.alive);
+      const monster=u.variant==='shoggoth_titan'?'Boss 巨兽':u.variant==='deep_one_pack'||u.variant==='abyssal_tentacle'?'不可名状':'';
+      card.querySelector('.ud-alive')!.textContent = (monster?monster+' · ':'')+u.alive;
+      if(u.sanityRatio!==undefined){
+        const caption=document.createElement('small');
+        caption.className='ud-san-caption';caption.textContent='SAN '+Math.round(u.sanityRatio*100);
+        card.querySelector('.ud-alive')!.append(caption);
+      }
+      card.classList.toggle('ud-horror',!!monster);
       const hpPct = Math.max(0, Math.min(100, (100 * u.alive) / Math.max(1, u.peak)));
       const moralePct = Math.max(0, Math.min(100, (100 * u.morale) / Math.max(1, u.maxMorale)));
       const ammoBar = card.querySelector<HTMLElement>('.ud-bar.ammo')!;
@@ -470,7 +492,7 @@ export class UnitDock {
       const totalKills = selectedAll.reduce((s, u) => s + u.kills, 0);
       const kindCounts = new Map<string, number>();
       for (const u of selectedAll) {
-        const label = u.variant ? variants[u.variant].name[u.faction] : names[u.kind];
+        const label = u.variant ? deployableVariants[u.variant].name[u.faction] : names[u.kind];
         kindCounts.set(label, (kindCounts.get(label) ?? 0) + 1);
       }
       const chips = [...kindCounts.entries()]

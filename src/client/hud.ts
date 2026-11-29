@@ -8,6 +8,8 @@ import { flagBadge, LAUREL_CREST_SVG, svgIcon, type IconName } from './ui/icons'
 
 const LIGHT_LABEL: Record<Lighting, [IconName, string]> = {
   golden: ['sun', '黄金斜阳'],
+  eldritch_eclipse:['sun','旧日日蚀'],
+  abyssal_fog:['fog','深海诡雾'],
   storm: ['storm', '阴云血战'],
   fog: ['fog', '晨雾弥漫'],
 };
@@ -145,6 +147,7 @@ export class Hud {
           <div class="balance-bar" title="有效兵力比例"><i id="ratio"></i></div>
           <span class="morale-track east" title="联军士气"><i id="m1"></i></span>
         </div>
+        <div id="defense-san" hidden aria-label="防线理智"><span>防线理智</span><meter min="0" max="100" value="100"></meter><b>100%</b></div>
         <div id="topbar-status" class="topbar-status-pill" hidden></div>
       </section>
 
@@ -384,6 +387,14 @@ export class Hud {
   }
 
   update(w: SimWorld, now: number) {
+    const badge=this.get('defense-san');
+    badge.hidden=!w.hasEldritch;
+    if(w.hasEldritch){
+      const percent=Math.round(w.defenseSanity*100);
+      badge.querySelector('meter')!.value=percent;
+      badge.querySelector('b')!.textContent=percent+'%';
+    }
+    const invasion=w.hasEldritch && w.scenario.mode==='command';
     const alive = [this.get('fr'), this.get('gb')];
     alive.forEach((e, i) => {
       e.textContent = String(w.effective(i as Faction));
@@ -391,7 +402,9 @@ export class Hud {
 
     for (const f of [0, 1] as const) {
       const g = w.generals[f];
-      this.get('gen' + f).textContent = (g.alive ? '' : '✝ ') + g.title + g.name;
+      const name=this.get('gen'+f);
+      name.previousElementSibling!.textContent=w.armyName(f);
+      name.textContent=invasion?(f?'修格斯与深潜者':'黑火药防线'):(g.alive ? '' : '✝ ') + g.title + g.name;
       const m = w.armyMorale(f);
       const bar = this.get('m' + f);
       bar.style.width = `${Math.max(0, Math.min(100, m))}%`;
@@ -456,7 +469,9 @@ export class Hud {
 
   victory(w: SimWorld, bet: Bet | null, delta: number, purse: Purse) {
     const f = w.winner as Faction;
-    this.get('victor').textContent = ARMY[f] + '胜利';
+    const sides=w.hasEldritch && w.scenario.mode==='command'?['人类联军','旧日入侵军']:['法军','联军'];
+    for(const side of [0,1])this.get('loss'+side).previousElementSibling!.textContent=sides[side]+'阵亡 / 溃逃';
+    this.get('victor').textContent = w.armyName(f) + '胜利';
     this.get('reason').textContent = w.reason;
     this.get('duration').textContent = formatTime(w.endTick);
     this.get('loss0').textContent = `${w.dead[0]} / ${w.fled[0] + w.routing(0)}`;
@@ -467,7 +482,7 @@ export class Hud {
       if (c.line !== 5 && (!best || c.kills > best.kills)) best = c;
     }
     this.get('mvp').innerHTML = best
-      ? `头号战功：<b>${esc(best.name)}</b>（${best.faction ? '联军' : '法军'}）歼敌 ${best.kills} 人`
+      ? `头号战功：<b>${esc(best.name)}</b>（${sides[best.faction]}）歼敌 ${best.kills} 人`
       : '';
     this.get('betresult').innerHTML = bet
       ? (delta > 0 ? `<span class="won">押中了！赢得 ${delta} 军饷</span>` : `<span class="lost">押错了，输掉 ${-delta} 军饷</span>`) +
@@ -492,25 +507,25 @@ export class Hud {
     const worst = ranked.reduce((a, b) => (b.losses / Math.max(1, b.peak) > a.losses / Math.max(1, a.peak) ? b : a));
     const rows = ranked
       .slice(0, 3)
-      .map(c => `<tr><td>${c.faction ? '联' : '法'} · ${esc(c.name)}</td><td>${c.kills}</td><td>${c.losses}</td><td>${c.routs}/${c.rallies}</td></tr>`)
+      .map(c => `<tr><td>${sides[c.faction]} · ${esc(c.name)}</td><td>${c.kills}</td><td>${c.losses}</td><td>${c.routs}/${c.rallies}</td></tr>`)
       .join('');
-    const losses = ['line_infantry', 'guard_grenadier', 'cuirassier', 'field_cannon']
+    const losses = ['line_infantry', 'guard_grenadier', 'cuirassier', 'field_cannon',...(w.hasEldritch?['horror']:[])]
       .map((kind, i) => {
         const sides = [0, 1].map(sideIdx => {
-          const units = w.units.filter(u => u.faction === sideIdx && (u.kind === kind || (i === 0 && u.kind === 'bannerman')));
+          const units = w.units.filter(u => u.faction === sideIdx && (u.scaleTier==='monster'||u.scaleTier==='titan'?kind==='horror':u.kind===kind||(i===0&&u.kind==='bannerman')));
           return (
             units.filter(u => u.hp <= 0 && !u.escaped).length +
             ' / ' +
             units.filter(u => u.escaped || (u.hp > 0 && w.companies[u.company].status === 'rout')).length
           );
         });
-        return `<tr><td>${['步兵', '近卫', '骑兵', '炮兵'][i]}</td><td>${sides.join('</td><td>')}</td></tr>`;
+        return `<tr><td>${['步兵', '近卫', '骑兵', '炮兵','旧日生物'][i]}</td><td>${sides.join('</td><td>')}</td></tr>`;
       })
       .join('');
 
     this.get('analysis').innerHTML = `
-      <h3>法军胜率走势</h3>
-      <svg viewBox="0 0 360 90" aria-label="法军胜率随时间变化">
+      <h3>${sides[0]}胜率走势</h3>
+      <svg viewBox="0 0 360 90" aria-label="${sides[0]}胜率随时间变化">
         <path d="M0 44h360" stroke="#aaa" stroke-dasharray="3 3"/>
         <polyline fill="none" stroke="#84aed6" stroke-width="2" points="${points}"/>
         ${marks}
@@ -520,7 +535,7 @@ export class Hud {
       <table><thead><tr><th>连队</th><th>歼敌</th><th>阵亡</th><th>溃散/重整</th></tr></thead><tbody>${rows}</tbody></table>
       <p>伤亡率最高 · ${esc(worst.name)}（${worst.losses}/${worst.peak}）</p>
       <h3>阵亡 / 溃逃</h3>
-      <table><thead><tr><th>兵种</th><th>法军</th><th>联军</th></tr></thead><tbody>${losses}</tbody></table>
+      <table><thead><tr><th>兵种</th><th>${sides[0]}</th><th>${sides[1]}</th></tr></thead><tbody>${losses}</tbody></table>
     `;
 
     showDebrief(this.get('analysis'), w);

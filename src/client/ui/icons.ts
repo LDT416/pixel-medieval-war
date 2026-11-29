@@ -94,6 +94,9 @@ export function flagBadge(faction: Faction | number): string {
   return `<i aria-hidden="true" class="flag ${faction ? 'british' : 'french'}"></i>`;
 }
 
+import {getEldritchUnitSpec,type EldritchKey} from '../../sim/eldritch/eldritchUnits';
+import {eldritchArt} from '../renderer3d/eldritchArt';
+
 const VARIANT_PORTRAITS: Record<string, string> = {
   voltigeur: 'portrait_rifleman',
   rifles: 'portrait_rifleman',
@@ -104,6 +107,7 @@ const VARIANT_PORTRAITS: Record<string, string> = {
 };
 
 export function unitPortraitUrl(kind: Kind, faction: Faction, variant: Variant | null): string {
+  if(getEldritchUnitSpec(variant))return eldritchArt(variant as EldritchKey).portrait;
   if (variant && VARIANT_PORTRAITS[variant]) {
     return artPath(VARIANT_PORTRAITS[variant]);
   }

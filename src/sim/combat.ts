@@ -1,3 +1,5 @@
+import {applyDamageChannelMultiplier} from './eldritch/eldritchUnits';
+import type {DamageChannel} from './arenaTypes';
 import {artillery as isArtillery, guard as isGuard, mounted as isMounted, standard as isStandard} from './units/abilities';
 import type { Soldier, BattleEvent, Company, Round } from './arenaTypes';
 import {commandIntent} from './commands';
@@ -17,16 +19,27 @@ export function emit(w: SimWorld, type: BattleEvent['type'], u: Soldier, dx: num
 /** 士气打击。士气是这场斗蛐蛐的核心：大部分连队不是被杀光，而是被吓跑。 */
 export function shake(c: Company, amount: number) {
     if (c.status === 'gone') return;
-    c.morale = Math.max(0, c.morale - amount);
+    c.morale = Math.max(0, c.morale - amount * (c.sanityProfile?.sanityLinkedToMorale === false ? .08 : 1));
 }
-export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: number, explosive: boolean, by: Company | null, fromMelee = false) {
+export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: number, explosive: boolean, by: Company | null, fromMelee = false, channel?: DamageChannel) {
     if (u.hp <= 0) return false;
+    if (w.hasEldritch) {
+        const target = w.companies[u.company];
+        channel ??= fromMelee ? 'melee' : by?.damageChannel ?? (explosive ? 'explosive' : 'kinetic');
+        amount = applyDamageChannelMultiplier(target, amount, channel, explosive);
+        if (channel === 'silver_blessed' && target.sanityProfile?.fearAuraRadius) target.suppressedUntil = w.tick + 90;
+        if (target.scaleTier === 'titan') {
+            if (amount >= u.hp) w.say('黑泥塌陷，千眼同时熄灭。修格斯已被击杀！', u.faction, u.x, u.y, 3);
+            else if (u.hp > 2100 && u.hp - amount <= 2100) w.say('修格斯裂开了第二张巨口。旧日巨兽陷入狂暴！', u.faction, u.x, u.y, 3);
+        }
+    }
     // H2：火力或突袭命中炮位时，70% 打死一名炮手（crew - 1），30% 打在炮身上扣血
     if (isArtillery(u) && u.crew > 0) {
         if (w.rng.next() < 0.7) {
             u.crew = Math.max(0, u.crew - 1);
             u.hitAt = w.tick;
-            emit(w, 'hit', u, dx, dy, explosive);
+            const hit = emit(w, 'hit', u, dx, dy, explosive);
+            if (channel) hit.damageChannel = channel;
             const c = w.companies[u.company];
             shake(c, 4.2);
             if (u.crew === 0) {
@@ -38,7 +51,8 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
     }
 
     u.hp = Math.max(0, u.hp - amount); u.hitAt = w.tick;
-    emit(w, 'hit', u, dx, dy, explosive);
+    const hit = emit(w, 'hit', u, dx, dy, explosive);
+    if (channel) hit.damageChannel = channel;
     if (u.hp > 0) return false;
     u.diedAt=w.tick;u.moving = false; u.vx = 0; u.vy = 0;
     w.alive[u.faction]--; w.dead[u.faction]++;
@@ -259,6 +273,9 @@ export function strike(w: SimWorld, u: Soldier, foe: Soldier) {
             dmg *= c.variant === 'lancer' ? 0.45 : 0.28;
         }
     }
+    if (c.variant === 'deep_one_pack') {
+        dmg = w.rng.int(16, 28) * (w.tick - c.chargeAt < 50 ? 1.45 : 1);
+    }
     if (fc.status === 'rout') dmg *= 1.15;
     if (isGuard(u)) dmg *= 1.2;
     if (c.status === 'shaken') dmg *= .75;
@@ -395,7 +412,7 @@ export function resolveRounds(w: SimWorld) {
         if (r.age <= r.duration) {
             const t0=(r.age-1)/r.duration,t1=Math.min(1,r.age/r.duration);
             const h0=flightHeight(t0,r.apex),h1=flightHeight(t1,r.apex);
-            if(Math.min(h0,h1)<1.8)w.ballistics.sweep(w,r,r.x+(r.tx-r.x)*t0,r.y+(r.ty-r.y)*t0,r.x+(r.tx-r.x)*t1,r.y+(r.ty-r.y)*t1,h0,h1);
+            if(Math.min(h0,h1)<(w.hasEldritch?8:1.8))w.ballistics.sweep(w,r,r.x+(r.tx-r.x)*t0,r.y+(r.ty-r.y)*t0,r.x+(r.tx-r.x)*t1,r.y+(r.ty-r.y)*t1,h0,h1);
             if (r.age === r.duration) emit(w, 'impact', r.gun, r.dx, r.dy, true, r.tx, r.ty);
             continue;
         }

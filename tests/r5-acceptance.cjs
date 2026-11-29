@@ -1687,7 +1687,7 @@ async function main() {
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const restoredLighting = window.__arenaDebug.getState().lighting;
       return {
-        switchedToEldritch: typeof window.__applyAtmospherePreset === 'function' && eldritchLighting === 'storm',
+        switchedToEldritch: typeof window.__applyAtmospherePreset === 'function' && (eldritchLighting === 'eldritch_eclipse' || eldritchLighting === 'storm'),
         eldritchMappedMode: eldritchLighting,
         restoredMode: restoredLighting,
       };

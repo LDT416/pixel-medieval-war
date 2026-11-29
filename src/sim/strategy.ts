@@ -156,7 +156,7 @@ export function advance(w: SimWorld, u: Soldier) {
     // 若士兵因变阵/转向尚在归位途中（>10px）、连队远距机动、停火或白刃突击，则先归位/机动。
     if (u.fireAt > w.tick && !isMounted(u) && !isArtillery(u)) {
         const companyMovingAway = Math.hypot(c.gx - c.x, c.gy - c.y) > 34;
-        const outOfSlot = Math.hypot(tx - u.x, ty - u.y) > 10;
+        const outOfSlot = Math.hypot(tx - u.x, ty - u.y) > 20;
         if (companyMovingAway || outOfSlot || c.assaultStage === 'rush' || commandIntent(c)?.fireMode === 'holdFire') {
             u.fireAt = -1;
         } else {
@@ -390,7 +390,7 @@ export function updateCompany(w: SimWorld, c: Company) {
             const enemyFireLineClose = w.companies.some(o => o.faction !== c.faction && !isMounted(o) && o.line !== 5 && o.alive >= 12 && o.status !== 'rout' && o.status !== 'gone' && dist(c, o) < 540);
             let threatSquadrons = 0, threatRiders = 0, flankRearCharge = false;
             for(const horse of w.companies){
-                if(horse.faction===c.faction || !isMounted(horse) || horse.line===5 || horse.alive<12 || horse.status==='rout' || horse.status==='gone' || !w.sight.canSee(w,c,horse))continue;
+                if(horse.faction===c.faction || !isMounted(horse) || horse.scaleTier==='monster' || horse.scaleTier==='titan' || horse.line===5 || horse.alive<12 || horse.status==='rout' || horse.status==='gone' || !w.sight.canSee(w,c,horse))continue;
                 const distance=dist(c,horse),previous=c.cavalryDistances.get(horse.id)??distance;
                 c.cavalryDistances.set(horse.id,distance);
                 if (distance > 500) continue;

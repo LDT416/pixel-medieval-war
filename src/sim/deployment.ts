@@ -320,7 +320,7 @@ export function finishAllDeployments(w:DeploymentWorld){
 export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
     const bridgeGuns=detachBridgeGuns(w);
     const plans=([0,1] as const).map(f=>planSide(w,f,new Rng(w.seed^(f?0x61726368:0x706c616e)),bridgeGuns)) as [BattlePlan,BattlePlan];
-    const sandboxInstant=w.scenario.mode==='sandbox' && !w.scenario.historicalEntry;
+    const sandboxInstant=(w.scenario.mode==='sandbox'||w.hasEldritch) && !w.scenario.historicalEntry;
     if(sandboxInstant){
         for(const p of plans){
             for(const c of w.companies.filter(c=>c.faction===p.faction)){

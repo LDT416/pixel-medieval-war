@@ -256,6 +256,7 @@ export type UnitRole =
   | 'naval_warship';
 
 export interface CatalogUnitSpec {
+  psychologyModel?: PsychologyModel;
   id: string;
   baseKind: Kind;
   variant: Variant | null;

@@ -6,7 +6,7 @@ import { Hud, payout, type Bet, type Purse } from './client/hud';
 import { ModeMenu, resolveSimScale, type Draft } from './client/modes/modeMenu';
 import { SandboxEditor } from './client/modes/sandboxEditor';
 import { ArenaRenderer3d, isBattleInputBlocked } from './client/renderer3d/arenaRenderer3d';
-import { lightings, type Lighting } from './client/renderer3d/lightingPresets';
+import { lightings, experimentalLightings, type Lighting } from './client/renderer3d/lightingPresets';
 import { atlasPreview } from './client/renderer3d/spriteAtlas';
 import { TacticalMiniMap } from './client/tacticalMiniMap';
 import { BattleSound } from './client/battleSound';
@@ -274,6 +274,9 @@ async function start() {
     if (scenario.mode === 'spectator') reset(world.scale, newSeed());
     else if (scenario.mode === 'sandbox') {
       openSandbox(lastSandboxDraft ? structuredClone(lastSandboxDraft) : { scenario: structuredClone(scenario), seed: world.seed });
+    } else if (world.hasEldritch) {
+      reset(world.scale, world.seed);
+      placeBet(-1, 0);
     } else openMode(scenario.mode);
   }
 
@@ -359,9 +362,9 @@ async function start() {
 
   let openingCompany = -1;
   function entryFocus() {
-    if (scenario.mode === 'sandbox' && world.deployEnd === 0) {
+    if ((world.hasEldritch || scenario.mode === 'sandbox') && world.deployEnd === 0) {
       const fl = world.frontline();
-      arena.entryCamera(fl.x, fl.y, 185);
+      arena.entryCamera(fl.x, fl.y, world.hasEldritch ? 108 : 185);
       return;
     }
     const faction: Faction = scenario.controls[1] === 'player' && scenario.controls[0] !== 'player' ? 1 : 0;
@@ -436,12 +439,13 @@ async function start() {
   }
 
   function cycleLighting() {
-    arena.setLighting(lightings[(lightings.indexOf(arena.lighting) + 1) % lightings.length]);
+    const options = world.hasEldritch ? [...lightings, ...experimentalLightings] : lightings;
+    arena.setLighting(options[(options.indexOf(arena.lighting) + 1) % options.length]);
     controls();
   }
 
   function setLighting(mode: Lighting) {
-    if (lightings.includes(mode)) {
+    if (lightings.includes(mode) || experimentalLightings.includes(mode)) {
       arena.setLighting(mode);
       controls();
     }

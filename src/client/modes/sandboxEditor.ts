@@ -11,17 +11,18 @@ import {
   type Scenario,
 } from '../../sim/scenario';
 import { unitTypes } from '../../sim/units/unitTypes';
-import { variants, type Variant } from '../../sim/units/roster';
+import { deployableVariants, type Variant } from '../../sim/units/roster';
 import type { CommandBridge, SandboxPlacementMode, SandboxPlacementTool } from '../command/commandBridge';
 import type { ArenaRenderer3d } from '../renderer3d/arenaRenderer3d';
-import { lightings, type Lighting } from '../renderer3d/lightingPresets';
+import {eldritchKeys,getEldritchUnitSpec} from '../../sim/eldritch/eldritchUnits';
+import { type Lighting } from '../renderer3d/lightingPresets';
 import { flagBadge, svgIcon, unitPortraitUrl, type IconName } from '../ui/icons';
 
 const STORAGE_KEY = '1815-sandbox-layout-v1';
 
 interface CatalogUnitCard {
   key: string;
-  group: '步兵' | '骑兵' | '炮兵';
+  group: '步兵' | '骑兵' | '炮兵' | '异界/驱魔';
   kind: Kind;
   variant: Variant | null;
   label: string;
@@ -29,6 +30,12 @@ interface CatalogUnitCard {
   detailText: string;
 }
 
+const eldritchHints = {
+  silver_guard:['银弹 · 圣灯','半径 260 内友军每秒恢复 5.5 理智。银弹命中可削弱敌方恐惧光环。'],
+  deep_one_pack:['突击 · 恐惧','高速近战冲锋，近身侵蚀防线理智。'],
+  abyssal_tentacle:['横扫 · 击退','鞭笞 180 范围内的队列，击退并打击士气。'],
+  shoggoth_titan:['巨兽 · 强酸','每四秒向密集敌群喷吐强酸。弱点为高爆弹与祝圣银弹。'],
+};
 const SANDBOX_ROSTER: CatalogUnitCard[] = [
   {
     key: 'line_infantry',
@@ -122,6 +129,13 @@ const SANDBOX_ROSTER: CatalogUnitCard[] = [
   },
 ];
 
+for(const key of eldritchKeys){
+  const spec=getEldritchUnitSpec(key)!;
+  const [specText,detailText]=eldritchHints[key];
+  SANDBOX_ROSTER.push({key,kind:spec.baseKind,variant:key,label:spec.name,group:'异界/驱魔',
+    specText,detailText:spec.capacity+' 体 · '+detailText});
+}
+
 const CONTROL_LABEL: Record<Control, string> = {
   player: '玩家',
   ai: 'AI',
@@ -144,6 +158,7 @@ const TIME_OPTIONS: { value: NonNullable<Scenario['time']>; label: string; icon:
 ];
 
 const PRESET_OPTIONS: { value: SandboxPresetKind; label: string }[] = [
+  { value: 'eldritch_invasion',label:'预设：滑铁卢旧日入侵' },
   { value: 'combined', label: '预设：标准步骑炮' },
   { value: 'line_duel', label: '预设：千人线列决战' },
   { value: 'cavalry_clash', label: '预设：骑兵大冲锋' },
@@ -265,7 +280,7 @@ export class SandboxEditor {
       const badge = document.createElement('span');
       badge.className = 'sandbox-badge';
       badge.dataset.faction = String(p.faction);
-      const label = p.variant ? variants[p.variant].name[p.faction] : names[p.kind];
+      const label = p.variant ? deployableVariants[p.variant].name[p.faction] : names[p.kind];
       badge.textContent = `${idx + 1} · ${label.replace(/战列步兵营|步兵营|骑兵连|炮兵连/, s => s.slice(0, 2))}`;
       badge.style.left = `${(ptCenter.x + 1) * 50}%`;
       badge.style.top = `${(1 - topNdcY) * 50}%`;
@@ -397,6 +412,9 @@ export class SandboxEditor {
       </div>
       <button type="button" class="sb-pill-btn" id="sb-weather" title="切换天气">${svgIcon(wSpec.icon)}<span>${wSpec.label}</span></button>
       <button type="button" class="sb-pill-btn" id="sb-time" title="切换时辰与光照">${svgIcon(tSpec.icon)}<span>${tSpec.label}</span></button>
+      <select class="sb-preset-select" id="sb-light" aria-label="光照天象">
+        ${Object.entries({auto:'自动天象',golden:'黄金斜阳',storm:'阴云血战',fog:'晨雾',eldritch_eclipse:'旧日日蚀',abyssal_fog:'深海诡雾'}).map(([key,label])=>`<option value="${key}" ${s.light===key?'selected':''}>${label}</option>`).join('')}
+      </select>
       <select class="sb-preset-select" id="sb-preset" aria-label="快速对阵预设">
         <option value="">快速预设…</option>
         ${PRESET_OPTIONS.map(o => `<option value="${o.value}">${o.label}</option>`).join('')}
@@ -457,11 +475,20 @@ export class SandboxEditor {
       this.renderTopbar();
     };
 
+    const lightSelect=this.topbar.querySelector<HTMLSelectElement>('#sb-light')!;
+    lightSelect.onchange=()=>{
+      this.scenario.light=lightSelect.value as Scenario['light'];
+      this.applyAtmosphere();
+    };
     const presetSelect = this.topbar.querySelector<HTMLSelectElement>('#sb-preset')!;
     presetSelect.onchange = () => {
       const kind = presetSelect.value as SandboxPresetKind;
       if (!kind) return;
       this.scenario.placements = createSandboxPreset(kind);
+      if(kind==='eldritch_invasion'){
+        Object.assign(this.scenario,{light:'eldritch_eclipse',weather:'fog',controls:['player','ai'],free:false,historicalEntry:false});
+        this.renderDrawer();this.renderTopbar();
+      }
       this.message = `已载入：${PRESET_OPTIONS.find(p => p.value === kind)?.label.replace('预设：', '') ?? kind}`;
       presetSelect.value = '';
       this.refreshScene();
@@ -588,7 +615,7 @@ export class SandboxEditor {
       this.scenario.free = freeInput.checked;
     };
 
-    for (const group of ['步兵', '骑兵', '炮兵'] as const) {
+    for (const group of ['步兵', '骑兵', '炮兵', '异界/驱魔'] as const) {
       const section = document.createElement('div');
       const title = document.createElement('div');
       title.className = 'sb-group-title';
@@ -632,7 +659,7 @@ export class SandboxEditor {
   }
 
   private showFoot(card: CatalogUnitCard) {
-    const spec = unitTypes[card.kind];
+    const spec = getEldritchUnitSpec(card.variant)??unitTypes[card.kind];
     this.footTip.innerHTML = `
       <b>${card.label}</b> · 士气 ${spec.morale} · 血量 ${spec.hp}<br>
       ${card.detailText}<br>

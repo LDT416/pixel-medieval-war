@@ -12,6 +12,8 @@ export type ShotKind = 'musket' | 'round' | 'scatter' | 'shell';
 type Tally = {sent: number; hits: number; friendly: number; kills: number};
 
 export function bodyHeight(w: SimWorld, u: Soldier) {
+    if(u.scaleTier==='titan')return 8;
+    if(u.scaleTier==='monster')return 2.5;
     if (mounted(u)) return 1.7;
     if (artillery(u)) return u.crew > 0 ? .98 : .8;
     return u.kneelUntil > w.tick || u.pose === 'kneel' || u.pose === 'kneelLoad' ? .55 : 1;
@@ -35,9 +37,9 @@ export function traceRay(w: SimWorld, x: number, y: number, dx: number, dy: numb
         const sClamped = Math.min(range, s0);
         // 高度超过所有单位最大身高（骑兵 1.7）且相邻步也在高空时，无需查询空间哈希
         const hMid = height(sClamped);
-        if (hMid > 1.85 && height(Math.max(0, sClamped - step * .5)) > 1.85 && height(Math.min(range, sClamped + step * .5)) > 1.85) continue;
+        if (!w.hasEldritch && hMid > 1.85 && height(Math.max(0, sClamped - step * .5)) > 1.85 && height(Math.min(range, sClamped + step * .5)) > 1.85) continue;
         const cx = x + dx * sClamped, cy = y + dy * sClamped;
-        w.hash.visit(cx, cy, 36, u => {
+        w.hash.visit(cx, cy, w.hasEldritch?56:36, u => {
             if (u.id === skip || (filter && !filter(u))) return;
             const ox = u.x - x, oy = u.y - y, s = ox * dx + oy * dy;
             if (s <= 2 || s > range || (found.best && s >= found.best.s)) return;
@@ -131,7 +133,8 @@ export class Ballistics {
         const end = hit ? hit.s : reach;
         if (hit) {
             if (hit.unit.faction === u.faction) { const f = this.friendlyWhy; if (hit.unit.company === u.company) { f.sameCompany++; if (f.sameCompany <= 12) (globalThis as any).__ffLog?.push({sr: Math.floor(u.slot / Math.max(1, c.files)), vr: Math.floor(hit.unit.slot / Math.max(1, c.files)), sk: kneeling, vh: bodyHeight(w, hit.unit), s: Math.round(hit.s), h: +height(hit.s).toFixed(2), d: Math.round(d), form: c.formation, pose: u.pose, mode: c.fireMode, files: c.files}); } else f.otherCompany++; f.nearSum += hit.s; if (bodyHeight(w, hit.unit) < .8) f.victimKneeling++; if (c.engaged) f.shooterInMelee++; }
-            const killed = damage(w, hit.unit, w.rng.int(85, 145), dx, dy, false, c);
+            const baseDmg = w.rng.int(85, 145);
+            const killed = damage(w, hit.unit, hit.unit.scaleTier === 'titan' ? Math.round(baseDmg * 0.25) : baseDmg, dx, dy, false, c);
             this.record('musket', u, hit.unit, killed);
         }
         return {x: u.x + dx * end, y: u.y + dy * end, struck: !!hit, dx, dy};
@@ -153,7 +156,8 @@ export class Ballistics {
             const hit = traceRay(w, g.x, g.y, dx, dy, Math.min(range, wall), hf, g.id);
             if (!hit && wall < range) w.earthworks.absorbed.scatter++;
             if (hit) {
-                const killed = damage(w, hit.unit, w.rng.int(45, 130), dx, dy, false, c);
+                const baseCanister = w.rng.int(45, 130);
+                const killed = damage(w, hit.unit, hit.unit.scaleTier === 'titan' ? Math.round(baseCanister * 0.45) : baseCanister, dx, dy, false, c, false, w.hasEldritch?'canister':undefined);
                 this.record('scatter', g, hit.unit, killed);
             } else if (i % 6 === 0) {
                 w.events.push({type: 'tileImpact', kind: g.kind, unitId: g.id, faction: g.faction, x: g.x + dx * range, y: g.y + dy * range, dx: 0, dy: 0, explosive: false, struck: false});
@@ -175,7 +179,7 @@ export class Ballistics {
         const hits: {u: Soldier; s: number}[] = [];
         for (let s0 = 0; s0 <= len + 20; s0 += 30) {
             const cx = x0 + ux * Math.min(len, s0), cy = y0 + uy * Math.min(len, s0);
-            w.hash.visit(cx, cy, 30, u => {
+            w.hash.visit(cx, cy, w.hasEldritch?52:30, u => {
                 if (r.hit.has(u.id)) return;
                 const ox = u.x - x0, oy = u.y - y0, s = ox * ux + oy * uy;
                 if (s < 0 || s > len) return;
@@ -188,7 +192,7 @@ export class Ballistics {
         hits.sort((a, b) => a.s - b.s);
         for (const {u} of hits) {
             if (r.energy <= 0) break;
-            const killed = damage(w, u, r.energy > .35 ? 190 : 90, ux, uy, true, source);
+            const killed = damage(w, u, r.energy > .35 ? 190 : 90, ux, uy, true, source, false, w.hasEldritch?'kinetic':undefined);
             this.record('round', gun, u, killed);
             r.energy -= mounted(u) ? .35 : artillery(u) ? .6 : .16;
             const hc = w.companies[u.company];
@@ -203,6 +207,17 @@ export class Ballistics {
         const fragments = w.rng.int(16, 24);
         const source = w.companies[r.company], gun = r.gun;
         const touched = new Set<number>();
+        if(w.hasEldritch){
+            // A burst inside a large body can miss every outgoing fragment ray at its origin.
+            w.hash.visit(bx,by,85,u=>{
+                if(u.scaleTier!=='titan' && u.scaleTier!=='monster')return;
+                const d=Math.hypot(u.x-bx,u.y-by);
+                if(d>bodyRadius(u)+28)return;
+                const base=150*(1-d/100);
+                const killed=damage(w,u,base,(u.x-bx)/Math.max(1,d),(u.y-by)/Math.max(1,d),true,source);
+                this.record('shell',gun,u,killed);
+            });
+        }
         for (let i = 0; i < fragments; i++) {
             const ang = (i / fragments) * Math.PI * 2 + (w.rng.next() - 0.5) * 0.25;
             const dx = Math.cos(ang), dy = Math.sin(ang);

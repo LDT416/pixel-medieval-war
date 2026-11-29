@@ -14,9 +14,15 @@ export const variants={
     horse_battery:{base:'field_cannon',name:['骑炮兵连','皇家骑炮兵连'],pace:1.6,setupTicks:45},
     howitzer:{base:'field_cannon',name:['榴弹炮连','榴弹炮连'],pace:.95}
 } as const satisfies Record<string,VariantSpec>;
-export type Variant=keyof typeof variants;
+export const deployableVariants={...variants,
+    deep_one_pack:{base:'cuirassier',name:['印斯茅斯深潜者突击群','印斯茅斯深潜者突击群'],pace:1.04},
+    shoggoth_titan:{base:'cuirassier',name:['修格斯旧日巨兽','修格斯旧日巨兽'],pace:.37},
+    abyssal_tentacle:{base:'cuirassier',name:['深渊破土触手群','深渊破土触手群'],pace:.30},
+    silver_guard:{base:'guard_grenadier',name:['帝国祝圣银弹近卫连','帝国祝圣银弹近卫连'],pace:1},
+} as const satisfies Record<string,VariantSpec>;
+export type Variant=keyof typeof deployableVariants;
 type CompanyType=Pick<Company,'kind'|'variant'>;
-function variantSpec(c:CompanyType):VariantSpec|undefined{return c.variant?variants[c.variant]:undefined;}
+function variantSpec(c:CompanyType):VariantSpec|undefined{return c.variant?deployableVariants[c.variant]:undefined;}
 export function formationTicks(c:CompanyType,formation:Formation,shaken:boolean){
     const profile=unitTypes[c.kind].formation;
     const ticks=formation==='square'?profile.squareTicks:profile.changeTicks;

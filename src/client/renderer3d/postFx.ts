@@ -65,8 +65,16 @@ export class PostFx {
                     vec3 rgb = mix(center, sum * 0.125, defocus) + glow * (0.028 * bloomBoost);
 
                     float vig = smoothstep(0.26, 0.84, length((uv - 0.5) * vec2(0.92, 1.0)));
-                    rgb = mix(rgb, vignetteTint * 0.44, vig * (0.10 + distortion * 0.24));
-                    rgb *= 1.0 - (0.11 + distortion * 0.12) * vig;
+                    rgb = mix(rgb, vignetteTint * 0.44, vig * 0.10);
+                    rgb *= 1.0 - 0.11 * vig;
+                    if (distortion > 0.005) {
+                        vec2 d = uv - .5;
+                        float band = max(abs(d.x), abs(d.y));
+                        float a = atan(d.y, d.x);
+                        float tendril = sin(a * 31. + band * 16. + .8 * sin(a * 13. - time * .55));
+                        float edge = smoothstep(.38 + .037 * tendril, .51, band);
+                        rgb = mix(rgb, vec3(.034, .011, .058), edge * distortion * (.36 + .14 * tendril));
+                    }
 
                     gl_FragColor = vec4(rgb, 1.0);
                     #include <tonemapping_fragment>
@@ -82,10 +90,10 @@ export class PostFx {
         this.uniforms.pixel.value.set(1 / Math.max(1, w), 1 / Math.max(1, h));
     }
 
-    draw(r: T.WebGLRenderer, s: T.Scene, c: T.Camera) {
+    draw(r: T.WebGLRenderer, s: T.Scene, c: T.Camera, dread = 0) {
         const atmo = getAtmosphereState();
         this.uniforms.bloomBoost.value = atmo.bloomBoost;
-        this.uniforms.distortion.value = atmo.sanityDistortion;
+        this.uniforms.distortion.value = Math.min(1, atmo.sanityDistortion + .66 * dread);
         this.uniforms.vignetteTint.value.copy(atmo.vignetteTint);
         this.uniforms.time.value = performance.now() * 0.001;
 

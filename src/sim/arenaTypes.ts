@@ -94,6 +94,8 @@ export interface Company {
     sanity?: number;
     maxSanity?: number;
     sanityProfile?: SanityProfile;
+    suppressedUntil?: number;
+    madnessReady?: number;
     damageChannel?: DamageChannel;
     navalHull?: NavalHullSpec;
 }
@@ -115,7 +117,7 @@ export interface TurningPoint {tick:number; kind:"decisive"|"swing"; delta:numbe
 export interface News { odds:number; tick: number; text: string; faction: Faction | -1; x: number; y: number; weight: number }
 export interface BattleEvent {
     endX?:number; endY?:number; struck?:boolean; battalion?:number; shotDist?:number; formation?:Formation;
-    type: 'fire'|'hit'|'death'|'impact'|'bounce'|'slash'|'drum'|'tileImpact'|'shell'|'burst';
+    type: 'fire'|'hit'|'death'|'impact'|'bounce'|'slash'|'drum'|'tileImpact'|'shell'|'burst'|'eldritchWave';
     x: number; y: number; dx: number; dy: number; faction: Faction; kind: Kind;
     explosive: boolean; unitId: number;
     /** R5-01 扩展窗口（可选）：伤害通道与命中介质表面（陆地/水面）。 */

@@ -305,6 +305,7 @@ export class Standees {
             if (u.hp <= 0 && tick - u.diedAt >= 12) continue;
 
             const c = companies[u.company];
+            if(c.scaleTier==='monster' || c.scaleTier==='titan' || c.variant==='silver_guard')continue;
             const entryX = u.px + (u.x - u.px) * alpha;
             if (entryX < 0 || entryX > WIDTH) continue;
 

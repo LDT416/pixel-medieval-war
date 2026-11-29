@@ -55,8 +55,8 @@ export class LogisticsView{
     update(w:SimWorld,opacity:number){
         const log=w.logistics;this.group.visible=opacity>.01;if(!this.group.visible)return;
         for(const b of this.batches.values())b.count=0;
-        for(const c of log.couriers)this.put('rider',c.faction,c.x,c.y,-Math.atan2(c.dy,c.dx),1.22);
-        for(const v of log.wagons)if(!v.destroyed)this.put('wagon',v.faction,v.x,v.y,v.faction?Math.PI:0,1.5);
+        for(const c of log.couriers)this.put('rider',c.faction,c.x,c.y,-Math.atan2(c.dy,c.dx),1.15);
+        for(const v of log.wagons)if(!v.destroyed&&!(w.hasEldritch&&v.faction===1))this.put('wagon',v.faction,v.x,v.y,v.faction?Math.PI:0,.75);
         for(const [kind,leaders] of [['brigade',log.brigades],['corps',log.corps]] as const)for(const c of leaders){
             const u=w.units[c.commanderId];if(u&&u.hp>0)this.put(kind,c.faction,u.x-4,u.y,0,kind==='corps'?1.22:1);
         }

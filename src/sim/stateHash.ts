@@ -23,5 +23,11 @@ export function stateHash(world: SimWorld): string {
         addByte(company.status.length);
         for (let i = 0; i < company.status.length; i++) addByte(company.status.charCodeAt(i));
     }
+    if(world.hasEldritch){
+        addNumber(world.eldritchDread);
+        for(const c of world.companies){
+            addNumber(c.sanity??0);addNumber(c.suppressedUntil??0);addNumber(c.madnessReady??0);
+        }
+    }
     return (hash >>> 0).toString(16).padStart(8, '0');
 }

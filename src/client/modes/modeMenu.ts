@@ -1,6 +1,6 @@
 import { simulationScales, type Faction, type Scale } from '../../sim/arenaTypes';
 import type { Layout } from '../../sim/maps';
-import { freshScenario, type Scenario } from '../../sim/scenario';
+import { createEldritchInvasionScenario, freshScenario, type Scenario } from '../../sim/scenario';
 import { artPath } from '../artLoader';
 import { flagBadge, LAUREL_CREST_SVG, svgIcon, type IconName } from '../ui/icons';
 
@@ -79,7 +79,7 @@ export class ModeMenu {
 
     this.currentPage = mode;
     this.scenario =
-      draft.scenario.mode === mode
+      draft.scenario.mode === mode && !(mode==='command' && draft.scenario.placements.length)
         ? structuredClone(draft.scenario)
         : freshScenario(mode === 'command' ? 'command' : 'spectator');
     if (mode === 'command') {
@@ -121,6 +121,10 @@ export class ModeMenu {
             ${svgIcon('swords')}
             <span><b>指挥会战</b><small>统筹步骑炮营阵线，即时定鼎胜负</small></span>
           </button>
+          <button type="button" class="menu-cmd-btn eclipse-entry" id="eldritch-invasion">
+            <i aria-hidden="true" class="eclipse-seal"></i>
+            <span><b>旧日日蚀 · 克苏鲁入侵</b><small>1815 黑火药防线迎击修格斯与深潜者 · 理智与祝圣银弹</small></span>
+          </button>
           <button type="button" class="menu-cmd-btn" data-mode="sandbox">
             ${svgIcon('sandbox')}
             <span><b>沙盒演兵</b><small>全屏真 3D 地形自由排兵，零秒开战</small></span>
@@ -157,6 +161,10 @@ export class ModeMenu {
       btn.onclick = () => this.open(btn.dataset.mode as Scenario['mode'] | 'settings', draft);
     });
 
+    this.get('eldritch-invasion').onclick=()=>{
+      this.close();
+      this.launch({scenario:createEldritchInvasionScenario(),seed:this.seed});
+    };
     const replayBtn = this.screen.querySelector<HTMLButtonElement>('#menu-replay');
     if (replayBtn && this.loadLastReplay) {
       replayBtn.onclick = () => {

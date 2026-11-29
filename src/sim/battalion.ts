@@ -705,7 +705,22 @@ export function updateBattalions(w: SimWorld) {
 }
 
 function pickCompanyAimTarget(w: SimWorld, c: Company, tBat: Battalion | null, fallback: Company): Company {
-    if (!tBat) return fallback;
+    if (!tBat) {
+        if (w.hasEldritch) {
+            let best = fallback;
+            let bestScore = Math.hypot(fallback.x - c.x, (fallback.y - c.y) * 2.2) - (fallback.scaleTier === 'titan' ? 180 : 0);
+            for (const o of w.companies) {
+                if (o.faction === c.faction || o.alive <= 0 || o.status === 'gone' || o.status === 'rout' || o.line === 5) continue;
+                if (!w.sight.canSee(w, c, o)) continue;
+                const d = dist(c, o);
+                if (d > RANGE.effective) continue;
+                const score = Math.hypot(o.x - c.x, (o.y - c.y) * 2.2) - (o.scaleTier === 'titan' ? 180 : 0);
+                if (score < bestScore) { bestScore = score; best = o; }
+            }
+            return best;
+        }
+        return fallback;
+    }
     const eComps = activeCompanies(w, tBat);
     if (!eComps.length) return fallback;
     let best = eComps[0], bd = dist(c, best);
@@ -781,7 +796,7 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
             totalReady += ready.length;
             if (ready.length) batch.push({c, t: targetForC, shooters: ready});
         }
-        if (totalReady < Math.min(10, Math.ceil(totalEligible * 0.72))) {
+        if (totalReady < Math.ceil(totalEligible * 0.72)) {
             b.nextFireAt = w.tick + 3;
             return;
         }

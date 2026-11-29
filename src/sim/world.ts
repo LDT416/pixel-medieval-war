@@ -1,3 +1,5 @@
+import {getEldritchUnitSpec,prepareEldritchCompany} from './eldritch/eldritchUnits';
+import {stepEldritchSystems} from './eldritch/sanitySystem';
 import {formationSnapshot} from './formationSnapshot';
 import {freshScenario,names,type Scenario,type Control} from './scenario';
 import {CommandQueue,nextCommand,invalidCommand,type SimCommand,type ReferencedCommand, type Command, type CommandRecord, type ConfigRecord, type IntentPatch} from './commands';
@@ -34,7 +36,7 @@ const GENERALS: { name: string; title: string; trait: Trait }[][] = [
 ];
 import {PACE} from './scale';
 import {footprints,unitTypes} from './units/unitTypes';
-import {selectVariant,variants} from './units/roster';
+import {selectVariant,deployableVariants} from './units/roster';
 export const TIMEOUT = 36000, PURSUIT = 210;
 
 function recordPhase(profile: Record<string,number>, phase: string, start: number) {
@@ -160,6 +162,9 @@ export class SimWorld {
         this.commands.drain(this);
     }
 
+    hasEldritch=false;
+    eldritchDread=0;
+    defenseSanity=1;
     deployEnd:number=PACE.deploymentTicks;
     readonly stations=new Map<number,{x:number;y:number;facing?:number;width?:number}>();
     rearGuard:[number|null,number|null]=[null,null];
@@ -244,15 +249,19 @@ export class SimWorld {
         setLayout(this.layout);this.crowd.reset(this.layout);
         this.marchRoutes=new MarchRoutes(this.layout);
         this.marchCohesion.reset();
-        if(scenario.mode==='sandbox')this.deploySandbox(scenario);
+        this.hasEldritch=scenario.placements.some(p=>!!getEldritchUnitSpec(p.variant));
+        this.eldritchDread=0;
+        this.defenseSanity=1;
+        if(scenario.mode==='sandbox'||this.hasEldritch)this.deploySandbox(scenario);
         else for (const f of [0, 1] as const) this.deploy(f, scale / 2);
         for(const o of scenario.orders)this.stations.set(o.company,{x:o.x*WIDTH,y:o.y*HEIGHT});
         this.reinforcement = null;
-        if (scenario.mode!=='sandbox' && this.rng.next() < .42) {
+        if (!this.hasEldritch && scenario.mode!=='sandbox' && this.rng.next() < .42) {
             const f = this.rng.int(0, 1) as Faction;
             this.reinforcement = { faction: f, tick: this.rng.int(10000, 18000), arrived: false, count: Math.round(scale / 2 * .16),
                 name: f ? '普鲁士比洛军' : '格鲁希元帅的右翼军' };
         }
+        if(this.hasEldritch)for(const c of this.companies)prepareEldritchCompany(c);
         this.plans=prepareDeployment(this);
         this.crowd.step(this);
         this.director.reset(this);
@@ -278,8 +287,8 @@ export class SimWorld {
         const type=unitTypes[kind];
         const ordinal=this.companies.filter(c=>c.faction===f && c.kind===kind).length;
         const variant=chosen===undefined?selectVariant(kind,f,line,ordinal):chosen;
-        const pace=variant?variants[variant].pace:1;
-        if(variant && chosen===undefined)name+=' · '+variants[variant].name[f];
+        const pace=variant?deployableVariants[variant].pace:1;
+        if(variant && chosen===undefined)name+=' · '+deployableVariants[variant].name[f];
         let base = type.morale + this.rng.int(-7, 7);
         if (trait === 'aggressive') base += 4;
         if (trait === 'steadfast' && type.group!=='mounted') base += 9;
@@ -301,7 +310,7 @@ export class SimWorld {
     private soldier(c: Company, kind: Kind) {
         const u: Soldier = { body:footprints[unitTypes[kind].frame], id: this.units.length, faction: c.faction, kind, company: c.id, slot: c.members.length, x: c.x, y: c.y, vx: 0, vy: 0,
             ammo:isLineTroop({kind})||isGuard({kind})?40:isArtillery({kind})?60:0,shotsFired:0,loadedAt:0,shotTarget:-1,kneelUntil:0,hp: unitTypes[kind].hp, face: c.hx, moving: false, pose: 'stand', hitAt: -999, firedAt: -999, fireAt: -1,
-            stride: this.rng.int(0, 15), speed: unitTypes[kind].speed * (c.variant && c.kind===kind?variants[c.variant].pace:1) * (.97 + this.rng.next() * .06), cooldown: this.rng.int(0, 90), foe: -1,
+            stride: this.rng.int(0, 15), speed: unitTypes[kind].speed * (c.variant && c.kind===kind?deployableVariants[c.variant].pace:1) * (.97 + this.rng.next() * .06), cooldown: this.rng.int(0, 90), foe: -1,
             aimTarget:-1, aimX:0, aimY:0, rangeError:0, shotsOnTarget:0,
             aim: Math.atan2(c.hy, c.hx), crew: isArtillery({kind}) ? 6 : 0, reaimUntil: 0, reaimTargetAim: Math.atan2(c.hy, c.hx), reaimKind: 'none', captured: false,
             px:c.x, py:c.y, turnFrames:0, marchUntil:0, staff:c.line===5, officer:c.members.length===0 && c.line!==5, diedAt:-999, escaped:false, general: false, jx: this.rng.next() * 4 - 2, jy: this.rng.next() * 4 - 2 };
@@ -340,13 +349,13 @@ export class SimWorld {
             const x=Math.min(WIDTH-180,Math.max(180,p.x*WIDTH));
             const y=Math.min(HEIGHT-450,Math.max(450,p.y*HEIGHT));
             const angle=p.facing??(f?Math.PI:0);
-            const label=(variant?variants[variant].name[f]:names[kind])+' '+(index+1);
+            const label=(variant?deployableVariants[variant].name[f]:names[kind])+' '+(index+1);
             const compWidth=p.width===undefined?undefined:Math.max(26,(p.width-16*Math.max(0,count-1))/count);
             for(let i=0;i<count;i++){
                 const formation=spec.group==='mounted'?'diamond':spec.group==='artillery'?'battery':variant?'skirmish':'line';
                 const line=spec.group==='mounted'?3:spec.group==='artillery'?4:0;
                 const ranks=f?2:3;
-                const c=this.company(f,kind,label,line,spec.capacity,x,y,formation,'hold',ranks,variant);
+                const c=this.company(f,kind,label,line,getEldritchUnitSpec(variant)?.capacity??spec.capacity,x,y,formation,'hold',ranks,variant);
                 c.hx=Math.cos(angle);c.hy=Math.sin(angle);
                 if(compWidth!==undefined){c.frontage=compWidth;c.ranks=Math.max(2,Math.min(4,Math.round(c.capacity/(1+compWidth/13))));}
                 formUp(c);
@@ -593,6 +602,7 @@ export class SimWorld {
         }
         for(const c of this.companies) if(!skipAfterEntry(c) && c.status!=='gone' && c.status!=='rout'){c.x+=c.vx/30;c.y+=c.vy/30;}
         if(profile)phaseStart=recordPhase(profile,'companies',phaseStart);
+        if(this.hasEldritch)stepEldritchSystems(this);
         resolveRounds(this);
         if(profile)phaseStart=recordPhase(profile,'rounds',phaseStart);
         const n = this.units.length, start = this.tick % 2 * (n >> 1);
@@ -652,7 +662,15 @@ export class SimWorld {
         };
         this.turningPoints=[point('decisive',cross<0?fastest:cross,cross<0?windows[fastest]:cross-1),point('swing',swing,windows[swing])];
     }
+    armyName(f:Faction) {
+        return this.hasEldritch && this.scenario.mode==='command' ? (f?'星渊旧日入侵':'1815 人类联军') : ARMY[f];
+    }
     private checkVictory() {
+        if(this.hasEldritch && !this.scenario.free){
+            for(const f of [0,1] as const)if(!this.effective(f)){
+                this.breakArmy(f,'最后一支阵前部队已覆灭或溃逃');return;
+            }
+        }
         for(const f of [0,1] as const){
             for(const sector of [0,1,2] as const){
                 if(this.lostSectors[f][sector])continue;
@@ -663,14 +681,14 @@ export class SimWorld {
                 const morale=group.reduce((n,c)=>n+c.morale*c.alive,0)/Math.max(1,group.reduce((n,c)=>n+c.alive,0));
                 if(eff>=.5*peak && morale>=20)continue;
                 this.lostSectors[f][sector]=true;
-                this.say(ARMY[f]+['左翼','中央','右翼'][sector]+'撤离战区',f,group[0].x,group[0].y,3);
+                this.say(this.armyName(f)+['左翼','中央','右翼'][sector]+'撤离战区',f,group[0].x,group[0].y,3);
                 for(const c of group)if(c.status!=='rout'&&c.alive){c.order='rally';c.forced=-1;c.homeX=c.x+(f?1:-1)*680;}
             }
-            if(this.lostSectors[f].filter(Boolean).length>=2 && this.winner===null)this.breakArmy(f,ARMY[f]+'失守两个战区，有序撤退');
+            if(this.lostSectors[f].filter(Boolean).length>=2 && this.winner===null)this.breakArmy(f,this.armyName(f)+'失守两个战区，有序撤退');
         }
         if (this.winner === null && this.tick >= TIMEOUT) {
             const loser: Faction = this.odds() < .5 ? 0 : 1;
-            this.breakArmy(loser, `夜幕降临，${ARMY[loser]}趁夜撤离战场`);
+            this.breakArmy(loser, `夜幕降临，${this.armyName(loser)}趁夜撤离战场`);
         }
     }
     breakArmy(f: Faction, why: string) {
@@ -687,7 +705,7 @@ export class SimWorld {
             c.homeY=c.y;
         }
         if(screen)this.say(screen.name+'留下掩护其余部队撤离',f,screen.x,screen.y,2);
-        this.say(`${ARMY[f]}开始全军撤退`, f, this.frontline().x, this.frontline().y, 3);
+        this.say(`${this.armyName(f)}开始全军撤退`, f, this.frontline().x, this.frontline().y, 3);
         if (this.winner === null) { this.winner = (1 - f) as Faction; this.endTick = this.tick; this.reason = why; }
     }
     generalDown(u: Soldier,cause:'炮弹'|'骑兵'='炮弹') {
@@ -721,7 +739,7 @@ export class SimWorld {
     private power(f: Faction) {
         let p = 0;
         for (const c of this.companies) if (c.faction === f && c.line !== 5 && c.status !== 'rout' && c.status !== 'gone')
-            p += c.alive * unitTypes[c.kind].value * (.35 + c.morale / 100) * (c.line === 6 ? 1.5 : 1);
+            p += c.alive * (this.hasEldritch ? getEldritchUnitSpec(c.variant)?.value??unitTypes[c.kind].value : unitTypes[c.kind].value) * (.35 + c.morale / 100) * (c.line === 6 ? 1.5 : 1);
         if (this.generals[f].alive) p *= 1.05;
         if (this.layout.ridgeOwner === f) p *= 1.12;
         const rf = this.reinforcement;

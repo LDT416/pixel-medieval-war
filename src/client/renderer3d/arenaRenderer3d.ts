@@ -1,3 +1,4 @@
+import { EldritchVisuals } from './eldritchVisuals';
 import { StrategicLayer } from './strategicLayer';
 import { TacticalOverlay3d } from './tacticalOverlay3d';
 import { CameraGestures, groundOffset, viewElevation } from './cameraGestures';
@@ -39,6 +40,8 @@ export class ArenaRenderer3d {
     smoke: SmokeSystem;
     gore!: GoreSystem;
     private standees: Standees;
+    private eldritch?: EldritchVisuals;
+    private dread = 0;
     private post = new PostFx();
     private terrain: ReturnType<typeof createTerrain>;
     private target = new T.Vector3();
@@ -114,7 +117,7 @@ export class ArenaRenderer3d {
             ok = true;
         }
         if (!ok || !Number.isFinite(hit.x) || !Number.isFinite(hit.z)) {
-            const off = groundOffset(nx, Math.min(0.65, ny), this.distance, Math.max(0.2, rect.width / Math.max(1, rect.height)));
+            const off = groundOffset(nx, Math.min(0.65, ny), this.distance, Math.max(0.2, rect.width / Math.max(1, rect.height)), this.lighting === 'eldritch_eclipse');
             const p = this.oriented(off.x, off.z);
             return { x: fromX(this.target.x + p.x), y: fromZ(this.target.z + p.z) };
         }
@@ -128,7 +131,7 @@ export class ArenaRenderer3d {
 
     get visiblePolygon() {
         return [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => {
-            const off = groundOffset(x, y, this.distance, this.camera.aspect), p = this.oriented(off.x, off.z);
+            const off = groundOffset(x, y, this.distance, this.camera.aspect, this.lighting === 'eldritch_eclipse'), p = this.oriented(off.x, off.z);
             return { x: fromX(this.target.x + p.x), y: fromZ(this.target.z + p.z) };
         });
     }
@@ -162,7 +165,7 @@ export class ArenaRenderer3d {
         this.terrain = createTerrain(this.scene);
         this.standees = new Standees(this.scene);
         this.smoke = new SmokeSystem(this.scene, this.lights);
-        this.balls = new T.InstancedMesh(new T.IcosahedronGeometry(.30, 1), new T.MeshStandardMaterial({ color: 0x393c41, metalness: .45, roughness: .51 }), 320);
+        this.balls = new T.InstancedMesh(new T.IcosahedronGeometry(.18, 1), new T.MeshStandardMaterial({ color: 0x24282e, metalness: .70, roughness: .32 }), 320);
         this.strategy = new StrategicLayer(this.scene);
         this.balls.count = 0;
         this.balls.frustumCulled = false;
@@ -250,6 +253,8 @@ export class ArenaRenderer3d {
     }
 
     reset() {
+        this.eldritch?.reset();
+        this.dread = 0;
         this.yaw = 0;
         this.held.clear();
         this.terrain.rebuild();
@@ -265,12 +270,23 @@ export class ArenaRenderer3d {
     }
 
     advanceEffects(w: SimWorld, dt: number) { this.gore.update(dt); this.smoke.update(w.ended ? [] : w.units, dt); }
-    events(w: SimWorld) { this.tracers.observe(w, this.smoke); for (const e of w.events) { this.gore.event(e); this.smoke.event(e); } }
+    events(w: SimWorld) {
+        this.tracers.observe(w, this.smoke);
+        for (const e of w.events) {
+            if (e.type === 'eldritchWave') {
+                (this.eldritch ??= new EldritchVisuals(this.scene)).event(e, w.tick);
+                continue;
+            }
+            this.gore.event(e);
+            this.smoke.event(e);
+        }
+    }
 
     private controls() {
         const c = this.canvas, touch = () => { this.userAt = performance.now(); };
         this.gestures = new CameraGestures(c, {
             distance: () => this.desired,
+            eclipse: () => this.lighting === 'eldritch_eclipse',
             clampZoom: d => this.limitZoom(d),
             zoom: d => this.zoomTo(d),
             touch,
@@ -314,7 +330,7 @@ export class ArenaRenderer3d {
         this.distance = T.MathUtils.lerp(this.distance, this.desired, smooth);
         this.target.lerp(this.goal, smooth);
         this.target.y = terrainHeight(this.target.x, this.target.z);
-        const elevation = viewElevation(this.distance);
+        const elevation = viewElevation(this.distance, this.lighting === 'eldritch_eclipse');
         this.camera.position.copy(this.target);
         this.camera.position.y += this.distance * Math.sin(elevation) + this.tracers.cameraKick(this.target.x, this.target.z, this.distance, w.tick + alpha);
         this.camera.position.z += this.distance * Math.cos(elevation) * Math.cos(this.yaw);
@@ -335,6 +351,10 @@ export class ArenaRenderer3d {
         spriteMaterial.alphaTest = .45 * soldierFade;
         (this.standees.ao.material as T.Material).opacity = soldierFade;
         if (this.standees.mesh.visible) this.standees.draw(w.units, w.companies, w.tick, alpha);
+        if (w.hasEldritch) {
+            (this.eldritch ??= new EldritchVisuals(this.scene)).draw(w, alpha, soldierFade > .05);
+            this.dread = T.MathUtils.damp(this.dread, w.eldritchDread, 2.2, realDt);
+        }
         this.advanceEffects(w, dt);
         this.balls.count = Math.min(w.rounds.length, this.balls.instanceMatrix.count);
         for (let i = 0; i < this.balls.count; i++) {
@@ -348,6 +368,6 @@ export class ArenaRenderer3d {
         this.tracers.draw(w.tick, alpha, this.canvas.clientWidth, this.canvas.clientHeight, this.distance, this.camera);
         upload(this.balls.instanceMatrix, this.balls.count);
         this.renderer.info.reset();
-        this.post.draw(this.renderer, this.strategy.full ? this.strategy.overview : this.scene, this.camera);
+        this.post.draw(this.renderer, this.strategy.full ? this.strategy.overview : this.scene, this.camera, this.dread);
     }
 }

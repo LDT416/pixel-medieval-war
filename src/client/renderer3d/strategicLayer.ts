@@ -523,7 +523,8 @@ export class StrategicLayer {
                 groupEl.style.display = 'none';
             }
 
-            iconEl.textContent = kindBadgeChar(c.u.kind, c.u.staff);
+            iconEl.textContent = c.u.variant==='shoggoth_titan'?'◉':c.u.variant==='abyssal_tentacle'?'≋':
+                c.u.variant==='deep_one_pack'?'♆':c.u.variant==='silver_guard'?'✦':kindBadgeChar(c.u.kind,c.u.staff);
             nameEl.textContent = c.u.name;
 
             const tag = c.u.condition === 'rout'
