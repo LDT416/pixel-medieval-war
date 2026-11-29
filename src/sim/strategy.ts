@@ -84,7 +84,7 @@ function faceToward(u:Soldier, dx:number){
 function flee(w: SimWorld, u: Soldier, c: Company) {
     const away = u.faction ? 1 : -1;
     const ok = moveToward(w, u, u.x + away * 200, u.y + u.jy * 3 + Math.sin((w.tick + u.id * 37) * .02) * 60, isMounted(u)?PACE.horseTrot:PACE.footFlee);
-    u.pose = 'run'; faceToward(u,away);
+    u.pose = 'flee'; faceToward(u,away);
     if (ok && (u.x <= 4 || u.x >= WIDTH - 4)) {
         c.ammo-=u.ammo;u.escaped=true;u.hp = 0; u.moving = false;
         w.alive[u.faction]--; w.fled[u.faction]++; c.alive--;
@@ -119,8 +119,10 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company) {
     if((fixed && d>16) || (!fixed && !closing && !c.engaged && (d>reach || foe.foe!==u.id))){u.foe=-1;return false;}
     faceToward(u,foe.x-u.x);
     if (d <= reach) {
-        u.moving = false; u.vx = u.vy = 0; u.pose = 'thrust';
-        if(w.companies[foe.company].status!=='rout' && w.tick-u.firedAt<30 && w.tick-foe.firedAt<30 && foe.pose==='thrust'){
+        u.moving = false; u.vx = u.vy = 0;
+        const canParry = !isMounted(u) && !isArtillery(u) && !isStandard(u) && u.cooldown > 54 && foe.pose === 'thrust' && ((w.tick + u.id) & 15) < 8;
+        u.pose = canParry ? 'parry' : 'thrust';
+        if(w.companies[foe.company].status!=='rout' && w.tick-u.firedAt<30 && w.tick-foe.firedAt<30 && (foe.pose==='thrust' || foe.pose==='parry')){
             if(foe.foe===u.id && dist(c,w.companies[foe.company])<=120){
                 c.lastMelee=w.tick;c.contactId=foe.company;
                 const other=w.companies[foe.company];other.lastMelee=w.tick;other.contactId=c.id;
@@ -131,7 +133,7 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company) {
     }
     if ((!closing && !c.engaged && d > 36) || fixed) { u.foe = -1; return false; }
     moveToward(w, u, foe.x - (foe.x - u.x) / d * reach * .8, foe.y - (foe.y - u.y) / d * reach * .8, u.speed * 1.15);
-    u.pose = 'run';
+    u.pose = !isMounted(u) && !isArtillery(u) ? 'charge' : 'run';
     return true;
 }
 
@@ -165,7 +167,13 @@ export function advance(w: SimWorld, u: Soldier) {
             u.vy = 0;
             const aimTarget = w.companies[u.shotTarget];
             faceToward(u, aimTarget ? aimTarget.x - u.x : c.hx);
-            u.pose = 'aim';
+            if (u.kneelUntil > w.tick) {
+                u.pose = 'kneelAim';
+            } else if (u.presentUntil !== undefined && u.presentUntil > w.tick) {
+                u.pose = 'present';
+            } else {
+                u.pose = 'aim';
+            }
             return;
         }
     }
@@ -182,18 +190,35 @@ export function advance(w: SimWorld, u: Soldier) {
     faceToward(u,c.hx);
     if (moved) {
         u.marchUntil=w.tick+12;
-        u.pose = isMounted(u) || charging ? 'run' : 'march';
+        const intent = commandIntent(c);
+        const isFoot = !isMounted(u) && !isArtillery(u);
+        const bayonetCharge = isFoot && (c.assaultStage === 'rush' || charging);
+        const orderedRetreat = isFoot && (c.order === 'rally' || (intent?.movement === 'move' && ((u.vx * (u.faction ? 1 : -1)) > 20) && c.status === 'shaken'));
+        if (bayonetCharge) {
+            u.pose = 'charge';
+            if (u.officer && (u.commandUntil === undefined || u.commandUntil < w.tick - 90)) u.commandUntil = w.tick + 18;
+        } else if (orderedRetreat) {
+            u.pose = 'retreat';
+        } else if (isMounted(u) || intent?.run) {
+            u.pose = 'run';
+        } else {
+            u.pose = 'march';
+        }
 
         return;
     }
     if(u.pose==='march' && w.tick<u.marchUntil && w.tick-u.firedAt>70 && u.fireAt<w.tick)return;
     const since = w.tick - u.firedAt;
     if(u.ammo>=0 && (isLineTroop(u)||isGuard(u)) && (u.loadedAt>w.tick+3 || u.kneelUntil>w.tick)){
-        u.pose=u.loadedAt>w.tick?'kneelLoad':'kneel';return;
+        if (since >= 0 && since < 8) u.pose = 'kneelFire';
+        else if (u.loadedAt > w.tick) u.pose = 'kneelLoad';
+        else if (u.fireAt > w.tick && u.fireAt - w.tick <= 30) u.pose = 'kneelAim';
+        else u.pose = 'kneel';
+        return;
     }
     if (isArtillery(u)) u.pose = since < 14 ? 'recoil' : u.cooldown > 30 ? 'load' : 'aim';
-    else if (u.fireAt > w.tick && u.fireAt - w.tick <= 30) u.pose = 'aim';
-    else if (since < 70 && !isMounted(u) && !isStandard(u)) u.pose = since < 6 ? 'aim' : 'load';
+    else if (u.fireAt > w.tick && u.fireAt - w.tick <= 30) u.pose = (u.presentUntil !== undefined && u.presentUntil > w.tick) ? 'present' : 'aim';
+    else if (since >= 0 && since < 70 && !isMounted(u) && !isStandard(u)) u.pose = since < 8 ? 'fire' : 'load';
     else u.pose = 'stand';
 }
 

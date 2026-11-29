@@ -84,7 +84,10 @@ export function battalionFireWindow(w: SimWorld, c: Company, t: Company, shooter
     const aimLead = mode === 'free' ? FREE_AIM_TICKS : VOLLEY_AIM_TICKS;
     if (mode !== 'free') {
         const officer = c.members.find(u => u.hp > 0 && u.officer) ?? shooters[0];
-        if (officer) emit(w, 'drum', officer, 0, 0, false, c.x, c.y);
+        if (officer) {
+            if (officer.officer) officer.commandUntil = w.tick + 18;
+            emit(w, 'drum', officer, 0, 0, false, c.x, c.y);
+        }
     }
     for (const u of shooters) {
         u.fireAt = w.tick + aimLead + (mode === 'free' ? (u.slot % 4) : (u.slot % 3));
@@ -92,7 +95,8 @@ export function battalionFireWindow(w: SimWorld, c: Company, t: Company, shooter
         u.moving = false;
         u.vx = 0;
         u.vy = 0;
-        u.pose = 'aim';
+        u.presentUntil = w.tick + Math.min(8, Math.max(4, Math.floor(aimLead * 0.4)));
+        u.pose = 'present';
     }
     t.underFire = w.tick + aimLead + 90;
     const losing = c.losses > Math.max(1, c.kills) * 1.3;
@@ -185,13 +189,21 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false){
     if(first){c.firingSince=w.tick;c.firstVolleyAt=w.tick;}
     const cycle=Math.round(86*(isGuard(c)?.9:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)));
     const aimLead = close ? 0 : mode === 'free' ? FREE_AIM_TICKS : VOLLEY_AIM_TICKS;
+    if (!close && mode !== 'free') {
+        const officer = c.members.find(u => u.hp > 0 && u.officer);
+        if (officer) officer.commandUntil = w.tick + 18;
+    }
     for(const u of shooters){
         const g=mode==='platoon'?Math.min(1,Math.floor(u.slot%c.files*2/c.files)):Math.floor(u.slot/c.files)%c.ranks;
         if(mode!=='first' && mode!=='free' && g!==group)continue;
         u.fireAt=w.tick+aimLead+(mode==='free'?(u.slot%4):(u.slot%3));
         u.shotTarget=t.id;
         if(close){u.fireAt=-1;shoot(w,u,c);}
-        else{u.moving=false;u.vx=0;u.vy=0;u.pose='aim';}
+        else{
+            u.moving=false;u.vx=0;u.vy=0;
+            u.presentUntil=w.tick+Math.min(8,Math.max(4,Math.floor(aimLead*0.4)));
+            u.pose='present';
+        }
     }
     for(const u of c.members){
         const rank=Math.floor(u.slot/c.files)%c.ranks;
@@ -246,7 +258,7 @@ export function shoot(w:SimWorld,u:Soldier,c:Company){
     u.loadedAt=w.tick+Math.round(w.rng.int(156,176)*rifleReload*(isGuard(c)?.9:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)+(u.shotsFired>15?.15:0)));
     c.smoke=Math.min(1,c.smoke+.04);
     const dx=aim.x-u.x,dy=aim.y-u.y,d=Math.max(1,Math.hypot(dx,dy));
-    u.firedAt=w.tick;u.pose='aim';
+    u.firedAt=w.tick;u.pose=kneeling?'kneelFire':'fire';
     if(w.weather==='rain' && w.rng.next()<.3)return;
     const fire=emit(w,'fire',u,dx/d,dy/d,false);
     if(c.battalion>=0)fire.battalion=c.battalion;
@@ -281,6 +293,7 @@ export function strike(w: SimWorld, u: Soldier, foe: Soldier) {
     if (c.status === 'shaken') dmg *= .75;
     const killed = damage(w, foe, dmg, dx / d, dy / d, false, c, true);
     if (killed) w.ballistics.meleeKills++;
+    else if (!isMounted(foe) && !isArtillery(foe)) foe.recoilUntil = w.tick + 6;
     u.cooldown = w.rng.int(92, 126);
     u.firedAt = w.tick;
 }

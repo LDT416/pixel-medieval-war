@@ -16,7 +16,7 @@ export function bodyHeight(w: SimWorld, u: Soldier) {
     if(u.scaleTier==='monster')return 2.5;
     if (mounted(u)) return 1.7;
     if (artillery(u)) return u.crew > 0 ? .98 : .8;
-    return u.kneelUntil > w.tick || u.pose === 'kneel' || u.pose === 'kneelLoad' ? .55 : 1;
+    return u.kneelUntil > w.tick || u.pose === 'kneel' || u.pose === 'kneelAim' || u.pose === 'kneelFire' || u.pose === 'kneelLoad' ? .55 : 1;
 }
 /** 命中判定用的横截面半径（像素）。骑兵按朝向近似取均值。 */
 export function bodyRadius(u: Soldier) { return u.body.a === u.body.b ? u.body.a : (u.body.a + u.body.b) * .5; }
@@ -111,7 +111,7 @@ export class Ballistics {
         this.stats.musket.sent++;
         const ax = aim.x - u.x, ay = aim.y - u.y, d = Math.max(1, Math.hypot(ax, ay));
         this.shotRange += d;
-        const kneeling = u.kneelUntil > w.tick || u.pose === 'kneel' || u.pose === 'kneelLoad';
+        const kneeling = u.kneelUntil > w.tick || u.pose === 'kneel' || u.pose === 'kneelAim' || u.pose === 'kneelFire' || u.pose === 'kneelLoad';
         const muzzle = kneeling ? .72 : 1;
         // 横向散布（弧度）与纵向散布（到达目标距离处的高度偏差），精度随距离自然衰减。
         const yaw = Math.max(-.075, Math.min(.075, gauss(w) * .020 * spread));
