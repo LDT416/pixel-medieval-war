@@ -42,13 +42,25 @@ export function updateCompanyIntruders(w: SimWorld, c: Company) {
 
     const radius = Math.max(companyHalfWidth(c), c.ranks * 16) + SOLDIER_AI.intruderPad + 16;
     const intruders: Soldier[] = [];
+    const byEnemyComp = new Map<number, Soldier[]>();
     w.hash.visit(c.x, c.y, radius, o => {
         if (o.faction === c.faction || o.hp <= 0 || o.escaped || o.staff) return;
         if (c.contactId >= 0 && o.company === c.contactId && w.tick - c.contactAt <= 45) return;
         const oc = w.companies[o.company];
         if (!oc || oc.status === 'gone') return;
-        if (isWithinCompanyFootprint(c, o.x, o.y)) intruders.push(o);
+        if (isWithinCompanyFootprint(c, o.x, o.y)) {
+            let arr = byEnemyComp.get(o.company);
+            if (!arr) { arr = []; byEnemyComp.set(o.company, arr); }
+            arr.push(o);
+        }
     });
+    // I1 仅针对零星混入敌兵（单敌连混入 <= 5 人且非大队成建制冲锋），成建制接敌交由常规白刃与 K6/K7 处理
+    for (const [ocId, arr] of byEnemyComp) {
+        const oc = w.companies[ocId];
+        const massCharge = oc && oc.alive >= 10 && (oc.order === 'assault' || oc.order === 'charge' || arr.length > 5);
+        if (massCharge) continue;
+        for (const o of arr) intruders.push(o);
+    }
 
     // I3：把 30 帧内刺中过本连士兵的近距敌兵也纳入处理列表（遵循 3 人上限）
     for (const u of c.members) {
@@ -137,9 +149,9 @@ export function updateCompanyIntruders(w: SimWorld, c: Company) {
 export function stepSoldierAI(w: SimWorld, u: Soldier, c: Company, slotX: number, slotY: number) {
     if (c.status === 'rout' || c.status === 'gone' || c.line === 5 || isArtillery(u) || isMounted(u)) return;
 
-    // I4：躲炮跪姿（保持跪姿，轮到射击/装填时照常动作）
-    if (c.artilleryDuckUntil > w.tick && !c.engaged && (isLineTroop(u) || isGuard(u))) {
-        if (u.kneelUntil < w.tick + 10) u.kneelUntil = w.tick + 12;
+    // I4：躲炮跪姿由 K5 在连级一次性设定 u.kneelUntil = c.artilleryDuckUntil；此处仅同步掉队新归位成员
+    if (c.artilleryDuckUntil > w.tick && !c.engaged && (isLineTroop(u) || isGuard(u)) && u.kneelUntil < c.artilleryDuckUntil) {
+        u.kneelUntil = c.artilleryDuckUntil;
     }
 
     // 分 6 帧轮询
@@ -191,10 +203,6 @@ export function stepSoldierAI(w: SimWorld, u: Soldier, c: Company, slotX: number
         if (picked) {
             u.freeAimId = picked.id;
             u.shotTarget = picked.company;
-            // 若该自由射击连本身处于独立待射状态（如方阵/散兵/动摇自由射），立即安排下一帧开火
-            if (u.fireAt <= w.tick && !u.moving && c.assaultStage !== 'rush') {
-                u.fireAt = w.tick + 1;
-            }
         } else {
             u.freeAimId = -1;
         }

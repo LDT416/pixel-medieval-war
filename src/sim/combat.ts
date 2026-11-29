@@ -7,7 +7,7 @@ import type { SimWorld } from './world';
 import { WIDTH, HEIGHT, behindCrest } from './maps';
 import { cavalryImpactMult } from './cavalry';
 import { BAYONET } from './ai/reflexConfig';
-import { recordCompanyHit } from './ai/reflex';
+import { recordCompanyHit, notifyArtilleryLanding } from './ai/reflex';
 import { pickFreeFireTarget } from './ai/soldierAI';
 
 import {RANGE} from './scale';
@@ -36,9 +36,12 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
             else if (u.hp > 2100 && u.hp - amount <= 2100) w.say('修格斯裂开了第二张巨口。旧日巨兽陷入狂暴！', u.faction, u.x, u.y, 3);
         }
     }
-    // R6-02 K1：记录攻击来源连与来向角（保留最近 300 帧）
+    // R6-02 K1 & K5：记录攻击来源连与来向角；炮弹/爆炸命中时标记炮击威胁时间戳
     if (by && by.faction !== u.faction) {
         recordCompanyHit(w, w.companies[u.company], by);
+    }
+    if (explosive && (!by || by.faction !== u.faction)) {
+        w.companies[u.company].artilleryThreatAt = w.tick;
     }
     // H2：火力或突袭命中炮位时，70% 打死一名炮手（crew - 1），30% 打在炮身上扣血
     if (isArtillery(u) && u.crew > 0) {
@@ -131,12 +134,11 @@ export function skirmishFire(w: SimWorld, c: Company) {
     }
     if (!best) { c.reloadAt = w.tick + 12; return; }
     if (intent?.fireMode && intent.fireMode !== 'free') { volley(w,c,best); return; }
-    const ready = c.members.filter(u => u.hp > 0 && u.ammo > 0 && (!u.moving || Math.hypot(c.vx, c.vy) < 10) && u.loadedAt <= w.tick && u.fireAt <= w.tick);
+    const ready = c.members.filter(u => u.hp > 0 && u.ammo > 0 && !u.moving && u.loadedAt <= w.tick && u.fireAt <= w.tick);
     if (!ready.length) { c.reloadAt = w.tick + 6; return; }
     c.fireMode = 'free'; c.target = best.id;
     if (c.firingSince < 0) { c.firingSince = w.tick; c.firstVolleyAt = w.tick; }
     for (const u of ready) {
-        u.moving = false; u.vx = 0; u.vy = 0;
         u.fireAt = w.tick + 1;
         u.shotTarget = best.id;
     }
@@ -152,10 +154,9 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
     if(!w.autoFire || (!forceEmergency && fireOrder==='holdFire') || c.ammo<=0 || c.status==='rout')return;
     // 近卫掷弹兵沉着射击：首轮齐射前 > 600px 不开火（非近距冲锋齐射，且未被敌火力命中）
     if(isGuard(c) && !close && c.firingSince<0 && dist(c,t)>600 && c.hitLog.length<3)return;
-    // 射击纪律：目标连里混着己方士兵（正在白刃或骑兵冲进去了），整连不向它开火。
-    // 注意：近距对峙/迎击冲锋时（80~120px），不得把距离目标还有一段距离的射手本连误判为“混进敌连”而拦截近距齐射！
+    // 射击纪律：目标连里混着其他友军（正在白刃或骑兵冲进去了），整连不向它开火；但不得把未白刃的射手本连误判为“混进敌连”。
     const dTarget = dist(c, t);
-    const reach = Math.min(Math.max(40, t.files * 7 + 20), Math.max(24, dTarget - 32));
+    const reach = close ? Math.min(Math.max(40, t.files * 7 + 20), Math.max(24, dTarget - 32)) : Math.max(40, t.files * 7 + 20);
     const mixedFriends = w.hash.factionNear(t.x, t.y, reach, c.faction, true);
     if (mixedFriends.some(o => o.company !== c.id || c.engaged)) { w.ballistics.discipline.heldFire++; c.reloadAt = w.tick + 15; return; }
     const first=c.firingSince<0;
@@ -171,7 +172,7 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
     let group=c.nextGroup%groups;
     let wantedReady=false,firstGroup=-1,multipleReady=false;
     const targetDistance=Math.hypot(dx,dy);
-    const companyHalted = Math.hypot(c.vx, c.vy) < 10 && Math.hypot(c.gx - c.x, c.gy - c.y) <= 34;
+    const companyHalted = Math.hypot(c.vx, c.vy) < 5 && Math.hypot(c.gx - c.x, c.gy - c.y) <= 20 && (w.tick - (c.members.reduce((m, u) => u.firedAt > m ? u.firedAt : m, -9999)) >= 190);
     for(const u of c.members){
         if(u.hp<=0 || u.ammo<=0 || (!close && !companyHalted && u.moving) || u.loadedAt>w.tick || u.fireAt>w.tick ||
             (c.formation==='column' && u.slot>=c.files*2))continue;
@@ -243,22 +244,20 @@ function spreadOf(w:SimWorld,c:Company,t:Company){
         *(isGuard(c)?.85:1)*rifleMult*(w.weather==='rain'?1.12:1);
 }
 export function shoot(w:SimWorld,u:Soldier,c:Company,forceEmergency=false){
-    // I2 / I1：自由开火或混入处理时优先瞄准士兵个体挑出的目标单兵
+    // I2 / I1：自由开火（由 soldierAI 分帧轮询写入 u.freeAimId）或混入处理时优先瞄准士兵个体挑出的目标单兵
     let aim: Soldier | null = null;
     let t = w.companies[u.shotTarget];
     if (u.freeAimId !== undefined && u.freeAimId >= 0) {
         const chosen = w.units[u.freeAimId];
+        u.freeAimId = -1;
         if (chosen && chosen.hp > 0 && !chosen.escaped && chosen.faction !== u.faction) {
-            aim = chosen;
-            t = w.companies[chosen.company];
-            u.shotTarget = chosen.company;
-        }
-    } else if (c.fireMode === 'free' && !isMounted(u) && !isArtillery(u)) {
-        const chosen = pickFreeFireTarget(w, u, c);
-        if (chosen) {
-            aim = chosen;
-            t = w.companies[chosen.company];
-            u.shotTarget = chosen.company;
+            const chosenComp = w.companies[chosen.company];
+            const dChosen = Math.hypot(chosen.x - u.x, chosen.y - u.y);
+            if (chosenComp && dChosen <= (c.variant === 'rifles' ? RANGE.effective * 1.4 : RANGE.effective)) {
+                aim = chosen;
+                t = chosenComp;
+                u.shotTarget = chosen.company;
+            }
         }
     }
     if(!w.autoFire || (!forceEmergency && commandIntent(c)?.fireMode==='holdFire') || !t || !w.sight.canSee(w,c,t) || t.status==='gone' || c.status==='rout' || u.moving || u.ammo<=0 || (c.assaultStage==='rush' && Math.hypot(c.vx,c.vy)>12))return;
@@ -444,11 +443,13 @@ export function resolveRounds(w: SimWorld) {
             if (!r.landed) {
                 r.landed = true;
                 emit(w, 'shell', r.gun, r.dx, r.dy, true, r.tx, r.ty);
+                notifyArtilleryLanding(w, r.faction, r.tx, r.ty);
                 continue;
             }
             r.fuse = (r.fuse ?? 0) - 1;
             if (r.fuse <= 0) {
                 emit(w, 'burst', r.gun, 0, 0, true, r.tx, r.ty);
+                notifyArtilleryLanding(w, r.faction, r.tx, r.ty);
                 w.artilleryStats.shellExplosions++;
                 w.ballistics.shellBurst(w, r, r.tx, r.ty);
                 w.rounds.splice(i, 1);
@@ -459,7 +460,10 @@ export function resolveRounds(w: SimWorld) {
             const t0=(r.age-1)/r.duration,t1=Math.min(1,r.age/r.duration);
             const h0=flightHeight(t0,r.apex),h1=flightHeight(t1,r.apex);
             if(Math.min(h0,h1)<(w.hasEldritch?8:1.8))w.ballistics.sweep(w,r,r.x+(r.tx-r.x)*t0,r.y+(r.ty-r.y)*t0,r.x+(r.tx-r.x)*t1,r.y+(r.ty-r.y)*t1,h0,h1);
-            if (r.age === r.duration) emit(w, 'impact', r.gun, r.dx, r.dy, true, r.tx, r.ty);
+            if (r.age === r.duration) {
+                emit(w, 'impact', r.gun, r.dx, r.dy, true, r.tx, r.ty);
+                notifyArtilleryLanding(w, r.faction, r.tx, r.ty);
+            }
             continue;
         }
         const s0 = r.rolled, step = Math.min(r.speed, r.roll - r.rolled);

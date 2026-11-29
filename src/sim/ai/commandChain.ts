@@ -286,7 +286,7 @@ export function issueGeneralBattalionOrder(
         return 'verbal';
     }
 
-    if (d <= COMMAND_RADIUS.courierMax) {
+    if (d <= COMMAND_RADIUS.courierMax - 25) {
         const cid = w.logistics.dispatchBattalion(w, b, leader, order, target, point, {
             issuedTick: w.tick,
             holdPosition: opts.holdPosition,
@@ -380,7 +380,7 @@ export function issueGeneralCompanyOrder(
         return 'verbal';
     }
 
-    if (d <= COMMAND_RADIUS.courierMax) {
+    if (d <= COMMAND_RADIUS.courierMax - 25) {
         const cid = w.logistics.dispatch(w, c, order, target, point, {
             issuedTick: w.tick,
             holdPosition: opts.holdPosition,
@@ -445,6 +445,14 @@ export function onBattalionOrderDelivered(
         b.lastOrderTick = w.tick;
         leader.lastOrderTick = w.tick;
         return;
+    }
+
+    // 若营正在执行 K4 有序后撤且本令早于撤退触发前发出，忽略过期令避免把重整中的营立刻拉回火线
+    if (b.withdrawState?.active && b.withdrawCooldownUntil !== undefined && issuedTick < b.withdrawCooldownUntil - 600) {
+        return;
+    }
+    if (b.withdrawState?.active && (order === 'hold' || order === 'rally')) {
+        b.withdrawState = undefined;
     }
 
     const patch: { order: Order; homeX?: number; homeY?: number } = { order };
@@ -584,7 +592,7 @@ export function stepCommandChain(w: SimWorld) {
                     continue;
                 }
                 const d = Math.max(Math.hypot(leader.x - cmd.x, leader.y - cmd.y), Math.hypot(b.x - cmd.x, b.y - cmd.y));
-                if (d <= COMMAND_RADIUS.courierMax) {
+                if (d <= COMMAND_RADIUS.courierMax - 25) {
                     cc.queued.splice(i, 1);
                     cc.queueWaits.push(w.tick - q.queuedTick);
                     if (d <= COMMAND_RADIUS.verbal) {
@@ -616,7 +624,7 @@ export function stepCommandChain(w: SimWorld) {
                     continue;
                 }
                 const d = Math.hypot(c.x - cmd.x, c.y - cmd.y);
-                if (d <= COMMAND_RADIUS.courierMax) {
+                if (d <= COMMAND_RADIUS.courierMax - 25) {
                     cc.queued.splice(i, 1);
                     cc.queueWaits.push(w.tick - q.queuedTick);
                     if (d <= COMMAND_RADIUS.verbal) {

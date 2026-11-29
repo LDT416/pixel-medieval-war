@@ -131,8 +131,9 @@ export interface Company {
     artilleryDuckUntil: number;
     artilleryThreatAt: number;
     terrainSeekAt: number;
-    yieldState?: { origX: number; origY: number; clearSince: number; active: boolean };
+    yieldState?: { origX: number; origY: number; origForm?: Formation; clearSince: number; active: boolean };
     withdrawState?: { origX: number; origY: number; origOrder: Order; targetX: number; targetY: number; reason: string; active: boolean };
+    withdrawCooldownUntil?: number;
     reflexPending?: { kind: string; readyAt: number; targetId: number; data?: Record<string, unknown> };
     intruderHandlers?: Map<number, number[]>;
     /** R5-01 扩展窗口（可选）：数据驱动阵营 ID、体型、理智档案、伤害通道与海战舰体。 */
@@ -161,6 +162,7 @@ export interface Battalion {
     holdPosition?: boolean;
     terrainSeekAt: number;
     withdrawState?: { origX: number; origY: number; origOrder: Order; targetX: number; targetY: number; reason: string; active: boolean };
+    withdrawCooldownUntil?: number;
     reflexTargetOverride?: { companyId: number; battalionId: number; until: number };
     losBlockedSince?: number;
     sidestepGoal?: { x: number; y: number; until: number };

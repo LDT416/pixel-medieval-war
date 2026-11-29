@@ -80,7 +80,7 @@ export const REFLEX = {
     k5ArtilleryWindow: 90,
     k5ArtilleryRadius: 120,
     k5EnemySafeDist: 700,
-    k5KneelDuration: 150,
+    k5KneelDuration: 360,
 
     // K6 敌骑来袭来不及结方阵
     k6CloseVolleyMin: 60,

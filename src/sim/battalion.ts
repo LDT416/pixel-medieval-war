@@ -7,6 +7,7 @@ import {RANGE, PACE} from './scale';
 import {dist, shake, battalionFireWindow, skirmishFire, VOLLEY_AIM_TICKS} from './combat';
 import {formationTicks} from './units/roster';
 import {setFormation} from './strategy';
+import {stepBattalionAutonomy} from './ai/reflex';
 
 const LINE_SPACING = 13;
 const COMPANY_GAP = 16; // 营内相邻两连侧翼净间距（≤ 30px）
@@ -171,22 +172,31 @@ export function pickBattalionTarget(w: SimWorld, b: Battalion, comps: Company[])
     return {battalion: bestBat, company: bestComp, d: bestDist};
 }
 
-/** 计算某营近 300 tick 的伤亡占 300 tick 前兵力的比例。 */
+/** 计算某营近 300 tick 的伤亡占 300 tick 前兵力的比例（保留 600 tick 供 K4 严重损失后撤统计）。 */
 export function recentLossFraction(w: SimWorld, target: Battalion | Company): number {
-    const cutoff = w.tick - 300;
+    const cutoff300 = w.tick - 300;
+    const cutoff600 = w.tick - 600;
     if ('companies' in target) {
         let alive = 0, lost = 0;
         for (const id of target.companies) {
             const c = w.companies[id];
             if (!c) continue;
             alive += c.alive;
-            while (c.recentLosses.length && c.recentLosses[0] < cutoff) c.recentLosses.shift();
-            lost += c.recentLosses.length;
+            while (c.recentLosses.length && c.recentLosses[0] < cutoff600) c.recentLosses.shift();
+            for (let i = c.recentLosses.length - 1; i >= 0; i--) {
+                if (c.recentLosses[i] < cutoff300) break;
+                lost++;
+            }
         }
         return lost / Math.max(1, alive + lost);
     }
-    while (target.recentLosses.length && target.recentLosses[0] < cutoff) target.recentLosses.shift();
-    return target.recentLosses.length / Math.max(1, target.alive + target.recentLosses.length);
+    while (target.recentLosses.length && target.recentLosses[0] < cutoff600) target.recentLosses.shift();
+    let lost = 0;
+    for (let i = target.recentLosses.length - 1; i >= 0; i--) {
+        if (target.recentLosses[i] < cutoff300) break;
+        lost++;
+    }
+    return lost / Math.max(1, target.alive + lost);
 }
 
 /** 判定攻击方是否位于目标侧面或后方（与目标朝向夹角 > 60°）。 */
@@ -329,7 +339,8 @@ function updateBattalionSkirmishers(w: SimWorld, b: Battalion, comps: Company[])
         const infThreatDist = alreadyBack ? 780 : 560;
         const cavThreatDist = alreadyBack ? 1120 : 860;
         const batStopped = b.stoppedAt >= 0 && Math.hypot(b.gx - b.x, b.gy - b.y) <= 28;
-        let retreat = batStopped || b.order === 'assault';
+        const batEngaging = batStopped || b.firingSince >= 0 || b.order === 'assault';
+        let retreat = batEngaging;
         if (!retreat) {
             for (const o of w.companies) {
                 if (o.faction === sc.faction || o.alive <= 0 || o.status === 'gone' || o.status === 'rout' || o.line === 5) continue;
@@ -346,8 +357,9 @@ function updateBattalionSkirmishers(w: SimWorld, b: Battalion, comps: Company[])
         const py = Math.max(120, Math.min(HEIGHT - 120, b.y + b.hy * fwd + ty * lat));
         applyIntent(sc, {homeX:px, homeY:py, order:'hold'});
         setIntentCoords(sc, px, py);
-        // 散兵在推进前出时保持在营前 315~485px，偏离该区间先快速归位再自由点射
-        const catchingUp = !retreat && (curFwd < 325 || curFwd > 475);
+        // 散兵在推进前出时保持在营前，或已进入射程且未长途赶路时可自由点射（避免被 catchingUp 锁死不开火）
+        const distToGoal = Math.hypot(px - sc.x, py - sc.y);
+        const catchingUp = !retreat && distToGoal > 180 && (curFwd < 260 || curFwd > 520);
         if (!catchingUp && commandIntent(b)?.fireMode !== 'holdFire' && sc.formation === 'skirmish' && !sc.engaged && sc.ammo > 0 && w.tick >= sc.reloadAt) {
             skirmishFire(w, sc);
         }
@@ -414,12 +426,21 @@ export function updateBattalions(w: SimWorld) {
                         }
                     }
                 }
-                const assaultCount = readyComps.filter(c => c.order === 'assault').length;
-                const advanceCount = readyComps.filter(c => c.order === 'advance').length;
-                const rallyCount = readyComps.filter(c => c.order === 'rally').length;
-                if (rallyCount >= Math.ceil(readyComps.length * 0.5)) { w.applyAiIntent(b, {order: 'rally'}, 'relay'); b.closing = false; }
-                else if (assaultCount > 0) { w.applyAiIntent(b, {order: 'assault'}, 'relay'); b.closing = false; }
-                else if (advanceCount >= Math.ceil(readyComps.length * 0.5) && b.order !== 'advance') { w.applyAiIntent(b, {order: 'advance'}, 'relay'); }
+                if (!b.withdrawState?.active) {
+                    const assaultCount = readyComps.filter(c => c.order === 'assault').length;
+                    const advanceCount = readyComps.filter(c => c.order === 'advance').length;
+                    const rallyCount = readyComps.filter(c => c.order === 'rally').length;
+                    if (rallyCount >= Math.ceil(readyComps.length * 0.5)) { w.applyAiIntent(b, {order: 'rally'}, 'relay'); b.closing = false; }
+                    else if (assaultCount > 0) { w.applyAiIntent(b, {order: 'assault'}, 'relay'); b.closing = false; }
+                    else if (advanceCount >= Math.ceil(readyComps.length * 0.5) && b.order !== 'advance') { w.applyAiIntent(b, {order: 'advance'}, 'relay'); }
+                }
+            }
+
+            // 2b. R6-02 营级自主改善（K4 严重损失有序后撤 + K3 整营找有利地形）
+            if (isAi) {
+                const bRefStart = w.profile ? performance.now() : 0;
+                stepBattalionAutonomy(w, b, readyComps);
+                if (w.profile) w.profile.reflex = (w.profile.reflex ?? 0) + (performance.now() - bRefStart);
             }
 
             // 3. 目标探测（共享；玩家不写 AI 日志）
@@ -583,7 +604,11 @@ export function updateBattalions(w: SimWorld) {
                 b.assaultStartedAt = undefined;
                 if (b.order === 'advance') {
                 if (tPos) {
-                    if (b.stoppedAt < 0) {
+                    const hasSidestep = !!(b.sidestepGoal && w.tick < b.sidestepGoal.until && Math.hypot(b.sidestepGoal.x - b.x, b.sidestepGoal.y - b.y) > 25 && !anySquare);
+                    if (hasSidestep) {
+                        b.gx = b.sidestepGoal!.x; b.gy = b.sidestepGoal!.y;
+                    } else if (b.stoppedAt < 0) {
+                        b.sidestepGoal = undefined;
                         const inFireRange = d <= stopDist + 55;
                         let sidestepY = 0;
                         for (const fb of w.battalions) {
@@ -600,20 +625,21 @@ export function updateBattalions(w: SimWorld) {
                                 break;
                             }
                         }
-                        if (inFireRange && sidestepY === 0) {
+                        const txDir = -b.hy, tyDir = b.hx;
+                        const sideOutOfBounds = sidestepY !== 0 && (b.y + tyDir * sidestepY < 200 || b.y + tyDir * sidestepY > HEIGHT - 200);
+                        if (inFireRange && (sidestepY === 0 || sideOutOfBounds)) {
                             b.stoppedAt = w.tick; b.aligned = false;
                             b.gx = b.x; b.gy = b.y;
                         } else {
                             const moveD = Math.max(0, d - stopDist);
-                            const txDir = -b.hy, tyDir = b.hx;
                             b.gx = Math.max(160, Math.min(WIDTH - 160, b.x + (tPos.x - b.x) / d * moveD + txDir * sidestepY));
                             b.gy = Math.max(160, Math.min(HEIGHT - 160, b.y + (tPos.y - b.y) / d * moveD + tyDir * sidestepY));
                         }
                     } else {
-                        const needMove = b.closing ? d > 385 : d > (guardBat && b.firstVolleyCount === 0 ? 640 : 1060);
-                        if (b.sidestepGoal && w.tick < b.sidestepGoal.until && Math.hypot(b.sidestepGoal.x - b.x, b.sidestepGoal.y - b.y) > 25 && !anySquare) {
-                            b.gx = b.sidestepGoal.x; b.gy = b.sidestepGoal.y;
-                        } else if (needMove && !anySquare) {
+                        const needMove = k1RearOverride && d <= RANGE.effective
+                            ? false
+                            : (b.closing ? d > 385 : d > (guardBat && b.firstVolleyCount === 0 ? 640 : 1060));
+                        if (needMove && !anySquare) {
                             b.sidestepGoal = undefined;
                             b.stoppedAt = -1; b.aligned = false;
                             const moveD = Math.max(0, d - stopDist);
@@ -657,7 +683,8 @@ export function updateBattalions(w: SimWorld) {
                 }
                 const sheltered = inRect(layout.farm, c.x, c.y, 20) || inWoods(c.x, c.y);
                 const nearMoveGoal = !isAi && bIntent?.movement === 'move' && Math.hypot(b.gx - b.x, b.gy - b.y) <= 220;
-                const wantCol = !sheltered && !nearMoveGoal && b.order === 'advance' && d > 2100 && Math.hypot(b.gx - b.x, b.gy - b.y) > 200;
+                const batUnderHit = readyComps.some(rc => rc.hitLog.length >= 2);
+                const wantCol = !sheltered && !nearMoveGoal && !batUnderHit && b.order === 'advance' && d > 2100 && Math.hypot(b.gx - b.x, b.gy - b.y) > 200;
                 const wantForm = wantCol ? 'column' : 'line';
                 if (c.formation !== wantForm) setFormation(w, c, wantForm);
             }
@@ -682,7 +709,8 @@ export function updateBattalions(w: SimWorld) {
                 if (c.formUntil > w.tick && c.formation !== 'column') sp *= 0.35;
                 if (sp < minSpeed) minSpeed = sp;
             }
-            const waiting = playerCoordOrder ? false : w.marchCohesion.shouldWait(w,b,readyComps,offsets);
+            const activeSidestep = !!(b.sidestepGoal && w.tick < b.sidestepGoal.until);
+            const waiting = playerCoordOrder || activeSidestep ? false : w.marchCohesion.shouldWait(w,b,readyComps,offsets);
             const transit = b.order === 'hold' || b.order === 'reserve' || b.order === 'rally' || (b.order === 'advance' && (!tPos || playerCoordOrder));
             let stepX = b.gx, stepY = b.gy;
             if (transit && !anySquare && !anyEngaged && !waiting && Math.hypot(stepX-b.x,stepY-b.y)>24) {
@@ -690,7 +718,7 @@ export function updateBattalions(w: SimWorld) {
                 if (next) { stepX=next.x; stepY=next.y; }
             }
             const gd = Math.hypot(stepX - b.x, stepY - b.y);
-            const lagCap = playerCoordOrder || b.order === 'assault' ? 900 : 130;
+            const lagCap = playerCoordOrder || b.order === 'assault' ? 900 : activeSidestep ? 260 : 130;
             if (gd > 0.5 && !anySquare && !anyEngaged && !waiting && maxLag < lagCap) {
                 const damp = playerCoordOrder ? 1 : (maxLag > 75 ? Math.max(0.45, (130 - maxLag) / 55) : 1);
                 const step = Math.min(gd, minSpeed * damp * 6 / 30);
@@ -719,7 +747,7 @@ export function updateBattalions(w: SimWorld) {
             const anchorY = playerCoordOrder && b.stoppedAt >= 0 ? b.homeY : b.y;
             for (let i = 0; i < readyComps.length; i++) {
                 const c = readyComps[i];
-                if (w.logistics.isCommitted(c)) continue;
+                if (w.logistics.isCommitted(c) || c.yieldState?.active) continue;
                 applyIntent(c, {order:b.order});
                 const parking=c.objectiveParking;
                 if(parking){
@@ -811,13 +839,9 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
     const tPos = (tBat && activeCompanies(w, tBat).length > 0) ? tBat : tComp;
     const d = dist(b, tPos);
     const guardBat = b.kind === 'guard_grenadier';
-    const underHit = comps.some(c => c.hitLog.length >= 2);
+    const underHit = comps.some(c => c.hitLog.length >= 3);
     const maxFireDist = guardBat && b.firstVolleyCount === 0 && !underHit ? 600 : RANGE.effective + 80;
-    const anyCompInRange = comps.some(c => c.hitLog.some(h => {
-        const hc = w.companies[h.byCompany];
-        return hc && hc.alive > 0 && hc.status !== 'gone' && dist(c, hc) <= RANGE.effective && w.sight.canSee(w, c, hc);
-    }));
-    if (d > maxFireDist && !anyCompInRange) { b.nextFireAt = w.tick + 12; return; }
+    if (d > maxFireDist) { b.nextFireAt = w.tick + 12; return; }
 
     // C5：行进中不开火；D2：停下整队完成前不开火
     const moving = Math.hypot(b.gx - b.x, b.gy - b.y) > 28;
@@ -831,7 +855,7 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
     );
     if (!lineComps.length) { b.nextFireAt = w.tick + 12; return; }
 
-    // 按连独立选择无白刃混战且火线畅通的目标连（避免单连白刃连坐锁死整个营的其余未交战连）
+    // 射击纪律：保持基线纪律——若主目标连正与友军白刃混战，则整营停火（仅当确有其他未混战敌连且本营遭持续射击时允许转火）
     const isMixedTarget = (c: Company, tc: Company) => {
         const dT = dist(c, tc);
         const reach = Math.min(Math.max(40, tc.files * 7 + 20), Math.max(24, dT - 32));
@@ -839,23 +863,23 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         w.hash.visit(tc.x, tc.y, reach, o => { if (!mixed && o.faction === b.faction && (o.company !== c.id || c.engaged)) mixed = true; });
         return mixed;
     };
+    const checkTarget = tComp;
+    if (isMixedTarget(lineComps[0], checkTarget) && !underHit) {
+        w.ballistics.discipline.heldFire++;
+        b.nextFireAt = w.tick + 15;
+        return;
+    }
     const companyTargetMap = new Map<number, Company>();
     const clearLineComps = lineComps.filter(c => {
         let tc = pickCompanyAimTarget(w, c, tBat, tComp);
-        // 若默认目标正处于友军白刃混战中或太远，优先转火打向本连且未混战的敌连
         if (isMixedTarget(c, tc) || dist(c, tc) > RANGE.effective + 60) {
+            if (!underHit) return false;
             let alt: Company | null = null, altD: number = RANGE.effective;
             for (let i = c.hitLog.length - 1; i >= 0; i--) {
                 const hc = w.companies[c.hitLog[i].byCompany];
                 if (!hc || hc.faction === c.faction || hc.alive <= 0 || hc.status === 'gone' || hc.line === 5) continue;
                 const dH = dist(c, hc);
                 if (dH <= altD && w.sight.canSee(w, c, hc) && !isMixedTarget(c, hc)) { altD = dH; alt = hc; break; }
-            }
-            if (!alt && tBat) {
-                for (const ec of activeCompanies(w, tBat)) {
-                    const dE = dist(c, ec);
-                    if (dE <= altD && w.sight.canSee(w, c, ec) && !isMixedTarget(c, ec)) { altD = dE; alt = ec; }
-                }
             }
             if (!alt) return false;
             tc = alt;
@@ -864,12 +888,12 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         const ux = cdx / cd, uy = cdy / cd;
         for (const fc of w.companies) {
             if (fc.faction !== b.faction || (fc.battalion === b.id && fc.battalionSlot >= 0) || fc.alive <= 0 || fc.status === 'gone' || fc.status === 'rout' || fc.line === 5) continue;
-            if (fc.alive < 6) continue;
+            if (fc.alive < 6 || (fc.formation === 'skirmish' && fc.battalion === b.id)) continue;
             const ox = fc.x - c.x, oy = fc.y - c.y;
             const along = ox * ux + oy * uy;
             if (along <= 15 || along >= cd - 20) continue;
             const perp = Math.abs(ox * uy - oy * ux);
-            if (perp < companyHalfWidth(c) + companyHalfWidth(fc) + 14) return false;
+            if (perp < companyHalfWidth(c) + companyHalfWidth(fc) + 22) return false;
         }
         companyTargetMap.set(c.id, tc);
         return true;
@@ -892,7 +916,7 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         return;
     }
     b.losBlockedSince = undefined;
-    const stalledFire = b.lastFiredTick === undefined || (w.tick - b.lastFiredTick >= 110);
+    const stalledFire = b.lastFiredTick !== undefined && (w.tick - b.lastFiredTick >= 200);
 
     const avgMorale = clearLineComps.reduce((s, c) => s + c.morale * c.alive, 0) / Math.max(1, clearLineComps.reduce((s, c) => s + c.alive, 0));
     const totalAmmo = comps.reduce((s, c) => s + c.ammo, 0);
@@ -903,8 +927,9 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
     const first = b.firingSince < 0;
     const isFree = forcedMode === 'free' || (!forcedMode && !first && (avgMorale < 40 || totalAmmo < b.initialAmmo * 0.25));
 
+    const k1BatOverride = !!(b.reflexTargetOverride && b.reflexTargetOverride.until > w.tick);
     const isReadyShooter = (c: Company, u: Soldier) => {
-        const halted = stalledFire && Math.hypot(c.vx, c.vy) < 10 && Math.hypot(c.gx - c.x, c.gy - c.y) <= 34;
+        const halted = (stalledFire || k1BatOverride) && Math.hypot(c.vx, c.vy) < (k1BatOverride ? 14 : 6) && Math.hypot(c.gx - c.x, c.gy - c.y) <= (k1BatOverride ? 40 : 24);
         return (!u.moving || halted) && u.loadedAt <= w.tick && u.fireAt <= w.tick;
     };
 
@@ -920,8 +945,7 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
             totalReady += ready.length;
             if (ready.length) batch.push({c, t: targetForC, shooters: ready});
         }
-        const minFirstReady = underHit ? Math.max(4, Math.ceil(totalEligible * 0.35)) : Math.ceil(totalEligible * 0.72);
-        if (totalReady < minFirstReady) {
+        if (totalReady < Math.ceil(totalEligible * 0.72)) {
             b.nextFireAt = w.tick + 3;
             return;
         }
@@ -963,44 +987,25 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
     b.fireMode = mode;
 
     if (mode === 'platoon') {
-        // 避免某一个因地形/推挤导致部分士兵在微移的连永久卡死全营 fireSeq：
-        // 优先从 fireSeq 起找满足齐射比例的连；若均未满高阈值，则选已就绪射手最多的连开火并推进 fireSeq。
-        const eligibleOf = (c: Company) => c.members.filter(u => u.hp > 0 && u.ammo > 0 && (c.formation !== 'column' || u.slot < c.files * 2) && (c.ranks < 3 || Math.floor(u.slot / Math.max(1, c.files)) % c.ranks < 2));
-        const readyOf = (c: Company, elig: Soldier[]) => elig.filter(u => isReadyShooter(c, u));
-        let chosenIdx = -1;
-        let fireList: {c: Company; ready: Soldier[]}[] = [];
+        const idx = b.fireSeq % clearLineComps.length;
+        const c = clearLineComps[idx];
+        const eligible = c.members.filter(u => u.hp > 0 && u.ammo > 0 && (c.formation !== 'column' || u.slot < c.files * 2) && (c.ranks < 3 || Math.floor(u.slot / Math.max(1, c.files)) % c.ranks < 2));
+        const ready = eligible.filter(u => isReadyShooter(c, u));
+        const fireList: {c: Company; ready: Soldier[]}[] = [{c, ready}];
+        let sumReady = ready.length, sumEligible = eligible.length;
         let advanceSeq = 1;
-        let fallbackIdx = -1, fallbackReady = 0, fallbackList: {c: Company; ready: Soldier[]}[] = [];
-        for (let off = 0; off < clearLineComps.length; off++) {
-            const idx = (b.fireSeq + off) % clearLineComps.length;
-            const c = clearLineComps[idx];
-            const eligible = eligibleOf(c);
-            const ready = readyOf(c, eligible);
-            const list: {c: Company; ready: Soldier[]}[] = [{c, ready}];
-            let sumReady = ready.length, sumEligible = eligible.length, step = 1;
-            if (sumEligible < 28 && clearLineComps.length > 1) {
-                const c2 = clearLineComps[(idx + 1) % clearLineComps.length];
-                const e2 = eligibleOf(c2);
-                const r2 = readyOf(c2, e2);
-                list.push({c: c2, ready: r2});
-                sumReady += r2.length; sumEligible += e2.length; step = 2;
-            }
-            if (sumReady >= Math.min(14, Math.ceil(sumEligible * 0.78))) {
-                chosenIdx = idx; fireList = list; advanceSeq = step; break;
-            }
-            if (sumReady > fallbackReady) {
-                fallbackReady = sumReady; fallbackIdx = idx; fallbackList = list;
-            }
+        if (sumEligible < 28 && clearLineComps.length > 1) {
+            const c2 = clearLineComps[(idx + 1) % clearLineComps.length];
+            const e2 = c2.members.filter(u => u.hp > 0 && u.ammo > 0 && (c2.formation !== 'column' || u.slot < c2.files * 2) && (c2.ranks < 3 || Math.floor(u.slot / Math.max(1, c2.files)) % c2.ranks < 2));
+            const r2 = e2.filter(u => isReadyShooter(c2, u));
+            fireList.push({c: c2, ready: r2});
+            sumReady += r2.length; sumEligible += e2.length; advanceSeq = 2;
         }
-        if (chosenIdx < 0) {
-            // 仅当全营已空等逾 110 帧且有连具备 >= 4 名就绪射手时打破死锁，平时维持正常分排轮射节奏
-            if (stalledFire && fallbackIdx >= 0 && fallbackReady >= (underHit ? 4 : 8)) {
-                chosenIdx = fallbackIdx; fireList = fallbackList; advanceSeq = 1;
-            } else {
-                b.fireSeq = (b.fireSeq + 1) % clearLineComps.length;
-                b.nextFireAt = w.tick + 4;
-                return;
-            }
+        const minPlatoon = (stalledFire && underHit) ? Math.max(4, Math.ceil(sumEligible * 0.35)) : Math.min(14, Math.ceil(sumEligible * 0.78));
+        if (sumReady < minPlatoon) {
+            if (stalledFire) b.fireSeq = (idx + 1) % clearLineComps.length;
+            b.nextFireAt = w.tick + 3;
+            return;
         }
         for (const item of fireList) {
             if (!item.ready.length) continue;
@@ -1013,7 +1018,7 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
             b.lastFiredTick = w.tick;
         }
         b.smoke = Math.min(1, b.smoke + 0.05);
-        b.fireSeq = (chosenIdx + advanceSeq) % clearLineComps.length;
+        b.fireSeq = (idx + advanceSeq) % clearLineComps.length;
         b.nextFireAt = w.tick + VOLLEY_AIM_TICKS + 8;
     } else {
         const ranks = Math.max(1, clearLineComps[0].ranks);
@@ -1033,10 +1038,10 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
             b.nextFireAt = w.tick + 2;
             return;
         }
-        const minRankReady = (underHit && stalledFire) ? Math.max(4, Math.ceil(totalEligible * 0.30)) : Math.min(12, Math.ceil(totalEligible * 0.75));
+        const minRankReady = (underHit && stalledFire) ? Math.max(4, Math.ceil(totalEligible * 0.35)) : Math.min(12, Math.ceil(totalEligible * 0.75));
         if (totalReady < minRankReady) {
-            b.fireSeq = (rank + 1) % ranks;
-            b.nextFireAt = w.tick + 4;
+            if (stalledFire) b.fireSeq = (rank + 1) % ranks;
+            b.nextFireAt = w.tick + 3;
             return;
         }
         for (const item of batch) {

@@ -452,6 +452,224 @@ scenarios.push({
     },
 });
 
+// ---- S6 让路 ----
+scenarios.push({
+    id: 'S6',
+    name: '让路（无将军：驻守连挡在推进营路线上，推进营多花时间 <= 120 帧，驻守连 300 帧内归位）',
+    run() {
+        const runTrial = (withBlocker) => {
+            const w = makeWorld(2400, 7919, true);
+            const advBat = w.battalions.find(b => b.faction === 0 && activeCompanies(w, b).length >= 2);
+            const blocker = w.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.battalion !== advBat.id && c.alive >= 20);
+            const enemyFar = w.companies.find(c => c.faction === 1 && c.kind === 'line_infantry' && c.alive >= 20);
+            assert.ok(advBat && blocker && enemyFar);
+            const keep = withBlocker ? [...advBat.companies, blocker.id, enemyFar.id] : [...advBat.companies, enemyFar.id];
+            removeOtherCompanies(w, keep);
+            detachCompany(w, blocker);
+            detachCompany(w, enemyFar);
+            disableGeneralL1(w, 0);
+            disableGeneralL1(w, 1);
+            w.controller[1] = 'none';
+
+            stationBattalion(w, advBat, 4000, 4000, 1, 0, 'advance');
+            if (withBlocker) stationCompany(blocker, 4250, 4000, 1, 0, 'hold');
+            stationCompany(enemyFar, 6200, 4000, -1, 0, 'hold');
+            w.crowd.step(w);
+            w.hash.rebuild(w.units);
+            w.sight.scan(w);
+
+            let reachedTick = -1;
+            let yieldedMaxShift = 0;
+            let passedTick = -1;
+            let returnedTick = -1;
+            for (let i = 0; i < 900; i++) {
+                w.step();
+                if (reachedTick < 0 && advBat.x >= 4700) reachedTick = w.tick;
+                if (withBlocker) {
+                    const shift = Math.hypot(blocker.x - 4250, blocker.y - 4000);
+                    if (shift > yieldedMaxShift) yieldedMaxShift = shift;
+                    if (passedTick < 0 && advBat.x >= 4450) passedTick = w.tick;
+                    if (passedTick >= 0 && returnedTick < 0 && shift <= 30) returnedTick = w.tick;
+                }
+                if (reachedTick >= 0 && (!withBlocker || returnedTick >= 0)) break;
+            }
+            return { reachedTick, yieldedMaxShift: +yieldedMaxShift.toFixed(1), passedTick, returnDelay: returnedTick >= 0 && passedTick >= 0 ? returnedTick - passedTick : -1 };
+        };
+
+        const control = runTrial(false);
+        const blocked = runTrial(true);
+        assert.ok(control.reachedTick > 0 && blocked.reachedTick > 0, `both trials must reach target (ctrl=${control.reachedTick}, blk=${blocked.reachedTick})`);
+        const extraTicks = blocked.reachedTick - control.reachedTick;
+        assert.ok(extraTicks <= 120, `S6 advancing battalion extra ticks=${extraTicks} must be <= 120`);
+        assert.ok(blocked.yieldedMaxShift >= 30, `S6 blocker must actually yield aside, maxShift=${blocked.yieldedMaxShift}`);
+        assert.ok(blocked.returnDelay >= 0 && blocked.returnDelay <= 300, `S6 blocker returnDelay=${blocked.returnDelay} must be <= 300`);
+        return { controlTicks: control.reachedTick, blockedTicks: blocked.reachedTick, extraTicks, yieldedMaxShift: blocked.yieldedMaxShift, returnDelay: blocked.returnDelay };
+    },
+});
+
+// ---- S7 找高地 ----
+scenarios.push({
+    id: 'S7',
+    name: '找高地（无将军：AI 驻守连 600 帧内移到更高山脊；有敌炮时移到反斜面）',
+    run() {
+        // Part A: 无敌炮 -> 移到更高山脊
+        const w1 = makeWorld(1200, 7919);
+        const comp1 = w1.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.alive >= 20);
+        const enemyFar1 = w1.companies.find(c => c.faction === 1 && c.kind === 'line_infantry' && c.alive >= 20);
+        assert.ok(comp1 && enemyFar1);
+        removeOtherCompanies(w1, [comp1.id, enemyFar1.id]);
+        detachCompany(w1, comp1); detachCompany(w1, enemyFar1);
+        disableGeneralL1(w1, 0); disableGeneralL1(w1, 1);
+        w1.controller[1] = 'none';
+        w1.layout.ridgeOwner = 0;
+        w1.layout.ridgeX = 5000;
+        w1.layout.ridgeWidth = 360;
+        w1.layout.ridges = [{ x: 5000, y: 4000, width: 360, length: 1800 }];
+
+        // 放在山脊下西侧 200px 处
+        const startX = sim.ridgeLine(4000) - 200;
+        stationCompany(comp1, startX, 4000, 1, 0, 'hold');
+        comp1.lastOrderTick = -400;
+        stationCompany(enemyFar1, 9500, 4000, -1, 0, 'hold');
+        w1.crowd.step(w1); w1.hash.rebuild(w1.units); w1.sight.scan(w1);
+        const initRidge = sim.ridge(comp1.x, comp1.y);
+        for (let i = 0; i < 600; i++) w1.step();
+        const finalRidge = sim.ridge(comp1.x, comp1.y);
+        assert.ok(finalRidge > initRidge + 0.05, `S7a must move up onto ridge: init=${initRidge.toFixed(3)} -> final=${finalRidge.toFixed(3)}`);
+
+        // Part B: 对面有敌炮 -> 移到反斜面
+        const w2 = makeWorld(1200, 7919);
+        const comp2 = w2.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.alive >= 20);
+        const enemyGun = w2.companies.find(c => c.faction === 1 && c.kind === 'field_cannon' && c.alive >= 2);
+        assert.ok(comp2 && enemyGun, 'need infantry and enemy cannon');
+        removeOtherCompanies(w2, [comp2.id, enemyGun.id]);
+        detachCompany(w2, comp2);
+        disableGeneralL1(w2, 0); disableGeneralL1(w2, 1);
+        w2.controller[1] = 'none';
+        w2.layout.ridgeOwner = 0;
+        w2.layout.ridgeX = 5000;
+        w2.layout.ridgeWidth = 360;
+        w2.layout.ridges = [{ x: 5000, y: 4000, width: 360, length: 1800 }];
+
+        // 放在山脊正斜面偏前（尚未处于反斜面）
+        const frontX = sim.ridgeLine(4000) + 40;
+        stationCompany(comp2, frontX, 4000, 1, 0, 'hold');
+        comp2.lastOrderTick = -400;
+        stationCompany(enemyGun, 7500, 4000, -1, 0, 'hold');
+        w2.crowd.step(w2); w2.hash.rebuild(w2.units); w2.sight.scan(w2);
+        assert.equal(sim.behindCrest(comp2.x, comp2.y, 0), false, 'S7b starts in front of crest');
+        for (let i = 0; i < 600; i++) w2.step();
+        const onReverse = sim.behindCrest(comp2.x, comp2.y, 0);
+        assert.equal(onReverse, true, `S7b with enemy artillery must move behind crest (x=${comp2.x.toFixed(0)}, ridgeX=${sim.ridgeLine(4000).toFixed(0)})`);
+
+        return { initRidge: +initRidge.toFixed(3), finalRidge: +finalRidge.toFixed(3), onReverseSlope: onReverse };
+    },
+});
+
+// ---- S8 打惨后撤 ----
+scenarios.push({
+    id: 'S8',
+    name: '打惨后撤（无将军：600 帧内损失 35% 士气 44，不溃散、保持队形后撤 >= 300px，士气 >= 60 返回）',
+    run() {
+        const w = makeWorld(2400, 7919, true);
+        const comp = w.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.alive >= 30);
+        const enemyFar = w.companies.find(c => c.faction === 1 && c.kind === 'line_infantry' && c.alive >= 20);
+        assert.ok(comp && enemyFar);
+        removeOtherCompanies(w, [comp.id, enemyFar.id]);
+        detachCompany(w, comp); detachCompany(w, enemyFar);
+        disableGeneralL1(w, 0); disableGeneralL1(w, 1);
+        w.controller[1] = 'none';
+
+        stationCompany(comp, 5000, 4000, 1, 0, 'hold');
+        stationCompany(enemyFar, 7200, 4000, -1, 0, 'hold');
+        // 模拟 600 帧内损失 35%，当前士气 44
+        const killCount = Math.ceil(comp.alive * 0.36);
+        for (let i = 0; i < killCount; i++) {
+            const u = comp.members[comp.members.length - 1 - i];
+            u.hp = 0; u.diedAt = w.tick; comp.alive--; comp.losses++;
+            comp.recentLosses.push(w.tick);
+        }
+        comp.members = comp.members.filter(u => u.hp > 0);
+        comp.morale = 44;
+        w.crowd.step(w); w.hash.rebuild(w.units); w.sight.scan(w);
+
+        let routed = false;
+        let maxRetreatDist = 0;
+        let keptLine = true;
+        let facedEast = true;
+        let returned = false;
+        for (let i = 0; i < 1500; i++) {
+            w.step();
+            if (comp.status === 'rout') routed = true;
+            const dBack = 5000 - comp.x;
+            if (dBack > maxRetreatDist) maxRetreatDist = dBack;
+            if (comp.withdrawState?.active) {
+                if (comp.formation !== 'line') keptLine = false;
+                if (comp.hx < 0.5) facedEast = false;
+            }
+            if (maxRetreatDist >= 300 && !comp.withdrawState?.active && Math.hypot(comp.x - 5000, comp.y - 4000) <= 60) {
+                returned = true;
+                break;
+            }
+        }
+        assert.equal(routed, false, 'S8 must NOT rout during orderly withdraw');
+        assert.equal(keptLine, true, 'S8 must keep line formation during withdraw');
+        assert.equal(facedEast, true, 'S8 must stay facing enemy during withdraw');
+        assert.ok(maxRetreatDist >= 300, `S8 must withdraw >= 300px, got ${maxRetreatDist.toFixed(1)}`);
+        assert.equal(returned, true, `S8 must return to original position after morale >= 60 (morale=${comp.morale.toFixed(1)}, x=${comp.x.toFixed(0)})`);
+        return { maxRetreatDist: +maxRetreatDist.toFixed(1), routed, keptLine, facedEast, returned, finalMorale: +comp.morale.toFixed(1) };
+    },
+});
+
+// ---- S9 躲炮 ----
+scenarios.push({
+    id: 'S9',
+    name: '躲炮（无将军：挨炮击 90 帧内全连跪下，敌步兵进入 700px 后 60 帧内起立）',
+    run() {
+        const w = makeWorld(2400, 7919, true);
+        const comp = w.companies.find(c => c.faction === 0 && c.kind === 'line_infantry' && c.alive >= 25);
+        const enemyInf = w.companies.find(c => c.faction === 1 && c.kind === 'line_infantry' && c.alive >= 20);
+        assert.ok(comp && enemyInf);
+        removeOtherCompanies(w, [comp.id, enemyInf.id]);
+        detachCompany(w, comp); detachCompany(w, enemyInf);
+        disableGeneralL1(w, 0); disableGeneralL1(w, 1);
+        w.controller[1] = 'none';
+
+        stationCompany(comp, 5000, 4000, 1, 0, 'hold');
+        stationCompany(enemyInf, 8500, 4000, -1, 0, 'hold'); // > 700px 远
+        w.crowd.step(w); w.hash.rebuild(w.units); w.sight.scan(w);
+
+        // 模拟一颗敌方实心弹落在本连 80px 内
+        comp.artilleryThreatAt = w.tick;
+        let kneelTick = -1;
+        for (let i = 0; i < 90; i++) {
+            w.step();
+            const kneeling = comp.members.filter(u => u.hp > 0 && (u.kneelUntil > w.tick || u.pose === 'kneel' || u.pose === 'kneelLoad')).length;
+            if (kneeling >= comp.alive && kneelTick < 0) {
+                kneelTick = w.tick;
+                break;
+            }
+        }
+        assert.ok(kneelTick >= 0 && kneelTick <= 90, `S9 whole company must kneel within 90 ticks, got ${kneelTick}`);
+
+        // 把敌步兵移入 600px (< 700px)，验证 60 帧内起立
+        const enterTick = w.tick;
+        stationCompany(enemyInf, 5600, 4000, -1, 0, 'hold');
+        w.hash.rebuild(w.units); w.sight.scan(w);
+        let standTick = -1;
+        for (let i = 0; i < 60; i++) {
+            w.step();
+            const kneeling = comp.members.filter(u => u.hp > 0 && (u.kneelUntil > w.tick || u.pose === 'kneel')).length;
+            if (kneeling === 0 && comp.artilleryDuckUntil <= w.tick) {
+                standTick = w.tick - enterTick;
+                break;
+            }
+        }
+        assert.ok(standTick >= 0 && standTick <= 60, `S9 must stand up within 60 ticks after enemy enters 700px, got ${standTick}`);
+        return { kneelTick, standTick };
+    },
+});
+
 // ---- S10 迎击冲锋 ----
 scenarios.push({
     id: 'S10',
