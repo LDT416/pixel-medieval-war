@@ -15,6 +15,8 @@ export const COMMAND_RADIUS = {
     generalDeadVacancyTicks: 300,
     /** 将军（参谋部）重新评估目标位置的间隔（tick）。 */
     generalReevalInterval: 150,
+    /** 开局展开结束后首轮将军选位宽限帧（tick）。 */
+    generalInitGraceTicks: 10,
     /** 将军纪律：通常位于己方一线后方最小距离（px，退却时除外）。 */
     generalBehindFrontMin: 600,
     /** 将军危险区：敌步兵威胁半径（px）。 */

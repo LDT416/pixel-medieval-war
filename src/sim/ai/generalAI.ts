@@ -23,7 +23,7 @@ export function updateGeneralAI(w: SimWorld, f: Faction) {
 
     const queued = w.commandChain.queued.filter(q => q.faction === f);
     const needUrgentEval = queued.length > 0 && (w.tick % 30 === 0);
-    if (!needUrgentEval && (w.tick - w.deployEnd) % COMMAND_RADIUS.generalReevalInterval !== 0 && w.tick > w.deployEnd + 10) {
+    if (!needUrgentEval && (w.tick - w.deployEnd) % COMMAND_RADIUS.generalReevalInterval !== 0 && w.tick > w.deployEnd + COMMAND_RADIUS.generalInitGraceTicks) {
         return;
     }
 

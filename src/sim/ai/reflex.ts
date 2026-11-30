@@ -358,7 +358,7 @@ export function stepCompanyReflexes(w: SimWorld, c: Company): ReflexStepResult {
                         const sx = Math.max(160, Math.min(WIDTH - 160, bat.x + tx * sideDir * 200 - bat.hx * 110));
                         const sy = Math.max(160, Math.min(HEIGHT - 160, bat.y + ty * sideDir * 200 - bat.hy * 110));
                         bat.sidestepGoal = { x: sx, y: sy, until: w.tick + 180 };
-                        if (bat.order === 'hold') { bat.homeX = sx; bat.homeY = sy; }
+                        if (bat.order === 'hold') { w.applyAiIntent(bat, { homeX: sx, homeY: sy }, 'local'); }
                     }
                 } else {
                     const nx = Math.max(120, Math.min(WIDTH - 120, c.x + (dx / d) * 180));
