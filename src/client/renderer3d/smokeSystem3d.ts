@@ -7,19 +7,19 @@ import { attribute, upload } from './spriteAtlas';
 import { toX, toZ, terrainHeight, SCALE } from './terrain3d';
 import { getAtmosphereState, type BattlefieldLight } from './lightingPresets';
 
-const HIGH_CAP = 3000;
-const LOW_CAP = 1400;
+const HIGH_CAP = 5200;
+const LOW_CAP = 2200;
 
 /**
  * kind 说明：
  * 0 = 行军尘土（暖土灰）
  * 1 = 实心弹触地/跳弹高耸泥土柱
- * 2 = 步兵枪口黑火药初烟与轻薄拉丝余烟（Kenney CC0 丝雾图集）
- * 3 = 火炮发射锥形初烟与随风消散炮烟（Kenney CC0 丝雾图集）
- * 4 = 爆炸灼热橙红火球（收敛尺寸防过曝）
+ * 2 = 步兵枪口黑火药浓烟喷流（Unity CC0 Cloud01/02 翻滚厚重→WispySmoke02 慢淡消散）
+ * 3 = 火炮发射锥形喷射浓烟柱（Unity CC0 Cloud01/02→WispySmoke02）
+ * 4 = 爆炸灼热橙红火球（Unity CC0 Explosion02/00 Flipbook 动画）
  * 5 = 贴地扩散冲击波圆环（克制尘环，仅用于榴弹爆炸）
- * 6 = 榴弹落地/爆炸上升烟云（迅速转薄随风散去）
- * 7 = 战线低空随风漂浮的若隐若现薄烟带（Kenney CC0 柔絮图集 + 轻纱曲线）
+ * 6 = 榴弹落地/爆炸上升烟云（Unity CC0 Explosion01-nofire 立体翻滚烟冠→顺风慢散）
+ * 7 = 战线低空随风漂浮的厚重→丝缕持久硝烟带（Unity CC0 WispySmoke02 Flipbook）
  * 8 = 血雾与近距霰弹血尘冲击
  * 9 = 飞散炽热火星余烬（Additive 高光）
  */
@@ -86,7 +86,7 @@ function createFallbackMuzzleTexture(): T.DataTexture {
     for (let y = 0; y < h; y++) {
         const ny = Math.abs((y + 0.5) / h * 2 - 1);
         for (let x = 0; x < w; x++) {
-            const u = ((x % 32) + 0.5) / 32;
+            const u = ((x % 16) + 0.5) / 16;
             const cone = Math.max(0, 1 - ny / Math.max(0.12, 1 - u * 0.85));
             const fade = Math.max(0, 1 - u) * cone;
             const i = (y * w + x) * 4;
@@ -97,6 +97,30 @@ function createFallbackMuzzleTexture(): T.DataTexture {
         }
     }
     const tex = new T.DataTexture(data, w, h, T.RGBAFormat);
+    tex.minFilter = T.LinearFilter;
+    tex.magFilter = T.LinearFilter;
+    tex.wrapS = T.ClampToEdgeWrapping;
+    tex.wrapT = T.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
+}
+
+function createFallbackFireTexture(): T.DataTexture {
+    const size = 64;
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            const nx = (x + 0.5) / size * 2 - 1;
+            const ny = (y + 0.5) / size * 2 - 1;
+            const d = Math.max(0, 1 - Math.hypot(nx, ny));
+            const i = (y * size + x) * 4;
+            data[i] = 255;
+            data[i + 1] = Math.round(110 + 140 * d);
+            data[i + 2] = Math.round(25 + 165 * d * d);
+            data[i + 3] = Math.round(d * d * 255);
+        }
+    }
+    const tex = new T.DataTexture(data, size, size, T.RGBAFormat);
     tex.minFilter = T.LinearFilter;
     tex.magFilter = T.LinearFilter;
     tex.wrapS = T.ClampToEdgeWrapping;
@@ -146,6 +170,7 @@ export class SmokeSystem {
     private uniforms = {
         uDistant: this.distant,
         uSmokeMap: { value: createFallbackSmokeTexture() as T.Texture },
+        uFireMap: { value: createFallbackFireTexture() as T.Texture },
         uSun: { value: new T.Color() },
         uSky: { value: new T.Color() },
         uFogColor: { value: new T.Color() },
@@ -176,30 +201,32 @@ export class SmokeSystem {
         if (weather) this.weather = weather;
     }
 
-    private async loadVfxAtlases(fallbackSmoke: T.Texture, fallbackMuzzle: T.Texture): Promise<void> {
+    private async loadVfxAtlases(
+        fallbackSmoke: T.Texture,
+        fallbackFire: T.Texture,
+        fallbackMuzzle: T.Texture,
+    ): Promise<void> {
         try {
             const loader = new T.TextureLoader();
-            const [smokeTex, muzzleTex] = await Promise.all([
+            const [smokeTex, fireTex, muzzleTex] = await Promise.all([
                 loader.loadAsync('./art/vfx/smoke_atlas.png'),
+                loader.loadAsync('./art/vfx/explosion_atlas.png'),
                 loader.loadAsync('./art/vfx/muzzle_atlas.png'),
             ]);
-            smokeTex.colorSpace = T.SRGBColorSpace;
-            smokeTex.wrapS = T.ClampToEdgeWrapping;
-            smokeTex.wrapT = T.ClampToEdgeWrapping;
-            smokeTex.minFilter = T.LinearMipmapLinearFilter;
-            smokeTex.magFilter = T.LinearFilter;
-            smokeTex.generateMipmaps = true;
+            for (const tex of [smokeTex, fireTex, muzzleTex]) {
+                tex.colorSpace = T.SRGBColorSpace;
+                tex.wrapS = T.ClampToEdgeWrapping;
+                tex.wrapT = T.ClampToEdgeWrapping;
+                tex.minFilter = T.LinearFilter;
+                tex.magFilter = T.LinearFilter;
+                tex.generateMipmaps = false;
+            }
             this.uniforms.uSmokeMap.value = smokeTex;
-            fallbackSmoke.dispose();
-
-            muzzleTex.colorSpace = T.SRGBColorSpace;
-            muzzleTex.wrapS = T.ClampToEdgeWrapping;
-            muzzleTex.wrapT = T.ClampToEdgeWrapping;
-            muzzleTex.minFilter = T.LinearFilter;
-            muzzleTex.magFilter = T.LinearFilter;
-            muzzleTex.generateMipmaps = false;
+            this.uniforms.uFireMap.value = fireTex;
             this.flashMat.map = muzzleTex;
             this.flashMat.needsUpdate = true;
+            fallbackSmoke.dispose();
+            fallbackFire.dispose();
             fallbackMuzzle.dispose();
         } catch {
             // Keep procedural fallback textures if running in stripped unit environment
@@ -217,6 +244,7 @@ export class SmokeSystem {
         scene.add(this.soil);
 
         const fallbackSmoke = this.uniforms.uSmokeMap.value;
+        const fallbackFire = this.uniforms.uFireMap.value;
         const fallbackMuzzle = createFallbackMuzzleTexture();
 
         this.flashMat = new T.MeshBasicMaterial({
@@ -230,20 +258,31 @@ export class SmokeSystem {
         });
         this.flashMat.onBeforeCompile = s => {
             s.vertexShader =
-                'attribute float aFrame;\nattribute float aFade;\nvarying float vFlameFade;\n' +
+                'attribute float aFrame;\nattribute float aAge;\nattribute float aFade;\nvarying vec2 vMuzzleUv0;\nvarying vec2 vMuzzleUv1;\nvarying float vFlameAge;\nvarying float vFlameFade;\n' +
                 s.vertexShader.replace(
                     '#include <uv_vertex>',
-                    '#include <uv_vertex>\n vMapUv.x = (vMapUv.x + aFrame) / 4.0;\n vFlameFade = aFade;',
+                    '#include <uv_vertex>\n float mCol = floor(aFrame + 0.5);\n vec2 mBaseUv = clamp(vMapUv, vec2(0.015), vec2(0.985));\n vMuzzleUv0 = vec2((mCol + mBaseUv.x) / 8.0, (1.0 + mBaseUv.y) * 0.5);\n vMuzzleUv1 = vec2((mCol + mBaseUv.x) / 8.0, mBaseUv.y * 0.5);\n vFlameAge = aAge;\n vFlameFade = aFade;',
                 );
             s.fragmentShader =
-                'varying float vFlameFade;\n' +
+                'varying vec2 vMuzzleUv0;\nvarying vec2 vMuzzleUv1;\nvarying float vFlameAge;\nvarying float vFlameFade;\n' +
                 s.fragmentShader.replace(
                     '#include <map_fragment>',
-                    '#include <map_fragment>\n diffuseColor.rgb *= vec3(1.85, 1.38, 0.92);\n diffuseColor.a = clamp(diffuseColor.a * 1.25, 0.0, 1.0) * vFlameFade;',
+                    `#ifdef USE_MAP
+                        vec4 m0 = texture2D( map, vMuzzleUv0 );
+                        vec4 m1 = texture2D( map, vMuzzleUv1 );
+                        vec4 sampledDiffuseColor = mix( m0, m1, smoothstep(0.10, 0.65, vFlameAge) );
+                        float coreHot = smoothstep(0.72, 0.97, sampledDiffuseColor.g * 0.65 + sampledDiffuseColor.b * 0.35);
+                        vec3 hdrBoost = mix(vec3(1.52, 0.94, 0.52), vec3(2.40, 1.82, 1.12), coreHot);
+                        vec3 coolTint = mix(vec3(1.0), vec3(0.98, 0.50, 0.16), smoothstep(0.58, 1.0, vFlameAge));
+                        sampledDiffuseColor.rgb *= hdrBoost * coolTint;
+                        sampledDiffuseColor.a = clamp(sampledDiffuseColor.a * 1.28, 0.0, 1.0) * vFlameFade;
+                        diffuseColor *= sampledDiffuseColor;
+                    #endif`,
                 );
         };
         const plane = createCrossMuzzleGeometry();
         attribute(plane, 'aFrame', 768, 1);
+        attribute(plane, 'aAge', 768, 1);
         attribute(plane, 'aFade', 768, 1);
         this.flash = new T.InstancedMesh(plane, this.flashMat, 768);
         this.flash.count = 0;
@@ -251,7 +290,7 @@ export class SmokeSystem {
         this.flash.renderOrder = 10;
         scene.add(this.flash);
 
-        this.ready = this.loadVfxAtlases(fallbackSmoke, fallbackMuzzle);
+        this.ready = this.loadVfxAtlases(fallbackSmoke, fallbackFire, fallbackMuzzle);
 
         const g = new T.PlaneGeometry(1, 1);
         this.shape = attribute(g, 'aPuff', HIGH_CAP, 4);
@@ -285,16 +324,18 @@ export class SmokeSystem {
                         vec3 d = aPuff.xyz - uLight[i].xyz;
                         fire += uLight[i].w / (2.5 + dot(d, d));
                     }
-                    // 枪烟(2)与炮烟(3)初段沿开火方向喷射拉长，中后期过渡到风向拉丝消散；战线余烟(7)顺风拉丝
+                    // 3D 体积烟云：初段顺射流微拉并撕开轮廓，中后段松弛成不规则翻滚立体云团；战线余烟顺风拉长成飘荡丝带
                     vec2 stretch = vec2(1.0);
                     if (k > 6.5 && k < 7.5) {
-                        stretch = vec2(2.45 + age * 1.35, 0.72 + age * 0.12);
+                        stretch = vec2(1.42 + age * 0.42, 0.88 + age * 0.14);
                     } else if (k > 1.5 && k < 2.5) {
-                        stretch = vec2(1.95 + age * 0.85, 0.74 + age * 0.24);
+                        float mRelax = smoothstep(0.02, 0.14, age);
+                        stretch = mix(vec2(1.40, 0.84), vec2(1.08 + age * 0.14, 1.00 + age * 0.10), mRelax);
                     } else if (k > 2.5 && k < 3.5) {
-                        stretch = vec2(2.10 + age * 0.78, 0.78 + age * 0.28);
+                        float jRelax = smoothstep(0.025, 0.14, age);
+                        stretch = mix(vec2(1.42, 0.86), vec2(1.08 + age * 0.14, 1.00 + age * 0.10), jRelax);
                     } else if (k > 5.5 && k < 6.5) {
-                        stretch = vec2(1.06 + age * 0.65, 1.38 + age * 0.22);
+                        stretch = vec2(1.12 + age * 0.28, 1.22 + age * 0.16);
                     } else if (k > 0.5 && k < 1.5) {
                         stretch = vec2(0.76, 1.58);
                     }
@@ -306,20 +347,27 @@ export class SmokeSystem {
                         float hasShot = step(0.1, length(aDir));
                         vec2 localPos;
                         if (hasShot > 0.5 && ((k > 1.5 && k < 3.5))) {
-                            // 沿实际开火射击方向定向拉伸喷射锥，随寿命平滑弯折顺应风向
-                            vec2 rawAxis = mix(shotScreen, windScreen, smoothstep(0.24, 0.74, age));
+                            vec2 rawAxis = mix(shotScreen, windScreen, smoothstep(0.14, 0.56, age));
                             float axisLen = length(rawAxis);
                             vec2 fwdAxis = axisLen > 0.001 ? rawAxis / axisLen : vec2(1.0, 0.0);
                             vec2 sideAxis = vec2(-fwdAxis.y, fwdAxis.x);
-                            localPos = fwdAxis * (position.x * aPuff.w * stretch.x) + sideAxis * (position.y * aPuff.w * stretch.y);
-                            localPos += windScreen * (smoothstep(0.18, 1.0, age) * aPuff.w * 0.55);
+                            // 初段前向偏置：烟流单向朝射击方向涌出不吞火舌，0.20s后居中翻滚融连成 3D 立体烟墙
+                            float fwdBias = (k > 2.5 && k < 3.5 ? 0.30 : 0.34) * (1.0 - smoothstep(0.0, 0.20, age));
+                            localPos = fwdAxis * ((position.x + fwdBias) * aPuff.w * stretch.x) + sideAxis * (position.y * aPuff.w * stretch.y);
+                            localPos += windScreen * (smoothstep(0.12, 1.0, age) * aPuff.w * 0.58);
                         } else {
                             localPos = position.xy * aPuff.w * stretch;
-                            if ((k > 6.5 && k < 7.5) || (k > 5.5 && k < 6.5)) {
-                                localPos += windScreen * (age * aPuff.w * 0.62);
+                            if (k > 6.5 && k < 7.5) {
+                                localPos += windScreen * (age * aPuff.w * 0.78);
+                            } else if (k > 5.5 && k < 6.5) {
+                                localPos += windScreen * (age * aPuff.w * 0.52);
                             }
                         }
                         mv.xy += localPos;
+                        if (k > 3.5 && k < 4.5) {
+                            // 将炽热爆心火球略微向镜头前微提，防止被同期暗灰烟云完全遮挡
+                            mv.z += 0.85;
+                        }
                     }
                     vSunScreen = normalize((viewMatrix * vec4(uSunDir, 0.0)).xy + vec2(0.001, 0.001));
                     vDepth = -mv.z;
@@ -329,22 +377,68 @@ export class SmokeSystem {
             fragmentShader: `
                 uniform float uDistant, uFogDensity;
                 uniform sampler2D uSmokeMap;
+                uniform sampler2D uFireMap;
                 uniform vec3 uSun, uSky, uFogColor;
                 varying vec2 v, vSunScreen;
                 varying vec3 style;
                 varying float fire, clearance, vDepth, vSize;
 
-                float pHash(vec2 p) {
-                    p = fract(p * vec2(127.1, 311.7));
-                    p += dot(p, p + 34.45);
-                    return fract(p.x * p.y);
+                float vHash(vec2 p) {
+                    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+                    p3 += dot(p3, p3.yzx + 33.33);
+                    return fract((p3.x + p3.y) * p3.z);
                 }
 
-                vec2 smokeTileUv(vec2 pt, float tileIdx) {
-                    float colIdx = mod(tileIdx, 2.0);
-                    float rowIdx = floor(tileIdx * 0.5);
-                    vec2 luv = clamp(pt * 0.5 + 0.5, 0.012, 0.988);
-                    return vec2((colIdx + luv.x) * 0.5, (1.0 - rowIdx + luv.y) * 0.5);
+                float vNoise(vec2 p) {
+                    vec2 i = floor(p);
+                    vec2 f = fract(p);
+                    vec2 u = f * f * (3.0 - 2.0 * f);
+                    return mix(
+                        mix(vHash(i), vHash(i + vec2(1.0, 0.0)), u.x),
+                        mix(vHash(i + vec2(0.0, 1.0)), vHash(i + vec2(1.0, 1.0)), u.x),
+                        u.y
+                    );
+                }
+
+                // 4 个非对称分散球囊（彻底取消巨型中心正圆球，杜绝乒乓球/棉球外形）
+                float volLobes(vec2 p, float phase) {
+                    vec2 c0 = vec2(0.26 * cos(phase), 0.22 * sin(phase * 1.37));
+                    vec2 c1 = vec2(-0.28 * cos(phase * 0.83 + 1.2), 0.20 * sin(phase * 1.19 + 2.1));
+                    vec2 c2 = vec2(0.18 * sin(phase * 1.91 + 0.6), -0.26 * cos(phase * 0.97 + 1.5));
+                    vec2 c3 = vec2(-0.14 * sin(phase * 1.43 + 2.4), -0.10 * cos(phase * 1.61 + 0.4));
+                    float d0 = max(0.0, 1.0 - dot(p - c0, p - c0) / 0.30);
+                    float d1 = max(0.0, 1.0 - dot(p - c1, p - c1) / 0.28);
+                    float d2 = max(0.0, 1.0 - dot(p - c2, p - c2) / 0.26);
+                    float d3 = max(0.0, 1.0 - dot(p - c3, p - c3) / 0.32);
+                    return d0 * 0.56 + d1 * 0.54 + d2 * 0.50 + d3 * 0.52;
+                }
+
+                // 1024x1024 smoke_atlas: Q0/Q1 Cloud01/02, Q2 WispySmoke02, Q3 Explosion01-nofire
+                vec2 smokeFrameUv(vec2 pt, float quadIdx, float frameIdx) {
+                    float qx = mod(quadIdx, 2.0);
+                    float qy = floor(quadIdx * 0.5);
+                    float fx = mod(frameIdx, 4.0);
+                    float fy = floor(frameIdx * 0.25);
+                    float col = qx * 4.0 + fx;
+                    float row = qy * 4.0 + fy;
+                    vec2 luv = clamp(pt * 0.5 + 0.5, 0.036, 0.964);
+                    return vec2((col + luv.x) / 8.0, (7.0 - row + luv.y) / 8.0);
+                }
+
+                vec4 sampleSmokeLoop(vec2 pt, float quadIdx, float fFloat) {
+                    float f0 = floor(fFloat);
+                    float f1 = mod(f0 + 1.0, 16.0);
+                    vec4 s0 = texture2D(uSmokeMap, smokeFrameUv(pt, quadIdx, f0));
+                    vec4 s1 = texture2D(uSmokeMap, smokeFrameUv(pt, quadIdx, f1));
+                    return mix(s0, s1, fract(fFloat));
+                }
+
+                // 512x512 explosion_atlas: 4x4=16 frames (0..7 Explosion02, 8..15 Explosion00)
+                vec2 expFrameUv(vec2 pt, float frameIdx) {
+                    float col = mod(frameIdx, 4.0);
+                    float row = floor(frameIdx * 0.25);
+                    vec2 luv = clamp(pt * 0.5 + 0.5, 0.036, 0.964);
+                    return vec2((col + luv.x) / 4.0, (3.0 - row + luv.y) / 4.0);
                 }
 
                 void main() {
@@ -368,137 +462,209 @@ export class SmokeSystem {
                         return;
                     }
 
-                    // 4 = 爆炸灼热橙红火球（R5-07：高通透炽橙边缘靠透明消溶，零暗红描边圆饼感）
+                    // 4 = 爆炸灼热橙红火球（Unity CC0 Explosion02/00 Flipbook 动画 + 克制 HDR 爆芯）
                     if (k > 3.5 && k < 4.5) {
                         float frot = phase * 2.1;
                         float fcs = cos(frot), fsn = sin(frot);
                         vec2 frv = vec2(v.x * fcs - v.y * fsn, v.x * fsn + v.y * fcs);
-                        float texFire = texture2D(uSmokeMap, smokeTileUv(frv * 1.15, floor(mod(phase * 11.0, 2.0)))).a;
-                        float rad = r - texFire * 0.36 + 0.09 * sin(6.0 * v.x + phase) * cos(6.0 * v.y - phase);
-                        float core = (1.0 - smoothstep(0.12, 0.62, rad)) * (0.48 + 0.52 * texFire);
-                        float heat = clamp(1.0 - smoothstep(0.05, 0.50, rad), 0.0, 1.0);
-                        vec3 hot = vec3(2.10, 1.35, 0.52);
-                        vec3 mid = vec3(1.65, 0.72, 0.16);
-                        vec3 rim = vec3(1.45, 0.55, 0.10);
-                        vec3 fcol = mix(rim, mix(mid, hot, smoothstep(0.38, 0.88, heat)), clamp(1.0 - age * 0.78, 0.0, 1.0));
-                        float falpha = pow(clamp(core, 0.0, 1.0), 1.32) * pow(clamp(1.0 - age, 0.0, 1.0), 1.45);
+                        float baseF = mod(floor(phase * 7.0), 2.0) * 8.0;
+                        float fFloat = clamp(age * 7.0, 0.0, 6.999);
+                        float f0 = baseF + floor(fFloat);
+                        float f1 = baseF + min(7.0, floor(fFloat) + 1.0);
+                        vec4 ft0 = texture2D(uFireMap, expFrameUv(frv, f0));
+                        vec4 ft1 = texture2D(uFireMap, expFrameUv(frv, f1));
+                        vec4 fTex = mix(ft0, ft1, fract(fFloat));
+                        float fHot = smoothstep(0.48, 0.92, fTex.g);
+                        vec3 fcol = fTex.rgb * mix(vec3(1.22, 0.96, 0.78), vec3(2.05, 1.50, 1.02), fHot);
+                        fcol = mix(fcol, fcol * vec3(0.88, 0.48, 0.25), smoothstep(0.55, 1.0, age));
+                        float falpha = fTex.a * pow(clamp(1.0 - age, 0.0, 1.0), 1.25) * smoothstep(0.0, 0.05, age + 0.03);
                         if (falpha < 0.015) discard;
                         gl_FragColor = vec4(fcol, falpha * uDistant);
                         return;
                     }
 
-                    // 对每个烟团做独立随机旋转 + 随寿命缓缓轻转，在局部坐标下采样 Kenney CC0 柔絮图集
-                    float rot = phase * 2.39996 + age * (0.28 * sin(phase * 3.17));
+                    float radialClip = 1.0 - smoothstep(0.76, 0.98, r);
+                    if (radialClip < 0.005) discard;
+
+                    // 1) 双层 Domain Warp（域扭曲涡旋）先撕碎圆形外框，再求 4 非对称 3D 体积球囊 + Ridged 高频湍流
+                    mat2 fRot = mat2(0.80, -0.60, 0.60, 0.80);
+                    vec2 drift = vec2(phase * 3.7 + age * 0.48 * cos(phase), -age * 1.25 + phase * 1.9);
+                    vec2 wpBase = v * 2.6 + drift;
+                    float wx = vNoise(wpBase) * 0.68 + vNoise(fRot * wpBase * 2.1 + vec2(7.3, 3.1)) * 0.32;
+                    float wy = vNoise(wpBase + vec2(17.1, 9.4)) * 0.68 + vNoise(fRot * (wpBase + vec2(17.1, 9.4)) * 2.1 + vec2(4.1, 11.7)) * 0.32;
+                    float warpAmp = (k > 6.5 && k < 7.5) ? 0.56 : 0.46;
+                    vec2 wp = v + (vec2(wx, wy) - 0.5) * warpAmp;
+
+                    vec2 hp1 = wp * 3.8 + drift * 1.3;
+                    vec2 hp2 = fRot * hp1 * 2.08 + vec2(11.3, 7.1);
+                    float n1 = vNoise(hp1);
+                    float n2 = vNoise(hp2);
+                    float ridge = 1.0 - abs(n1 * 2.0 - 1.0);
+                    float turb = n1 * 0.46 + n2 * 0.30 + ridge * 0.24;
+
+                    float erodeLo = (k > 6.5 && k < 7.5) ? 0.52 : 0.38;
+                    float erodeHi = (k > 6.5 && k < 7.5) ? 0.96 : 0.84;
+                    float erode = mix(erodeLo, erodeHi, smoothstep(0.16, 1.0, age));
+                    float dHere = volLobes(wp, phase) - (1.0 - turb) * erode;
+
+                    // 紧步长（0.11）沿太阳方向的 3D 体积自阴影偏移，雕刻锐利立体暗沟而非光滑球面
+                    vec2 wpSun = wp + vSunScreen * 0.11;
+                    float nSun = vNoise(wpSun * 3.8 + drift * 1.3);
+                    float dSun = volLobes(wpSun, phase) - (1.0 - nSun) * erode;
+
+                    float bulb = sqrt(max(0.04, 1.0 - min(0.96, dot(v, v))));
+                    vec3 nView = normalize(vec3(v.x * 0.90, v.y * 0.90 + 0.24, bulb));
+                    float domeLit = clamp(0.45 + dot(nView.xy, vSunScreen) * 0.44 + nView.y * 0.30 + bulb * 0.12, 0.0, 1.0);
+                    float volRelief = clamp(0.48 + (dHere - dSun) * 1.85, 0.0, 1.0);
+
+                    // 2) 内部流体卷曲纹理注入：采样略微内缩(rv * 0.82)的 Houdini 流体核心褶皱，
+                    //    外轮廓由域扭曲 3D 体积场主导（零 PNG 贴纸切边），内部明暗丝缕与爆炸烟冠统一美术世界！
+                    float rot = phase * 2.39996 + age * (0.34 * sin(phase * 3.17));
                     float cs = cos(rot), sn = sin(rot);
                     vec2 rv = vec2(v.x * cs - v.y * sn, v.x * sn + v.y * cs);
-                    float tileIdx = floor(mod(phase * 13.0, 4.0));
-                    if (k > 6.5 && k < 7.5 && age > 0.35) {
-                        // 战线飘浮薄烟在消散期更多采用稀疏拉丝的 2/3 号瓦片
-                        tileIdx = 2.0 + floor(mod(phase * 7.0, 2.0));
-                    }
-                    vec2 atlasUv = smokeTileUv(rv, tileIdx);
-                    float texA = texture2D(uSmokeMap, atlasUv).a;
-                    // 沿太阳屏幕投影方向微偏采样一次，构成极柔和的流体云丝自阴影明暗层次
                     vec2 sunRot = vec2(vSunScreen.x * cs + vSunScreen.y * sn, -vSunScreen.x * sn + vSunScreen.y * cs);
-                    float texASun = texture2D(uSmokeMap, smokeTileUv(rv + sunRot * 0.09, tileIdx)).a;
-
-                    float radialClip = 1.0 - smoothstep(0.74, 0.98, r);
-                    float isClodPlume = step(0.5, k) * step(k, 1.5);
+                    float startF = floor(mod(phase * 17.0, 16.0));
 
                     float edge;
-                    if (isClodPlume > 0.5) {
-                        // 实心弹着弹泥土柱：高羽化灰褐扬尘，杜绝深巧克力色椭球团
-                        float grain = (pHash(floor(v * 26.0) + floor(phase * 12.0)) - 0.5) * 0.12;
-                        edge = smoothstep(0.14, 0.82, texA + grain) * radialClip;
+                    float finalLit;
+                    float burstTexA = 0.0;
+                    if (k > 5.5 && k < 6.5) {
+                        // 榴弹落地/空爆烟冠：保留震撼的 Explosion01-nofire 深炭灰菜花雕塑，外缘柔化去边并中后期自然融为同源 3D 体积烟
+                        float burstT = smoothstep(0.0, 0.11, age) * 0.42 + age * 0.58;
+                        float eFloat = clamp(3.8 + burstT * 11.2, 3.8, 14.999);
+                        float ef0 = floor(eFloat);
+                        float ef1 = min(15.0, ef0 + 1.0);
+                        vec4 es0 = texture2D(uSmokeMap, smokeFrameUv(rv, 3.0, ef0));
+                        vec4 es1 = texture2D(uSmokeMap, smokeFrameUv(rv, 3.0, ef1));
+                        vec4 texC = mix(es0, es1, fract(eFloat));
+                        float texASun = texture2D(uSmokeMap, smokeFrameUv(rv + sunRot * 0.08, 3.0, ef0)).a;
+                        burstTexA = texC.a;
+
+                        float morphVol = smoothstep(0.28, 0.82, age);
+                        float texEdge = pow(clamp(texC.a, 0.0, 1.0), 0.74) * smoothstep(0.0, 0.34, dHere + 0.36);
+                        float volEdge = smoothstep(0.0, 0.68, dHere);
+                        edge = mix(texEdge, volEdge, morphVol) * radialClip;
+
+                        float texLit = smoothstep(0.18, 0.82, dot(nView.xy, vSunScreen) * 0.54 + nView.y * 0.48 + (texC.a - texASun) * 2.3 + 0.08);
+                        float foldLit = clamp(texLit * 0.52 + smoothstep(0.18, 0.92, texC.r) * 0.48, 0.0, 1.0);
+                        float procLit = clamp(domeLit * 0.24 + volRelief * 0.76, 0.0, 1.0);
+                        finalLit = mix(foldLit, procLit, morphVol);
+                    } else if (k > 6.5 && k < 7.5) {
+                        // 战线持久飘散烟带：域扭曲 3D 体积场 + 内缩 WispySmoke02 高频拉丝镂空（零圆网球/零 PNG 硬框）
+                        float wFloat = mod(startF + age * 11.0, 16.0);
+                        vec2 rvIn = rv * 0.84;
+                        vec4 texC = sampleSmokeLoop(rvIn, 2.0, wFloat);
+                        float texASun = texture2D(uSmokeMap, smokeFrameUv(rvIn + sunRot * 0.08, 2.0, floor(wFloat))).a;
+                        float volEdge = smoothstep(0.02, 0.76, dHere) * radialClip;
+                        edge = volEdge * mix(0.42, clamp(pow(texC.a, 0.88) * 1.18, 0.0, 1.0), 0.64);
+
+                        float texRelief = clamp(0.48 + (texC.a - texASun) * 2.3, 0.0, 1.0);
+                        float foldLum = smoothstep(0.16, 0.90, texC.r);
+                        finalLit = clamp(domeLit * 0.22 + volRelief * 0.34 + texRelief * 0.18 + foldLum * 0.26, 0.0, 1.0);
+                    } else if (k > 1.5 && k < 3.5) {
+                        // 步兵枪烟 & 火炮炮烟：域扭曲 3D 体积球场外缘 + 内缩 Cloud01/02→WispySmoke02 流体涡旋细节
+                        float cQuad = floor(mod(phase * 13.0, 2.0));
+                        float cFloat = mod(startF + age * 10.5, 16.0);
+                        vec2 rvIn = rv * 0.82;
+                        vec4 cloudS = sampleSmokeLoop(rvIn, cQuad, cFloat);
+                        float wispMix = smoothstep(0.32, 0.78, age);
+                        vec4 texC = wispMix > 0.01
+                            ? mix(cloudS, texture2D(uSmokeMap, smokeFrameUv(rvIn, 2.0, floor(cFloat))), wispMix)
+                            : cloudS;
+                        float sunQ = wispMix > 0.55 ? 2.0 : cQuad;
+                        float texASun = texture2D(uSmokeMap, smokeFrameUv(rvIn + sunRot * 0.08, sunQ, floor(cFloat))).a;
+
+                        float volEdge = smoothstep(0.0, 0.64, dHere) * radialClip;
+                        float fluidCarve = mix(0.56, 0.36 + 0.82 * texC.a, 0.50 + wispMix * 0.32);
+                        edge = volEdge * clamp(fluidCarve, 0.0, 1.0);
+
+                        float texRelief = clamp(0.48 + (texC.a - texASun) * 2.4, 0.0, 1.0);
+                        float foldLum = smoothstep(0.16, 0.90, texC.r);
+                        finalLit = clamp(domeLit * 0.24 + volRelief * 0.34 + texRelief * 0.18 + foldLum * 0.24, 0.0, 1.0);
                     } else {
-                        // 黑火药硝烟：饱满柔絮喷射质感 + 后期轻盈丝缕拉丝消散
-                        float wispBand = mix(1.0, 0.74 + 0.26 * sin(v.y * 6.4 + v.x * 2.1 + phase * 3.0), smoothstep(0.22, 0.75, age) * step(1.5, k));
-                        edge = pow(clamp(texA, 0.0, 1.0), 0.72) * wispBand * radialClip;
+                        // 行军尘土(0) / 实心弹着弹泥土柱(1) / 血雾(8)：纯域扭曲 3D 体积云
+                        edge = smoothstep(0.02, 0.64, dHere) * radialClip;
+                        finalLit = clamp(domeLit * 0.30 + volRelief * 0.70, 0.0, 1.0);
                     }
                     if (edge < 0.006) discard;
 
-                    // 饱满体积明暗：向阳暖亮白 / 背光柔和中性银灰，凸显翻滚厚实感而不偏冷青
-                    float relief = clamp((texA - texASun) * 2.8 + 0.5, 0.0, 1.0);
-                    float nz = sqrt(max(0.08, 1.0 - min(0.92, r * r)));
-                    vec3 nView = normalize(vec3(v.x * 0.88, v.y * 0.88 + 0.20, nz));
-                    float sunLit = clamp(dot(nView.xy, vSunScreen) * 0.48 + nView.y * 0.30 + relief * 0.40, 0.0, 1.0);
-                    float smoothLit = smoothstep(0.06, 0.92, sunLit);
-
-                    vec3 litDye = vec3(0.98, 0.96, 0.92);
-                    vec3 shadeDye = vec3(0.54, 0.55, 0.56);
+                    // 压实黑火药冷灰暗沟，彻底告别“白棉球/剃须泡沫”发粉发白感
+                    vec3 litDye = vec3(0.94, 0.92, 0.88);
+                    vec3 shadeDye = vec3(0.22, 0.25, 0.30);
                     if (k < 0.5) {
                         litDye = vec3(0.62, 0.54, 0.38);
-                        shadeDye = vec3(0.40, 0.35, 0.25);
+                        shadeDye = vec3(0.32, 0.27, 0.19);
                     } else if (k < 1.5) {
-                        litDye = vec3(0.66, 0.58, 0.46);
-                        shadeDye = vec3(0.42, 0.37, 0.30);
+                        litDye = vec3(0.64, 0.52, 0.36);
+                        shadeDye = vec3(0.28, 0.20, 0.12);
                     } else if (k < 2.5) {
-                        litDye = mix(vec3(0.99, 0.97, 0.93), vec3(0.90, 0.90, 0.89), age);
-                        shadeDye = mix(vec3(0.56, 0.56, 0.57), vec3(0.58, 0.59, 0.60), age);
+                        litDye = mix(vec3(0.94, 0.92, 0.88), vec3(0.85, 0.86, 0.85), age);
+                        shadeDye = mix(vec3(0.21, 0.24, 0.29), vec3(0.32, 0.34, 0.38), age);
                     } else if (k < 3.5) {
-                        litDye = mix(vec3(0.98, 0.96, 0.92), vec3(0.84, 0.85, 0.86), smoothstep(0.08, 0.65, age));
-                        shadeDye = mix(vec3(0.48, 0.50, 0.52), vec3(0.52, 0.53, 0.55), smoothstep(0.08, 0.65, age));
+                        litDye = mix(vec3(0.92, 0.90, 0.86), vec3(0.82, 0.83, 0.82), smoothstep(0.08, 0.72, age));
+                        shadeDye = mix(vec3(0.18, 0.21, 0.26), vec3(0.29, 0.32, 0.36), smoothstep(0.08, 0.72, age));
                     } else if (k > 5.5 && k < 6.5) {
-                        litDye = mix(vec3(0.88, 0.85, 0.80), vec3(0.76, 0.75, 0.73), age);
-                        shadeDye = mix(vec3(0.14, 0.13, 0.14), vec3(0.36, 0.36, 0.38), age);
+                        float crownAge = smoothstep(0.02, 0.48, age);
+                        litDye = mix(vec3(0.50, 0.48, 0.46), vec3(0.74, 0.74, 0.73), crownAge);
+                        shadeDye = mix(vec3(0.09, 0.09, 0.10), vec3(0.30, 0.32, 0.36), crownAge);
                     } else if (k > 6.5 && k < 7.5) {
-                        litDye = mix(vec3(0.97, 0.96, 0.92), vec3(0.90, 0.90, 0.88), age);
-                        shadeDye = mix(vec3(0.60, 0.60, 0.60), vec3(0.62, 0.62, 0.62), age);
+                        litDye = mix(vec3(0.91, 0.90, 0.87), vec3(0.84, 0.85, 0.84), age);
+                        shadeDye = mix(vec3(0.26, 0.29, 0.34), vec3(0.36, 0.38, 0.42), age);
                     } else if (k > 7.5) {
                         litDye = vec3(0.68, 0.12, 0.10);
                         shadeDye = vec3(0.34, 0.05, 0.05);
                     }
 
-                    // 中性化背阴天光染色，彻底避免树荫草地上呈现偏冷青色水渍霜斑；爆炸烟冠(k=6)强化明暗立体对比
                     vec3 effSky = (k > 0.5 && k < 1.5)
-                        ? mix(uSky, vec3(0.82, 0.74, 0.62), 0.65)
+                        ? mix(uSky, vec3(0.80, 0.72, 0.60), 0.55)
                         : (k > 5.5 && k < 6.5)
-                          ? mix(uSky, vec3(0.62, 0.62, 0.65), 0.45)
-                          : mix(uSky, vec3(0.86, 0.85, 0.82), 0.58);
-                    float litWeight = (k > 5.5 && k < 6.5)
-                        ? smoothstep(0.20, 0.82, dot(nView.xy, vSunScreen) * 0.56 + nView.y * 0.54 + (texA - texASun) * 2.2 + 0.10)
-                        : smoothLit;
-                    vec3 col = mix(shadeDye * effSky, litDye * uSun, litWeight);
-                    // 炮烟与枪烟刚喷出时的近口暖橙微光，及榴弹爆炸烟冠底部的火球橘红反照
-                    if (k > 5.5 && k < 6.5 && age < 0.24) {
-                        float underGlow = (1.0 - age / 0.24) * smoothstep(0.25, -0.72, v.y) * texA;
-                        col += vec3(1.18, 0.42, 0.08) * underGlow;
-                    } else if (k > 2.5 && k < 3.5 && age < 0.13) {
-                        float coreHeat = (1.0 - age / 0.13) * texA * (1.0 - smoothstep(0.0, 0.68, r));
-                        col += vec3(0.85, 0.34, 0.08) * coreHeat;
-                    } else if (k > 1.5 && k < 2.5 && age < 0.08) {
-                        float coreHeat = (1.0 - age / 0.08) * texA * (1.0 - smoothstep(0.0, 0.60, r));
-                        col += vec3(0.65, 0.28, 0.06) * coreHeat;
+                          ? mix(uSky, vec3(0.52, 0.54, 0.58), 0.48)
+                          : mix(uSky, vec3(0.66, 0.70, 0.74), 0.36);
+                    vec3 col = mix(shadeDye * effSky, litDye * uSun, finalLit);
+
+                    // 炮口/枪口初燃内散射微光 + 爆炸烟冠底部贴地火球反照 + 实时邻近火光 3D 体积透射
+                    if (k > 5.5 && k < 6.5 && age < 0.09 && v.y < -0.15) {
+                        float underGlow = (1.0 - age / 0.09) * smoothstep(-0.15, -0.78, v.y) * max(burstTexA, edge);
+                        col += vec3(0.85, 0.28, 0.04) * underGlow;
+                    } else if (k > 2.5 && k < 3.5 && age < 0.07) {
+                        float coreHeat = (1.0 - age / 0.07) * edge * (1.0 - smoothstep(0.0, 0.56, r));
+                        col += vec3(0.78, 0.32, 0.07) * coreHeat;
+                    } else if (k > 1.5 && k < 2.5 && age < 0.06) {
+                        float coreHeat = (1.0 - age / 0.06) * edge * (1.0 - smoothstep(0.0, 0.52, r));
+                        col += vec3(0.60, 0.24, 0.05) * coreHeat;
                     }
-                    col += vec3(0.85, 0.30, 0.07) * min(fire * 0.040, 0.32) * edge;
+                    col += vec3(1.0, 0.42, 0.10) * min(fire * 0.058, 0.42) * edge;
 
                     float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vDepth * vDepth);
                     col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.78));
 
-                    // R5-07 精修版：前浓实喷射 + 后段爽快消散（绝不久久不散！）
-                    float baseOpacity = 0.42;
-                    float tailT = clamp((age - 0.10) / 0.90, 0.0, 1.0);
-                    float ageFade = pow(1.0 - tailT, 2.20);
+                    // 厚重立体 3D 云团 + 随风撕裂淡散（保留战场红蓝阵列与军旗清晰可读）
+                    float baseOpacity = 0.44;
+                    float ageFade = pow(1.0 - smoothstep(0.10, 1.0, age), 1.46);
                     if (k < 0.5) {
-                        baseOpacity = 0.16;
-                        ageFade = pow(clamp(1.0 - age, 0.0, 1.0), 2.0);
+                        baseOpacity = 0.18;
+                        ageFade = pow(clamp(1.0 - age, 0.0, 1.0), 1.95);
                     } else if (k < 1.5) {
-                        baseOpacity = 0.24;
-                        ageFade = pow(clamp(1.0 - age, 0.0, 1.0), 1.85);
+                        baseOpacity = 0.34;
+                        ageFade = pow(clamp(1.0 - age, 0.0, 1.0), 1.75);
                     } else if (k < 2.5) {
-                        baseOpacity = 0.60;
+                        baseOpacity = 0.70;
+                        ageFade = pow(1.0 - smoothstep(0.12, 1.0, age), 1.52);
                     } else if (k < 3.5) {
-                        baseOpacity = 0.68;
+                        baseOpacity = 0.78;
+                        ageFade = pow(1.0 - smoothstep(0.14, 1.0, age), 1.48);
                     } else if (k > 5.5 && k < 6.5) {
-                        baseOpacity = 0.82;
+                        baseOpacity = 0.92;
+                        ageFade = pow(1.0 - smoothstep(0.14, 1.0, age), 1.42);
                     } else if (k > 6.5 && k < 7.5) {
-                        baseOpacity = 0.45;
+                        baseOpacity = 0.36;
+                        ageFade = pow(1.0 - smoothstep(0.08, 1.0, age), 1.26);
                     } else if (k > 7.5) {
-                        baseOpacity = 0.40;
+                        baseOpacity = 0.44;
                         ageFade = pow(clamp(1.0 - age, 0.0, 1.0), 1.8);
                     }
 
-                    float alpha = edge * ageFade * baseOpacity * smoothstep(0.0, 0.04, age + 0.02);
+                    float alpha = edge * ageFade * baseOpacity * smoothstep(0.0, 0.035, age + 0.02);
                     alpha *= smoothstep(0.01, 0.22, clearance);
                     alpha *= 1.0 - smoothstep(0.76, 0.98, max(abs(v.x), abs(v.y)));
                     if (alpha < 0.006) discard;
@@ -529,14 +695,16 @@ export class SmokeSystem {
         dirZ = 0,
     ) {
         if (this.items.length >= this.particleLimit) {
-            if (priority <= 1) return;
             let victim = -1;
-            let lowestPrio = priority;
+            let lowestScore = priority * 2.0 + 0.5;
             for (let i = 0; i < this.items.length; i++) {
-                if (this.items[i].priority < lowestPrio) {
-                    lowestPrio = this.items[i].priority;
+                const it = this.items[i];
+                if (it.priority > priority) continue;
+                const ageFrac = it.age / Math.max(0.01, it.life);
+                const score = it.priority * 2.0 - ageFrac * 2.4;
+                if (score < lowestScore) {
+                    lowestScore = score;
                     victim = i;
-                    if (lowestPrio === 0) break;
                 }
             }
             if (victim < 0) return;
@@ -662,7 +830,7 @@ export class SmokeSystem {
         }
     }
 
-    /** 近距霰弹开火：克制扇形火舌与近距冲击轻烟 */
+    /** 近距霰弹开火：克制扇形火舌与近距冲击浓烟 */
     canisterBlast(e: BattleEvent) {
         const x = toX(e.x);
         const z = toZ(e.y);
@@ -681,9 +849,9 @@ export class SmokeSystem {
                     z: mz,
                     angle: -spread,
                     age: 0,
-                    size: 2.0 + r() * 0.45,
-                    life: 0.11 + r() * 0.02,
-                    frame: this.rng.int(0, 3),
+                    size: 2.15 + r() * 0.50,
+                    life: 0.115 + r() * 0.025,
+                    frame: this.rng.int(4, 7),
                 });
             }
         }
@@ -692,101 +860,96 @@ export class SmokeSystem {
             const spd = 7.0 + r() * 10.5;
             this.add(mx, y + 0.95, mz, 9, 0.26 + r() * 0.16, 0.28 + r() * 0.18, Math.cos(sa) * spd, 0.35 + (r() - 0.3) * 1.8, Math.sin(sa) * spd, 1.2, 3);
         }
-        this.add(mx + e.dx * 0.75, y + 1.0, mz + e.dy * 0.75, 4, 1.10, 0.13, e.dx * 3.8, 0.18, e.dy * 3.8, 2.2, 3);
+        this.add(mx + e.dx * 0.75, y + 1.0, mz + e.dy * 0.75, 4, 1.15, 0.14, e.dx * 3.8, 0.18, e.dy * 3.8, 2.2, 3);
         for (let i = 0; i < 9; i++) {
             const sa = ang + (r() - 0.5) * 0.40;
-            const spd = 6.2 + r() * 7.8;
-            this.add(mx, y + 0.95, mz, 3, 1.15 + r() * 0.85, 3.6 + r() * 1.8, Math.cos(sa) * spd, 0.25 + r() * 0.42, Math.sin(sa) * spd, 2.0, 2, e.dx, e.dy);
+            const spd = 6.5 + r() * 7.8;
+            this.add(mx, y + 0.95, mz, 3, 1.25 + r() * 0.85, 10.0 + r() * 4.5, Math.cos(sa) * spd, 0.25 + r() * 0.42, Math.sin(sa) * spd, 2.0, 2, e.dx, e.dy);
         }
     }
 
-    /** 榴弹空爆/落地爆裂：饱满炽橙中心火球（3.35）+ 6 片火焰瓣（1.75~2.35），迅速转入浓厚升腾继而散逸的爆炸烟云 */
+    /** 榴弹空爆/落地爆裂：饱满炽橙火球（4.15）+ 6 片火焰瓣 + 紧密融聚冲天深炭灰立体烟冠（9.5~14s 慢慢淡散） */
     shellBurst(e: BattleEvent) {
         const x = toX(e.x);
         const z = toZ(e.y);
         const y = terrainHeight(x, z);
         const r = () => this.rng.next();
         this.lights.flash(x, y + 0.7, z, true);
-        // 黄金比例炽热火球（3.35）+ 贴地冲击波环
-        this.add(x, y + 0.98, z, 4, 3.35, 0.28, 0, 1.6, 0, 1.2, 4);
+        this.add(x, y + 1.15, z, 4, 4.15, 0.42, 0, 1.8, 0, 1.1, 4);
         this.add(x, y + 0.18, z, 5, 5.2, 0.46, 0, 0, 0, 0, 4);
-        // 6 片碎裂火焰瓣（1.75~2.35，0.20~0.28s 爆发后迅速转烟）
         const petalCount = 6;
         for (let i = 0; i < petalCount; i++) {
             const a = (i / petalCount) * Math.PI * 2 + r() * 0.5;
-            const spd = 2.2 + r() * 2.8;
+            const spd = 2.4 + r() * 3.0;
             this.add(
-                x + Math.cos(a) * 0.55,
-                y + 0.65 + r() * 0.70,
-                z + Math.sin(a) * 0.55,
+                x + Math.cos(a) * 0.45,
+                y + 0.75 + r() * 0.75,
+                z + Math.sin(a) * 0.45,
                 4,
-                1.75 + r() * 0.60,
-                0.20 + r() * 0.08,
+                2.15 + r() * 0.65,
+                0.32 + r() * 0.10,
                 Math.cos(a) * spd,
-                1.8 + r() * 2.4,
+                2.0 + r() * 2.4,
                 Math.sin(a) * spd,
                 1.4,
                 4,
             );
         }
-        // 浓厚升腾爆炸烟云：上下分层（正上方冲天翻滚烟冠 9 团 + 底部暗灰扩烟 7 团），4.0~6.0s 爽快散尽
+        // 浓厚升腾深炭灰爆炸蘑菇烟冠：高耸顶盖 + 紧抱腰柱，与底部炽橙火球清晰分层
         for (let i = 0; i < 9; i++) {
             const a = r() * Math.PI * 2;
-            const rad = r() * 0.72;
+            const rad = 0.06 + r() * 0.38;
             this.add(
                 x + Math.cos(a) * rad,
-                y + 1.90 + r() * 1.85,
+                y + 2.20 + r() * 1.65,
                 z + Math.sin(a) * rad,
                 6,
-                2.05 + r() * 1.15,
-                4.4 + r() * 1.8,
-                Math.cos(a) * (0.5 + r() * 0.9),
-                4.2 + r() * 3.0,
-                Math.sin(a) * (0.5 + r() * 0.9),
-                1.08,
+                2.65 + r() * 1.10,
+                10.5 + r() * 4.0,
+                Math.cos(a) * (0.38 + r() * 0.65),
+                4.2 + r() * 2.4,
+                Math.sin(a) * (0.38 + r() * 0.65),
+                1.24,
                 3,
             );
         }
         for (let i = 0; i < 7; i++) {
             const a = r() * Math.PI * 2;
-            const rad = 0.35 + r() * 1.0;
+            const rad = 0.10 + r() * 0.44;
             this.add(
                 x + Math.cos(a) * rad,
-                y + 0.70 + r() * 0.80,
+                y + 1.05 + r() * 0.85,
                 z + Math.sin(a) * rad,
                 6,
-                1.65 + r() * 0.95,
-                4.0 + r() * 1.6,
-                Math.cos(a) * (1.0 + r() * 1.6),
-                2.0 + r() * 1.8,
-                Math.sin(a) * (1.0 + r() * 1.6),
-                1.18,
+                2.25 + r() * 0.85,
+                10.0 + r() * 3.8,
+                Math.cos(a) * (0.58 + r() * 0.85),
+                2.2 + r() * 1.5,
+                Math.sin(a) * (0.58 + r() * 0.85),
+                1.32,
                 3,
             );
         }
-        // 爆炸底部的克制灰褐扬尘微柱
         for (let i = 0; i < 3; i++) {
             this.add(
-                x + (r() - 0.5) * 1.1,
+                x + (r() - 0.5) * 0.85,
                 y + 0.35 + i * 0.40,
-                z + (r() - 0.5) * 1.1,
+                z + (r() - 0.5) * 0.85,
                 1,
-                0.72 + r() * 0.38,
-                1.6 + r() * 0.9,
-                (r() - 0.5) * 0.9,
+                0.76 + r() * 0.38,
+                2.0 + r() * 1.0,
+                (r() - 0.5) * 0.8,
                 1.6 + r() * 1.1,
-                (r() - 0.5) * 0.9,
+                (r() - 0.5) * 0.8,
                 1.25,
                 3,
             );
         }
-        // 四散飞舞的炽热火星余烬
-        for (let i = 0; i < 14; i++) {
+        for (let i = 0; i < 22; i++) {
             const a = r() * Math.PI * 2;
-            const spd = 3.2 + r() * 7.8;
-            this.add(x, y + 0.6, z, 9, 0.26 + r() * 0.18, 0.52 + r() * 0.42, Math.cos(a) * spd, 2.8 + r() * 5.0, Math.sin(a) * spd, 0.54, 3);
+            const spd = 3.5 + r() * 8.2;
+            this.add(x, y + 0.65, z, 9, 0.28 + r() * 0.20, 0.56 + r() * 0.44, Math.cos(a) * spd, 3.0 + r() * 5.2, Math.sin(a) * spd, 0.52, 3);
         }
-        // 细碎炸飞土屑（不再撒大颗深褐巧克力豆）
         for (let i = 0; i < 12 && this.clods.length < 1400; i++) {
             const a = r() * Math.PI * 2;
             const spd = 1.8 + r() * 5.8;
@@ -862,18 +1025,16 @@ export class SmokeSystem {
         this.lights.flash(mx, y, mz, gun);
         if (this.flames.length < 768) {
             const ang = -Math.atan2(e.dy, e.dx);
-            // 步兵枪口焰 1.18~1.48 / 0.095~0.115s；火炮单主火舌 2.85~3.40 / 0.125~0.145s（朝开火方向利落喷射）
-            const musketFrames = [0, 1, 3];
-            const cannonFrames = [1, 2];
+            // 步兵滑膛枪口焰 (slots 0..3) 1.58~1.96；野战炮炮口焰 (slots 4..7) 3.65~4.30（锋利高对比橘金火舌绝不被白烟吞没）
             this.flames.push({
                 x: mx,
                 y: y + (gun ? 1.08 : 1.04),
                 z: mz,
                 angle: ang,
                 age: 0,
-                size: gun ? 2.85 + r() * 0.55 : 1.18 + r() * 0.30,
-                life: gun ? 0.125 + r() * 0.020 : 0.095 + r() * 0.020,
-                frame: gun ? cannonFrames[this.rng.int(0, 1)] : musketFrames[this.rng.int(0, 2)],
+                size: gun ? 3.65 + r() * 0.65 : 1.58 + r() * 0.38,
+                life: gun ? 0.165 + r() * 0.030 : 0.125 + r() * 0.030,
+                frame: gun ? this.rng.int(4, 7) : this.rng.int(0, 3),
             });
         }
 
@@ -882,114 +1043,135 @@ export class SmokeSystem {
         const cell =
             Math.min(63, Math.max(0, Math.floor((aheadY / HEIGHT) * 64))) * 128 +
             Math.min(127, Math.max(0, Math.floor((aheadX / WIDTH) * 128)));
-        this.density[cell] = Math.min(20, this.density[cell] + (gun ? 2.1 : 1.05));
+        this.density[cell] = Math.min(20, this.density[cell] + (gun ? 2.4 : 0.95));
 
         if (gun) {
-            // 火炮发射：炮口前冲灼热火芯 + 16 团沿炮口方向高速向前喷射的浓白锥形炮烟（4.4~6.4s 爽快消散）
-            this.add(mx + e.dx * 0.72, y + 1.06, mz + e.dy * 0.72, 4, 0.95, 0.11, e.dx * 5.2, 0.15, e.dy * 5.2, 2.2, 4);
-            for (let i = 0; i < 10; i++) {
+            // 火炮发射：炮口前冲灼热爆芯 + 16 团沿炮口方向高速前冲的浓白厚重炮烟柱（11.0~15.5s 慢慢淡去）
+            this.add(mx + e.dx * 0.72, y + 1.06, mz + e.dy * 0.72, 4, 1.15, 0.14, e.dx * 5.2, 0.15, e.dy * 5.2, 2.2, 4);
+            for (let i = 0; i < 12; i++) {
                 this.add(
                     mx + e.dx * 0.55,
                     y + 1.04,
                     mz + e.dy * 0.55,
                     9,
-                    0.20 + r() * 0.15,
-                    0.26 + r() * 0.18,
-                    e.dx * (6.5 + r() * 9.5) + (r() - 0.5) * 2.6,
+                    0.22 + r() * 0.16,
+                    0.28 + r() * 0.18,
+                    e.dx * (6.8 + r() * 9.8) + (r() - 0.5) * 2.8,
                     0.5 + r() * 1.9,
-                    e.dy * (6.5 + r() * 9.5) + (r() - 0.5) * 2.6,
+                    e.dy * (6.8 + r() * 9.8) + (r() - 0.5) * 2.8,
                     1.05,
                     3,
                 );
             }
             const tx = -e.dy;
             const tz = e.dx;
-            // 近炮口紧凑喷口段（6 团）：紧接炮口火舌前端 0.65 起步，高速射向前方不吞没主火舌
+            // 炮口咽喉锚定段（6 团高阻力驻留云头）：从 0.90 起步，高阻力留驻炮口前方防止炮烟整个飞脱
             for (let i = 0; i < 6; i++) {
-                const fwd = 0.65 + r() * 1.9;
-                const lat = (r() - 0.5) * 0.88;
-                const spd = 7.8 + r() * 4.2;
+                const fwd = 0.90 + r() * 1.55;
+                const lat = (r() - 0.5) * 0.72;
+                const spd = 2.2 + r() * 2.2;
                 this.add(
                     mx + e.dx * fwd + tx * lat,
-                    y + 0.92 + (r() - 0.35) * 0.35,
+                    y + 0.88 + (r() - 0.35) * 0.32,
                     mz + e.dy * fwd + tz * lat,
                     3,
-                    1.25 + r() * 0.55,
-                    4.4 + r() * 1.8,
-                    e.dx * spd + tx * (r() - 0.5) * 1.1,
-                    0.24 + r() * 0.42,
-                    e.dy * spd + tz * (r() - 0.5) * 1.1,
-                    2.15,
+                    1.20 + r() * 0.48,
+                    11.5 + r() * 4.0,
+                    e.dx * spd + tx * (r() - 0.5) * 0.8,
+                    0.20 + r() * 0.36,
+                    e.dy * spd + tz * (r() - 0.5) * 0.8,
+                    3.10,
                     3,
                     e.dx,
                     e.dy,
                 );
             }
-            // 前冲喷射锥形炮烟柱（12 团分层均匀步进）：紧实重叠绝不断节串珠，靠初速呼啸扑向前方
+            // 前冲渐变射流炮烟柱（12 团近慢远快+梯度阻力）：连续覆盖 1.45~9.5m 绝不出现中段裸草断层
             const coneCount = 12;
             for (let i = 0; i < coneCount; i++) {
-                const u = (i + r() * 0.65) / coneCount;
-                const forward = 1.0 + u * 4.2;
-                const lateralSpread = (0.28 + u * 1.45) * (r() - 0.5);
-                const speed = (11.0 - u * 3.4) * (0.88 + r() * 0.22);
+                const u = (i + r() * 0.55) / coneCount;
+                const forward = 1.45 + u * 3.80;
+                const lateralSpread = (0.28 + u * 1.38) * (r() - 0.5);
+                const speed = (4.6 + u * 4.8) * (0.88 + r() * 0.22);
+                const puffDrag = 2.55 - u * 0.48;
                 this.add(
                     mx + e.dx * forward + tx * lateralSpread,
-                    y + 0.94 + u * 0.52 + (r() - 0.4) * 0.32,
+                    y + 0.92 + u * 0.46 + (r() - 0.4) * 0.30,
                     mz + e.dy * forward + tz * lateralSpread,
                     3,
-                    (1.50 + u * 1.10) * (0.88 + r() * 0.24),
-                    4.6 + r() * 1.8,
-                    e.dx * speed + tx * lateralSpread * 0.8,
-                    0.22 + r() * 0.40,
-                    e.dy * speed + tz * lateralSpread * 0.8,
-                    2.10,
+                    (1.42 + u * 0.98) * (0.88 + r() * 0.22),
+                    12.0 + r() * 4.5,
+                    e.dx * speed + tx * lateralSpread * 0.65,
+                    0.20 + r() * 0.36,
+                    e.dy * speed + tz * lateralSpread * 0.65,
+                    puffDrag,
+                    3,
+                    e.dx,
+                    e.dy,
+                );
+            }
+            // 炮阵随风缓慢跨野飘散余烟（3 团，14~19s 慢慢淡散）
+            for (let i = 0; i < 3; i++) {
+                const fwd = 1.8 + r() * 3.2;
+                const lat = (r() - 0.5) * 1.65;
+                this.add(
+                    mx + e.dx * fwd + tx * lat,
+                    y + 0.98 + r() * 0.55,
+                    mz + e.dy * fwd + tz * lat,
+                    7,
+                    1.75 + r() * 0.65,
+                    14.0 + r() * 5.0,
+                    e.dx * (1.2 + r() * 0.8) + tx * (r() - 0.5) * 0.45,
+                    0.16 + r() * 0.14,
+                    e.dy * (1.2 + r() * 0.8) + tz * (r() - 0.5) * 0.45,
+                    1.15,
                     3,
                     e.dx,
                     e.dy,
                 );
             }
         } else {
-            // 步兵单枪齐射：2~3 团沿开枪方向笔直向前喷射的紧凑浓白锥形烟流，3.4~5.0s 内快速变薄消散
+            // 步兵单枪齐射：3 团紧密重叠从 0.68 起步温和前冲并自然融连（告别直排椭圆分隔），8.5~12.5s 慢慢淡去
             const tx = -e.dy;
             const tz = e.dx;
             const pressure = this.items.length / Math.max(1, this.particleLimit);
-            const count = pressure < 0.72 && r() < 0.45 ? 3 : 2;
+            const count = pressure < 0.80 ? 3 : 2;
             for (let i = 0; i < count; i++) {
                 const stepU = i / Math.max(1, count - 1);
-                const fwd = 0.28 + stepU * 1.25 + r() * 0.45;
-                const lat = (r() - 0.5) * (0.34 + stepU * 0.55);
-                const speed = 6.2 + stepU * 3.6 + r() * 2.4;
+                const fwd = 0.68 + stepU * 0.58 + r() * 0.24;
+                const lat = (r() - 0.5) * (0.36 + stepU * 0.48);
+                const speed = 4.2 + stepU * 2.6 + r() * 1.5;
                 this.add(
                     mx + e.dx * fwd + tx * lat,
-                    y + 0.95 + (r() - 0.4) * 0.22,
+                    y + 0.96 + (r() - 0.38) * 0.22,
                     mz + e.dy * fwd + tz * lat,
                     2,
-                    0.82 + stepU * 0.34 + r() * 0.30,
-                    3.4 + r() * 1.6,
-                    e.dx * speed + tx * (r() - 0.5) * 0.75,
-                    0.14 + r() * 0.22,
-                    e.dy * speed + tz * (r() - 0.5) * 0.75,
-                    2.55,
+                    0.92 + stepU * 0.36 + r() * 0.28,
+                    8.5 + r() * 4.0,
+                    e.dx * speed + tx * (r() - 0.5) * 0.72,
+                    0.15 + r() * 0.20,
+                    e.dy * speed + tz * (r() - 0.5) * 0.72,
+                    2.85,
                     2,
                     e.dx,
                     e.dy,
                 );
             }
-            // 协同生出的中段飘散余烟（4.6~6.4s 内爽快散去）
-            if (r() < (pressure > 0.78 ? 0.14 : 0.28)) {
-                const fwd = 1.6 + r() * 2.4;
-                const lat = (r() - 0.5) * 1.6;
+            // 协同生出的战线久留跨河飘散烟带（13.5~19.5s 随风缓缓淡去）
+            if (r() < (pressure > 0.82 ? 0.16 : 0.36)) {
+                const fwd = 1.55 + r() * 2.1;
+                const lat = (r() - 0.5) * 1.65;
                 this.add(
                     mx + e.dx * fwd + tx * lat,
-                    y + 0.88 + r() * 0.48,
+                    y + 0.92 + r() * 0.52,
                     mz + e.dy * fwd + tz * lat,
                     7,
-                    1.55 + r() * 0.65,
-                    4.6 + r() * 1.8,
-                    e.dx * (1.8 + r() * 1.2) + tx * (r() - 0.5) * 0.4,
-                    0.14 + r() * 0.14,
-                    e.dy * (1.8 + r() * 1.2) + tz * (r() - 0.5) * 0.4,
-                    1.5,
+                    1.65 + r() * 0.68,
+                    13.5 + r() * 6.0,
+                    e.dx * (1.4 + r() * 0.9) + tx * (r() - 0.5) * 0.40,
+                    0.14 + r() * 0.16,
+                    e.dy * (1.4 + r() * 0.9) + tz * (r() - 0.5) * 0.40,
+                    0.72,
                     2,
                     e.dx,
                     e.dy,
@@ -1024,23 +1206,27 @@ export class SmokeSystem {
 
         this.flames = this.flames.filter(p => p.age < p.life);
         const frames = this.flash.geometry.getAttribute('aFrame') as T.InstancedBufferAttribute;
+        const ages = this.flash.geometry.getAttribute('aAge') as T.InstancedBufferAttribute;
         const fades = this.flash.geometry.getAttribute('aFade') as T.InstancedBufferAttribute;
         this.flames.forEach((p, i) => {
             const t = p.age / p.life;
-            const pulse = t < 0.25 ? 0.92 + (t / 0.25) * 0.08 : Math.max(0.35, 1.0 - (t - 0.25) * 0.62);
+            const pulse = t < 0.25 ? 0.94 + (t / 0.25) * 0.10 : Math.max(0.50, 1.04 - (t - 0.25) * 0.52);
             o.position.set(p.x, p.y, p.z);
             o.rotation.set(0, p.angle, 0);
-            const aspect = p.size > 2.0 ? 0.72 : 0.62;
+            const aspect = p.size > 2.0 ? 0.72 : 0.64;
             o.scale.set(p.size * pulse, p.size * aspect * pulse, p.size * aspect * pulse);
             o.updateMatrix();
             this.flash.setMatrixAt(i, o.matrix);
             frames.setX(i, p.frame);
-            fades.setX(i, Math.pow(Math.max(0, 1 - t), 0.72));
+            ages.setX(i, t);
+            const fade = t < 0.40 ? 1.0 : Math.pow(Math.max(0, (1 - t) / 0.60), 0.75);
+            fades.setX(i, fade);
             p.age += dt;
         });
         this.flash.count = this.flames.length;
         upload(this.flash.instanceMatrix, this.flash.count);
         upload(frames, this.flash.count);
+        upload(ages, this.flash.count);
         upload(fades, this.flash.count);
 
         // 全局风场平流计算（带阵风正弦扰动）
@@ -1053,25 +1239,25 @@ export class SmokeSystem {
         const windVz = wNz * windSpeed;
         this.uniforms.uWindXZ.value.set(wNx, wNz);
 
-        // 128x64 齐射浓度网格：更快衰落（4.5s 半衰期），齐射后短时间内形成翻滚余烟带，不持久糊屏
-        const decay = Math.exp(-dt / (this.weather === 'fog' ? 7.2 : 4.5));
+        // 128x64 齐射浓度网格：14.5s 半衰期（雾天 19s），优雅生出跨河漫卷、久久慢淡的战地硝烟薄带
+        const decay = Math.exp(-dt / (this.weather === 'fog' ? 19.0 : 14.5));
         for (let i = 0; i < this.density.length; i++) {
             const den = (this.density[i] *= decay);
-            if (den > 0.95 && this.rng.next() < dt * Math.min(2.6, den * 0.30)) {
+            if (den > 1.00 && this.items.length < this.particleLimit * 0.88 && this.rng.next() < dt * Math.min(1.9, den * 0.24)) {
                 const gx = ((i % 128) + 0.15 + this.rng.next() * 0.7) * (WIDTH / 128);
                 const gy = (Math.floor(i / 128) + 0.15 + this.rng.next() * 0.7) * (HEIGHT / 64);
                 const x = toX(gx);
                 const z = toZ(gy);
                 this.add(
                     x,
-                    terrainHeight(x, z) + 0.92 + this.rng.next() * 0.85,
+                    terrainHeight(x, z) + 0.96 + this.rng.next() * 0.96,
                     z,
                     7,
-                    1.65 + Math.min(1.25, den * 0.14),
-                    4.6 + Math.min(2.0, den * 0.12),
-                    windVx * 1.05 + (this.rng.next() - 0.5) * 0.35,
-                    0.18 + this.rng.next() * 0.16,
-                    windVz * 1.05 + (this.rng.next() - 0.5) * 0.35,
+                    1.68 + Math.min(1.15, den * 0.14),
+                    14.0 + Math.min(6.0, den * 0.35),
+                    windVx * 1.38 + (this.rng.next() - 0.5) * 0.42,
+                    0.18 + this.rng.next() * 0.18,
+                    windVz * 1.38 + (this.rng.next() - 0.5) * 0.42,
                     0.22,
                     2,
                 );
@@ -1079,7 +1265,7 @@ export class SmokeSystem {
         }
 
         // 行军尘土（严格限流，绝不抢占前线余烟与炮火粒子配额）
-        const dustBudgetScale = this.dustCount > this.particleLimit * 0.18 ? 0.0 : this.items.length > this.particleLimit * 0.48 ? 0.25 : 0.85;
+        const dustBudgetScale = this.dustCount > this.particleLimit * 0.14 ? 0.0 : this.items.length > this.particleLimit * 0.45 ? 0.22 : 0.85;
         const r = () => this.rng.next();
         const emitDt = Math.min(dt, 0.05) * dustBudgetScale;
         if (emitDt > 0) {
@@ -1151,11 +1337,12 @@ export class SmokeSystem {
                 }
             } else {
                 const dFac = Math.exp(-p.drag * dt);
-                p.vx = p.vx * dFac + (windVx - p.vx) * Math.min(1, dt * 0.92);
-                p.vz = p.vz * dFac + (windVz - p.vz) * Math.min(1, dt * 0.92);
+                const advectMul = p.kind === 7 ? 1.48 : 1.0;
+                p.vx = p.vx * dFac + (windVx * advectMul - p.vx) * Math.min(1, dt * 0.92);
+                p.vz = p.vz * dFac + (windVz * advectMul - p.vz) * Math.min(1, dt * 0.92);
                 if (p.kind === 2 || p.kind === 3 || p.kind === 6 || p.kind === 7) {
-                    // 战后薄烟轻盈缓缓上升并随风散逸，露出下方阵线士兵与刺刀
-                    p.vy = p.vy * Math.exp(-dt * 0.55) + 0.14 * dt;
+                    // 战后厚烟随风缓缓抬升拉散并慢慢淡去，暴露阵线旗帜与火枪刺刀轮廓
+                    p.vy = p.vy * Math.exp(-dt * 0.65) + 0.12 * dt;
                 }
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
@@ -1171,22 +1358,22 @@ export class SmokeSystem {
         for (let i = 0; i < count; i++) {
             const p = this.items[i];
             const t = p.age / p.life;
-            // 一开始紧凑利落，随后迅速翻涌舒展并随风消散，杜绝开局过胖和持久滞留
+            // 3D 体积烟云膨开曲线：初段紧凑利落不吞火舌，随后丰满膨开融成厚重 3D 翻滚云团并慢慢淡去
             const grow =
                 p.kind === 4
-                    ? 0.68 + Math.pow(t, 0.42) * 0.56
+                    ? 0.92 + Math.pow(t, 0.40) * 0.56
                     : p.kind === 5
                       ? 0.25 + Math.pow(t, 0.55) * 1.45
                       : p.kind === 9
                         ? 1.0 - t * 0.6
                         : p.kind === 3
-                          ? 0.58 + Math.pow(t, 0.45) * 1.72
+                          ? 0.50 + Math.pow(t, 0.38) * 2.25
                           : p.kind === 2
-                            ? 0.48 + Math.pow(t, 0.45) * 1.52
+                            ? 0.44 + Math.pow(t, 0.36) * 1.78
                             : p.kind === 7
-                              ? 0.55 + Math.pow(t, 0.55) * 1.65
+                              ? 0.72 + Math.pow(t, 0.46) * 1.72
                               : p.kind === 6
-                                ? 0.62 + Math.pow(t, 0.45) * 1.65
+                                ? 0.94 + Math.pow(t, 0.35) * 1.68
                                 : p.kind === 1
                                   ? 0.65 + t * 1.45
                                   : 0.48 + t * 1.55;

@@ -9,6 +9,7 @@
  */
 
 import { TICKS, TRAITS, WEATHER, scales, type Scale } from './arenaTypes';
+import { MOTIONS, POSE_FALLBACK, POSE_META, type Motion, type PoseSpec } from './poses';
 import type { CommandRecord } from './commands';
 import { loadCatalog, validateCatalog } from './data/catalogLoader';
 import { CAMPAIGN_SIZE } from './maps';
@@ -102,6 +103,12 @@ export interface EnginePack {
   weathers: CatalogWeatherSpec[];
   atmospherePresets: AtmospherePresetSpec[];
   scenarios: CatalogScenarioPreset[];
+  animationSpec: {
+    version: '1.0.0';
+    directions: readonly ['right', 'left', 'front_diag', 'back_diag'];
+    motions: Record<Motion, PoseSpec>;
+    fallback: Record<Motion, Motion>;
+  };
   experimentalWindows: ExperimentalWindowsCatalog;
   replayBenchmark: ReplayBenchmark;
 }
@@ -339,6 +346,12 @@ export function buildEnginePack(options: BuildEnginePackOptions = {}): EnginePac
     weathers: catalog.weathers,
     atmospherePresets: catalog.atmospherePresets,
     scenarios: catalog.scenarios,
+    animationSpec: {
+      version: '1.0.0',
+      directions: ['right', 'left', 'front_diag', 'back_diag'] as const,
+      motions: structuredClone(POSE_META) as Record<Motion, PoseSpec>,
+      fallback: { ...POSE_FALLBACK },
+    },
     experimentalWindows: catalog.experimentalWindows,
     replayBenchmark,
   };
@@ -404,6 +417,16 @@ export function validateEnginePack(raw: unknown): EnginePackValidationResult {
   const scenarios = Array.isArray(raw.scenarios) ? raw.scenarios : [];
   if (scenarios.length < 2) {
     errors.push('Expected at least 2 scenario presets (historical + sandbox)');
+  }
+
+  if (!isRecord(raw.animationSpec) || !isRecord(raw.animationSpec.motions)) {
+    errors.push('Missing animationSpec.motions section');
+  } else {
+    for (const m of MOTIONS) {
+      if (!Object.hasOwn(raw.animationSpec.motions, m)) {
+        errors.push(`Missing animationSpec motion "${m}"`);
+      }
+    }
   }
 
   // Validate replay benchmark

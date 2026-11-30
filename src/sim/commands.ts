@@ -7,6 +7,7 @@ import {battalionOffsets} from './battalion';
 import {exitDeployment, isInsideEntryBounds} from './deployment';
 import {setFormation} from './strategy';
 import type {SimWorld} from './world';
+import {routePlayerCommandViaCourier} from './ai/commandChain';
 import type {Control} from './scenario';
 
 export {getSelectableUnits} from './formationSnapshot';
@@ -322,7 +323,9 @@ export class CommandQueue {
         this.pending.delete(w.tick);
         for (const cmd of batch) {
             if (invalidCommand(w, cmd, true)) continue;
-            applyCommand(w,cmd);
+            if (!routePlayerCommandViaCourier(w, cmd)) {
+                applyCommand(w,cmd);
+            }
             this.log.push(cmd);
         }
     }

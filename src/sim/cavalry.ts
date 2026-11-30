@@ -417,7 +417,8 @@ export function evaluateCavalryAI(w: SimWorld, f: Faction, own: Company[], seen:
         const row = idx % 2;
         const col = Math.floor(idx / 2);
         const offsetOut = 640 + row * 280 + col * 90;
-        const patrolX = Math.max(220, Math.min(WIDTH - 220, frontX - face * (140 + col * 260 + row * 90)));
+        const underFireBack = c.hitLog.length >= 2 ? 320 : 0;
+        const patrolX = Math.max(220, Math.min(WIDTH - 220, frontX - face * (260 + underFireBack + col * 260 + row * 90)));
         const patrolY = wing < 0
             ? Math.max(220, minFootY - offsetOut)
             : Math.min(HEIGHT - 220, maxFootY + offsetOut);

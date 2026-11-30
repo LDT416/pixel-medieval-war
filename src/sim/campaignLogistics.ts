@@ -1,12 +1,14 @@
-import {applyIntent} from './commands';
+import {applyIntent, type Command} from './commands';
 import {travelFatigue,restRecovery} from './units/roster';
 import {reserveObjectiveStop} from './objectivePassage';
 import {supportOptions} from './units/support';
 import {guard as isGuard, lineTroop as isLineTroop, mounted as isMounted, standard as isStandard} from './units/abilities';
-import type {Company,Faction,Order} from './arenaTypes';
-import {sectorOf,type Sector} from './maps';
+import type {Battalion,Company,Faction,Order} from './arenaTypes';
+import {sectorOf,type Sector, WIDTH, HEIGHT} from './maps';
 import type {Point} from './types';
 import type {SimWorld} from './world';
+import {COMMAND_RADIUS} from './ai/reflexConfig';
+import {getCommanderPos, onBattalionOrderDelivered, onCompanyOrderDelivered} from './ai/commandChain';
 
 const SECTORS=[0,1,2] as const;
 const FACTIONS=[0,1] as const;
@@ -21,6 +23,15 @@ interface Wagon extends Point {id:number;faction:Faction;sector:Sector;stock:num
 interface Courier extends Point {
     id:number;faction:Faction;dx:number;dy:number;company:number;order:Order;
     target:number;point?:Point; relief?:{front:number;reserve:number}; returning?:boolean;
+    battalionId?:number; issuedTick:number; holdPosition?:boolean; playerCommand?:Command;
+    avoidSide?: 1 | -1;
+}
+export interface DispatchOpts {
+    issuedTick?: number;
+    holdPosition?: boolean;
+    playerCommand?: Command;
+    battalionId?: number;
+    ignoreRangeLimit?: boolean;
 }
 
 /** 指挥员引用战场上的实体。传令与弹药车只使用模拟帧及实体坐标。 */
@@ -113,11 +124,23 @@ export class CampaignLogistics{
         for(const task of this.relieving.values())if(task.front===c.id)return true;
         return false;
     }
-    dispatch(w:SimWorld,c:Company,order:Order,target=-1,point?:Point){
-        if(w.controller[c.faction] !== 'ai') return -1;
-        const general=w.generals[c.faction].unit;
-        if(!general||general.hp<=0||!present(c)||w.winner!==null||w.broken[c.faction]||w.lostSectors[c.faction][c.sector])return -1;
-        const previous=this.couriers.find(m=>m.company===c.id);
+    cancelBattalionCourier(battalionId:number){
+        this.couriers=this.couriers.filter(m=>m.battalionId!==battalionId);
+    }
+    cancelCompanyCourier(companyId:number){
+        this.couriers=this.couriers.filter(m=>!(m.company===companyId && m.battalionId===undefined && !m.relief && !m.returning));
+    }
+    dispatchBattalion(w:SimWorld,b:Battalion,leader:Company,order:Order,target=-1,point?:Point,opts:DispatchOpts={}){
+        return this.dispatch(w,leader,order,target,point,{...opts,battalionId:b.id});
+    }
+    dispatch(w:SimWorld,c:Company,order:Order,target=-1,point?:Point,opts:DispatchOpts={}){
+        if(!opts.playerCommand && w.controller[c.faction] !== 'ai') return -1;
+        const cmd=getCommanderPos(w,c.faction);
+        if(!cmd || !cmd.active || !present(c)||w.winner!==null||w.broken[c.faction]||w.lostSectors[c.faction][c.sector])return -1;
+        if(!opts.ignoreRangeLimit && distance(cmd,c) > COMMAND_RADIUS.courierMax) return -1;
+        const previous=opts.battalionId!==undefined
+            ? this.couriers.find(m=>m.battalionId===opts.battalionId)
+            : this.couriers.find(m=>m.company===c.id && m.battalionId===undefined);
         if(previous){
             if(previous.relief||previous.returning)return previous.id;
             const samePoint=previous.point&&point?distance(previous.point,point)<10:!previous.point&&!point;
@@ -127,7 +150,14 @@ export class CampaignLogistics{
         }
         if(this.resting.has(c.id))return -1;
         const id=++this.issued;
-        this.couriers.push({id,faction:c.faction,company:c.id,order,target,point:point?{...point}:undefined,x:general.x,y:general.y,dx:c.faction?-1:1,dy:0});
+        this.couriers.push({
+            id,faction:c.faction,company:c.id,order,target,
+            point:point?{...point}:undefined,x:cmd.x,y:cmd.y,dx:c.faction?-1:1,dy:0,
+            battalionId:opts.battalionId,
+            issuedTick:opts.issuedTick ?? w.tick,
+            holdPosition:opts.holdPosition,
+            playerCommand:opts.playerCommand,
+        });
         return id;
     }
     private intercepted(w:SimWorld,p:Point,faction:Faction,radius:number,horseOnly:boolean){
@@ -156,6 +186,17 @@ export class CampaignLogistics{
         return true;
     }
     private deliver(w:SimWorld,m:Courier,c:Company){
+        if(m.battalionId!==undefined){
+            const b=w.battalions[m.battalionId];
+            if(b && !w.lostSectors[b.faction][b.sector]){
+                onBattalionOrderDelivered(w,b,c,m.order,m.target,m.point,m.issuedTick,'courier',m.holdPosition,m.playerCommand);
+            }
+            return;
+        }
+        if(m.playerCommand){
+            onCompanyOrderDelivered(w,c,m.order,m.target,m.point,m.issuedTick,'courier',m.holdPosition,m.playerCommand);
+            return;
+        }
         if(m.returning){
             const pending=[...this.relieving].find(([,task])=>task.front===c.id);
             if(!pending || !present(c) || !present(w.companies[pending[0]]))return;
@@ -168,14 +209,20 @@ export class CampaignLogistics{
                 return;
             }
         }
-        w.applyAiIntent(c,{order:m.order,forced:m.target});
+        if(!m.relief && !m.returning){
+            w.commandChain.deliveryDelays.push(Math.max(0, w.tick - m.issuedTick));
+            w.commandChain.stats.courierDelivered++;
+        }
+        if(m.holdPosition!==undefined)c.holdPosition=m.holdPosition;
+        c.lastOrderTick=w.tick;
+        w.applyAiIntent(c,{order:m.order,forced:m.target},'courier');
         const point=m.point;
         const site=point && m.order==='hold' && m.target<0 && !m.relief && !m.returning && rifle(c)
             ? w.layout.objectives.find(p=>p.x===point.x && p.y===point.y) : undefined;
         if(!site || c.objectiveParking?.site!==site.id)c.objectiveParking=undefined;
         if(point){
             const home=site ? reserveObjectiveStop(w,c,site,c)??c : point;
-            w.applyAiIntent(c,{homeX:home.x,homeY:home.y});
+            w.applyAiIntent(c,{homeX:home.x,homeY:home.y},'courier');
         }
         if(m.order==='assault'||m.order==='charge')c.chargeAt=w.tick;
         if(m.returning){
@@ -251,15 +298,103 @@ export class CampaignLogistics{
 
         }
     }
+    /** 计算传令兵避开可见敌军连/营的推进方向（任务书 3.2 & S15：不得直线穿过敌阵）。 */
+    private steerCourier(w:SimWorld, m:Courier, c:Company): {ux:number; uy:number} {
+        const dx=c.x-m.x, dy=c.y-m.y, d=Math.max(1,Math.hypot(dx,dy));
+        let ux=dx/d, uy=dy/d;
+        const avoidR = COMMAND_RADIUS.courierAvoidEnemyDist;
+        const seen = w.sight.visibleToArmy(w, m.faction);
+        if (!seen.length) return {ux, uy};
+
+        // 筛选挡在直线路径上或附近威胁圆内的可见敌连/敌营（不避开与目标连距离比安全半径还近的已贴脸敌军，避免无法送达）
+        const blockers: Array<{x:number; y:number; r:number; along:number; signedPerp:number; distToMe:number}> = [];
+        const checkedBat = new Set<number>();
+        for (const o of seen) {
+            if (o.faction === m.faction || o.alive <= 0 || o.status === 'rout' || o.status === 'gone' || o.line === 5) continue;
+            let ex = o.x, ey = o.y, rad = avoidR;
+            if (o.battalion >= 0) {
+                if (checkedBat.has(o.battalion)) continue;
+                checkedBat.add(o.battalion);
+                const eb = w.battalions[o.battalion];
+                if (eb) { ex = eb.x; ey = eb.y; rad = avoidR + 90; }
+            }
+            // 目标自己已经与敌军贴脸时，缩小半径以免绕死
+            const dEnemyToTarget = Math.hypot(c.x - ex, c.y - ey);
+            if (dEnemyToTarget < rad * 0.75) continue;
+            const ox = ex - m.x, oy = ey - m.y;
+            const distToMe = Math.hypot(ox, oy);
+            const along = ox * ux + oy * uy;
+            const signedPerp = ox * (-uy) + oy * ux;
+            // 只拦截真正挡在前方路径上 (along > 0 && along < d) 或已经贴近安全圈 (distToMe < rad) 的敌军
+            if ((along > 0 && along < d && Math.abs(signedPerp) < rad + 30) || distToMe < rad) {
+                blockers.push({x: ex, y: ey, r: rad, along, signedPerp, distToMe});
+            }
+        }
+        if (!blockers.length) return {ux, uy};
+
+        // 锁定统一的绕行侧（避免在障碍中心线两侧反复横跳），优先向地图内部安全侧绕行
+        blockers.sort((a, b) => a.distToMe - b.distToMe);
+        const primary = blockers[0];
+        if (!m.avoidSide) {
+            if (Math.abs(primary.signedPerp) > 25) {
+                m.avoidSide = primary.signedPerp > 0 ? -1 : 1;
+            } else {
+                const topRoom = primary.y - 200;
+                const botRoom = HEIGHT - 200 - primary.y;
+                const tyPos = ux;
+                const posEndY = primary.y + tyPos * primary.r;
+                const negEndY = primary.y - tyPos * primary.r;
+                const posOk = posEndY > 200 && posEndY < HEIGHT - 200;
+                const negOk = negEndY > 200 && negEndY < HEIGHT - 200;
+                if (posOk && !negOk) m.avoidSide = 1;
+                else if (negOk && !posOk) m.avoidSide = -1;
+                else m.avoidSide = topRoom >= botRoom ? (tyPos < 0 ? 1 : -1) : (tyPos > 0 ? 1 : -1);
+            }
+        }
+
+        const side = m.avoidSide;
+        let steerX = ux, steerY = uy;
+        const px = -uy * side, py = ux * side;
+        if (primary.distToMe < primary.r + 120) {
+            const awayX = (m.x - primary.x) / Math.max(1, primary.distToMe);
+            const awayY = (m.y - primary.y) / Math.max(1, primary.distToMe);
+            const tanX = side * awayY;
+            const tanY = -side * awayX;
+            const push = primary.distToMe < primary.r ? 1.4 : Math.max(0, (primary.r + 120 - primary.distToMe) / 120) * 0.6;
+            steerX = tanX + awayX * push + ux * 0.25;
+            steerY = tanY + awayY * push + uy * 0.25;
+        } else if (primary.along > 0) {
+            const wpX = Math.max(80, Math.min(WIDTH - 80, primary.x + px * (primary.r + 80)));
+            const wpY = Math.max(80, Math.min(HEIGHT - 80, primary.y + py * (primary.r + 80)));
+            steerX = wpX - m.x;
+            steerY = wpY - m.y;
+        }
+        // 叠加所有其他近距障碍的排斥力，防止绕开 A 时撞上 B
+        for (let k = 1; k < blockers.length; k++) {
+            const b = blockers[k];
+            if (b.distToMe < b.r + 60) {
+                const wRep = (b.r + 60 - b.distToMe) / (b.r + 60);
+                steerX += ((m.x - b.x) / Math.max(1, b.distToMe)) * wRep * 1.5;
+                steerY += ((m.y - b.y) / Math.max(1, b.distToMe)) * wRep * 1.5;
+            }
+        }
+        const len = Math.hypot(steerX, steerY) || 1;
+        return { ux: steerX / len, uy: steerY / len };
+    }
     step(w:SimWorld){
         if(w.winner!==null){this.couriers.length=0;return;}
         for(let i=this.couriers.length-1;i>=0;i--){
             const m=this.couriers[i],c=w.companies[m.company];
-            if(w.controller[c.faction] !== 'ai'||!present(c)||w.broken[c.faction]||w.lostSectors[c.faction][c.sector]){
+            if((!m.playerCommand && w.controller[c.faction] !== 'ai')||!present(c)||w.broken[c.faction]||w.lostSectors[c.faction][c.sector]){
                 this.couriers.splice(i,1);continue;
             }
             const dx=c.x-m.x,dy=c.y-m.y,d=Math.hypot(dx,dy),step=Math.min(d,COURIER_SPEED/30);
-            if(d){m.dx=dx/d;m.dy=dy/d;m.x+=m.dx*step;m.y+=m.dy*step;}
+            if(d){
+                const dir = this.steerCourier(w, m, c);
+                m.dx=dir.ux; m.dy=dir.uy;
+                m.x=Math.max(20,Math.min(WIDTH-20,m.x+m.dx*step));
+                m.y=Math.max(20,Math.min(HEIGHT-20,m.y+m.dy*step));
+            }
             if(this.intercepted(w,m,m.faction,21,false)){
                 this.couriers.splice(i,1);this.lost++;if(m.relief)this.relieving.delete(m.relief.reserve);
                 w.say('通往'+c.name+'的传令兵阵亡，命令丢失',c.faction,m.x,m.y,1);continue;

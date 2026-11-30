@@ -244,70 +244,79 @@ async function main() {
 
     const artilleryPlan = await page.evaluate(() => {
       const d = window.__arenaDebug;
-      const w = d.world;
-      d.setController(0, 'ai');
-      d.setController(1, 'ai');
-      d.setSpeed(0);
-      const recentFires = [];
-      const recentBursts = [];
       let bestPair = null;
-      while (!w.ended && w.tick < 12000) {
-        w.step();
-        const fires = w.events.filter(e => e.type === 'fire' && e.explosive);
-        for (const f of fires) {
-          const shooter = w.units[f.unitId];
-          recentFires.push({ tick: w.tick, x: f.x, y: f.y, companyId: shooter ? shooter.company : -1 });
-        }
-        while (recentFires.length && w.tick - recentFires[0].tick > 1) recentFires.shift();
+      const seeds = [18150618, 18150621, 18150625, 18150629];
+      for (const seed of seeds) {
+        d.replay(seed);
+        d.startBattle();
+        const w = d.world;
+        d.setController(0, 'ai');
+        d.setController(1, 'ai');
+        d.setSpeed(0);
+        const recentFires = [];
+        const recentBursts = [];
+        while (!w.ended && w.tick < 9000) {
+          w.step();
+          const fires = w.events.filter(e => e.type === 'fire' && e.explosive);
+          for (const f of fires) {
+            const shooter = w.units[f.unitId];
+            recentFires.push({ tick: w.tick, x: f.x, y: f.y, dx: f.dx, dy: f.dy, companyId: shooter ? shooter.company : -1 });
+          }
+          while (recentFires.length && w.tick - recentFires[0].tick > 1) recentFires.shift();
 
-        const bursts = w.events.filter(e => e.type === 'burst');
-        for (const b of bursts) recentBursts.push({ tick: w.tick, x: b.x, y: b.y });
-        while (recentBursts.length && w.tick - recentBursts[0].tick > 4) recentBursts.shift();
+          const bursts = w.events.filter(e => e.type === 'burst');
+          for (const b of bursts) recentBursts.push({ tick: w.tick, x: b.x, y: b.y });
+          while (recentBursts.length && w.tick - recentBursts[0].tick > 4) recentBursts.shift();
 
-        for (const b of recentBursts) {
-          const burstAgeTicks = w.tick - b.tick;
-          if (burstAgeTicks < 2 || burstAgeTicks > 4) continue;
-          for (const f of recentFires) {
-            const fireAgeTicks = w.tick - f.tick;
-            const dist = Math.hypot(b.x - f.x, b.y - f.y);
-            const nearUnits = w.units.filter(u => u.hp > 0 && Math.hypot(u.x - b.x, u.y - b.y) < 380).length;
-            const compPeers = f.companyId >= 0 ? w.units.filter(u => u.hp > 0 && u.company === f.companyId) : [];
-            const compCx = compPeers.length ? compPeers.reduce((s, u) => s + u.x, 0) / compPeers.length : f.x;
-            const compCy = compPeers.length ? compPeers.reduce((s, u) => s + u.y, 0) / compPeers.length : f.y;
-            const score = -dist - fireAgeTicks * 120 + Math.min(20, nearUnits) * 18;
-            if (dist < 1150 && (!bestPair || score > bestPair.score)) {
-              bestPair = {
-                score,
-                tick: w.tick,
-                fireTick: f.tick,
-                burstTick: b.tick,
-                fireAgeTicks,
-                burstAgeTicks,
-                bx: b.x,
-                by: b.y,
-                fx: f.x,
-                fy: f.y,
-                companyId: f.companyId,
-                compCx,
-                compCy,
-                dist,
-                nearUnits,
-                width: w.layout.width,
-                height: w.layout.height,
-              };
+          for (const b of recentBursts) {
+            const burstAgeTicks = w.tick - b.tick;
+            if (burstAgeTicks < 2 || burstAgeTicks > 4) continue;
+            for (const f of recentFires) {
+              const fireAgeTicks = w.tick - f.tick;
+              const dist = Math.hypot(b.x - f.x, b.y - f.y);
+              const nearUnits = w.units.filter(u => u.hp > 0 && Math.hypot(u.x - b.x, u.y - b.y) < 380).length;
+              const compPeers = f.companyId >= 0 ? w.units.filter(u => u.hp > 0 && u.company === f.companyId) : [];
+              const compCx = compPeers.length ? compPeers.reduce((s, u) => s + u.x, 0) / compPeers.length : f.x;
+              const compCy = compPeers.length ? compPeers.reduce((s, u) => s + u.y, 0) / compPeers.length : f.y;
+              const score = -dist - fireAgeTicks * 220 + Math.min(20, nearUnits) * 18;
+              if (dist < 1150 && (!bestPair || score > bestPair.score)) {
+                bestPair = {
+                  seed,
+                  score,
+                  tick: w.tick,
+                  fireTick: f.tick,
+                  burstTick: b.tick,
+                  fireAgeTicks,
+                  burstAgeTicks,
+                  bx: b.x,
+                  by: b.y,
+                  fx: f.x,
+                  fy: f.y,
+                  fdx: f.dx,
+                  fdy: f.dy,
+                  companyId: f.companyId,
+                  compCx,
+                  compCy,
+                  dist,
+                  nearUnits,
+                  width: w.layout.width,
+                  height: w.layout.height,
+                };
+              }
             }
           }
+          if (bestPair && bestPair.fireAgeTicks === 0 && bestPair.burstAgeTicks >= 2 && bestPair.burstAgeTicks <= 3 && bestPair.dist < 720) break;
         }
-        if (bestPair && bestPair.fireAgeTicks <= 1 && bestPair.burstAgeTicks >= 2 && bestPair.dist < 820) break;
+        if (bestPair && bestPair.fireAgeTicks === 0 && bestPair.burstAgeTicks >= 2 && bestPair.burstAgeTicks <= 3 && bestPair.dist < 720) break;
       }
       return bestPair;
     });
     assert.ok(artilleryPlan, 'Failed to locate concurrent cannon fire + rising-smoke burst within 1150px');
 
     await page.evaluate(
-      async ({ targetTick, bx, by, compCx, compCy, dist, wWidth, wHeight }) => {
+      async ({ seed, targetTick, bx, by, compCx, compCy, dist, wWidth, wHeight }) => {
         const d = window.__arenaDebug;
-        d.replay(18150618);
+        d.replay(seed);
         d.startBattle();
         d.setController(0, 'ai');
         d.setController(1, 'ai');
@@ -326,6 +335,7 @@ async function main() {
         }
       },
       {
+        seed: artilleryPlan.seed,
         targetTick: artilleryPlan.tick,
         bx: artilleryPlan.bx,
         by: artilleryPlan.by,
@@ -352,12 +362,14 @@ async function main() {
     await page.keyboard.up('KeyE');
 
     const artilleryVerified = await page.evaluate(
-      async ({ bx, by, fx, fy, companyId, wWidth, wHeight }) => {
+      async ({ bx, by, fx, fy, fdx, fdy, companyId, wWidth, wHeight }) => {
         const d = window.__arenaDebug;
-        // Include ALL guns in the firing battery + burst halo in bounding-box NDC check
+        // Include ALL guns in the firing battery, muzzle jet plume extension, and burst halo in bounding-box NDC check
         const batteryUnits = companyId >= 0 ? d.world.units.filter(u => u.hp > 0 && u.company === companyId) : [];
         const pts = [
           { x: fx, y: fy, h: 1.5 },
+          { x: fx + fdx * 150, y: fy + fdy * 150, h: 1.8 },
+          { x: fx - 70, y: fy - 70, h: 1.5 },
           { x: bx - 90, y: by - 90, h: 1.5 },
           { x: bx + 90, y: by + 90, h: 4.0 },
           ...batteryUnits.map(u => ({ x: u.x, y: u.y, h: 1.5 })),
@@ -387,11 +399,17 @@ async function main() {
           const spanX = box.maxX - box.minX;
           const spanY = box.maxY - box.minY;
           if (box.minX >= -0.76 && box.maxX <= 0.76 && box.minY >= -0.44 && box.maxY <= 0.60) break;
-          if (spanX > 1.38 || spanY > 0.92) zoom = Math.min(118, zoom + 12);
-          // Re-center world target slightly along forward/right screen vectors
-          const fwd = d.world ? null : null;
-          cx += midX * zoom * 4.5;
-          cy += (0.08 - midY) * zoom * 4.5;
+          if (spanX > 1.38 || spanY > 0.92) zoom = Math.min(124, zoom + 12);
+          // Re-center world target along camera-yaw-rotated screen right & up axes
+          const yaw = d.getState().camera.yaw;
+          const rightX = Math.cos(yaw);
+          const rightY = -Math.sin(yaw);
+          const upX = -Math.sin(yaw);
+          const upY = -Math.cos(yaw);
+          const moveR = midX * zoom * 4.5;
+          const moveU = (midY - 0.08) * zoom * 4.5;
+          cx += rightX * moveR + upX * moveU;
+          cy += rightY * moveR + upY * moveU;
           d.panTo((cx - wWidth * 0.5) * 0.05, (cy - wHeight * 0.5) * 0.05);
           d.zoomTo(zoom);
         }
@@ -415,6 +433,8 @@ async function main() {
         by: artilleryPlan.by,
         fx: artilleryPlan.fx,
         fy: artilleryPlan.fy,
+        fdx: artilleryPlan.fdx,
+        fdy: artilleryPlan.fdy,
         companyId: artilleryPlan.companyId,
         wWidth: artilleryPlan.width,
         wHeight: artilleryPlan.height,
@@ -496,6 +516,7 @@ async function main() {
     assert.deepEqual(httpErrors, [], 'HTTP 4xx/5xx: ' + httpErrors.join(' | '));
     assert.deepEqual(failedRequests, [], 'Failed requests: ' + failedRequests.join(' | '));
     assert.ok([...loadedVfx].some(s => s.includes('smoke_atlas.png')), 'smoke_atlas.png was not fetched!');
+    assert.ok([...loadedVfx].some(s => s.includes('explosion_atlas.png')), 'explosion_atlas.png was not fetched!');
     assert.ok([...loadedVfx].some(s => s.includes('muzzle_atlas.png')), 'muzzle_atlas.png was not fetched!');
 
     const report = {

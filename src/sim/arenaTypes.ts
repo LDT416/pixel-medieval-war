@@ -28,7 +28,8 @@ export const scales = [1200, 2400, 3600] as const;
 export const simulationScales = [...scales, 6000, 10000, 20000] as const;
 export type Scale = typeof simulationScales[number];
 export const TICKS = 30;
-export type Action = 'stand'|'march'|'run'|'aim'|'load'|'thrust'|'recoil'|'kneel'|'kneelLoad';
+import type { Action, Motion } from './poses';
+export type { Action, Motion };
 /** 连队队形：线列火力最强，纵队行军快，方阵克骑兵但怕炮，散兵适合轻步兵掩护，菱形用于骑兵冲锋。 */
 export type Formation = 'line'|'column'|'square'|'battery'|'wedge'|'staff'|'skirmish'|'diamond';
 export type BattalionFireMode = 'first'|'platoon'|'rank'|'free';
@@ -36,9 +37,35 @@ export type ChargePhase = 'idle'|'form'|'walk'|'trot'|'gallop'|'charge'|'impact'
 export type CavalryTask = 'none'|'counter'|'flank'|'pursue'|'threaten'|'battery'|'screen';
 export type Order = 'hold'|'advance'|'assault'|'charge'|'reserve'|'rally';
 export type Status = 'steady'|'shaken'|'rout'|'gone';
+export type BayonetState = 'unfixed'|'fixing'|'fixed';
 export type Trait = 'aggressive'|'cautious'|'cunning'|'steadfast';
 export type Weather = 'clear'|'rain'|'fog';
 export type Posture = 'attack'|'defend';
+
+export interface CommandModel {
+    ai: 'courier';
+    player: 'instant' | 'courier';
+}
+
+export interface AiLogEntry {
+    tick: number;
+    faction: Faction;
+    level: 'L1' | 'L2' | 'L3';
+    unitKind: string;
+    unitId: number;
+    action: string;
+    score: number;
+    top3: Array<{ action: string; score: number }>;
+    reasonType: 'condition' | 'patience' | 'emergency' | 'reflex';
+    reason: string;
+    data: Record<string, unknown>;
+}
+
+export interface HitLogEntry {
+    tick: number;
+    byCompany: number;
+    angle: number;
+}
 
 export interface Soldier {
     body: {readonly a:number;readonly b:number;readonly mass:number};
@@ -51,11 +78,25 @@ export interface Soldier {
     /** 火炮朝向（弧度）、炮组人数（0～6）、转向/挂车状态与缴获标记。 */
     aim:number; crew:number; reaimUntil:number; reaimTargetAim:number; reaimKind:'none'|'traverse'|'limber'; captured:boolean;
     px:number; py:number; turnFrames:number; marchUntil:number; staff:boolean; officer:boolean; diedAt:number; escaped:boolean; general: boolean; jx: number; jy: number;
+    /** R6-02 个体决策字段：I1/I3 混入敌兵指派、I2 自由射击个体目标、I3 近战受击记录。 */
+    intruderFoe?: number;
+    freeAimId?: number;
+    meleeHitBy?: number;
+    meleeHitAt?: number;
     /** R5-01 扩展窗口（可选）：实体体型层级、理智值与主伤害通道。 */
     scaleTier?: ScaleTier;
     sanity?: number;
     maxSanity?: number;
     damageChannel?: DamageChannel;
+    /** 动作衔接与撞飞扩展接口（可选，不影响核心确定性数值）。 */
+    air?: number;
+    knockVx?: number;
+    knockVy?: number;
+    downUntil?: number;
+    presentUntil?: number;
+    lowerUntil?: number;
+    recoilUntil?: number;
+    commandUntil?: number;
 }
 export interface Company {
     objectiveParking?:import('./objectivePassage').ObjectiveParking;
@@ -88,6 +129,23 @@ export interface Company {
     losses:number;volleys:number;routs:number;charges:number;captures:number;wooded:boolean;rallies:number;kills: number; underFire: number; speed: number; colors: number; rallied: number;
     /** 逐连独立入场标志：true 表示正沿部署/入场轨行军，进入地图且收到命令或接敌即解除。 */
     entering?: boolean;
+    /** R6-02 自主决策与反射状态字段。 */
+    bayonet: BayonetState;
+    bayonetUntil: number;
+    bayonetSafeSince: number;
+    hitLog: HitLogEntry[];
+    officerDeadAt: number;
+    lastOrderTick: number;
+    holdPosition?: boolean;
+    closeVolleyAt: number;
+    artilleryDuckUntil: number;
+    artilleryThreatAt: number;
+    terrainSeekAt: number;
+    yieldState?: { origX: number; origY: number; origForm?: Formation; clearSince: number; active: boolean };
+    withdrawState?: { origX: number; origY: number; origOrder: Order; targetX: number; targetY: number; reason: string; active: boolean };
+    withdrawCooldownUntil?: number;
+    reflexPending?: { kind: string; readyAt: number; targetId: number; data?: Record<string, unknown> };
+    intruderHandlers?: Map<number, number[]>;
     /** R5-01 扩展窗口（可选）：数据驱动阵营 ID、体型、理智档案、伤害通道与海战舰体。 */
     factionId?: string;
     scaleTier?: ScaleTier;
@@ -110,8 +168,22 @@ export interface Battalion {
     smoke: number; initialAmmo: number;
     refusedLeft: boolean; refusedRight: boolean;
     firstChargeAt: number;
+    lastOrderTick: number;
+    holdPosition?: boolean;
+    terrainSeekAt: number;
+    withdrawState?: { origX: number; origY: number; origOrder: Order; targetX: number; targetY: number; reason: string; active: boolean };
+    withdrawCooldownUntil?: number;
+    reflexTargetOverride?: { companyId: number; battalionId: number; until: number };
+    losBlockedSince?: number;
+    sidestepGoal?: { x: number; y: number; until: number };
+    lastFiredTick?: number;
+    assaultStartedAt?: number;
 }
-export interface General { faction: Faction; name: string; title: string; trait: Trait; unit: Soldier | null; company: number; alive: boolean }
+export interface General {
+    faction: Faction; name: string; title: string; trait: Trait;
+    unit: Soldier | null; company: number; alive: boolean;
+    downAt: number; actingCommander: boolean; actingUnitId: number;
+}
 export interface Sample {tick:number; odds:number; eff:[number,number]; morale:[number,number]}
 export interface TurningPoint {tick:number; kind:"decisive"|"swing"; delta:number; from:number; to:number; causes:News[]}
 export interface News { odds:number; tick: number; text: string; faction: Faction | -1; x: number; y: number; weight: number }
