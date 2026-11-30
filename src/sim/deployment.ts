@@ -181,8 +181,11 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
         // R6-01 B2 大炮群：开局即把 >=50%（单连 100%，多连 >=60%）可用火炮集中在决定点战区
         let assigned=0;
         const totalGuns=guns.reduce((s,c)=>s+c.alive,0);
+        // 2. 其余炮兵：不把孤立炮连放在无步兵掩护的空战区（防 1200 规模因单炮连受损丢失整战区）
+        const activeInfSectorsPre = new Set(ownBats.map(b => b.sector));
         guns.forEach((c,i)=>{
-            const sector=guns.length===1?mainEffort:assigned<totalGuns*.60?mainEffort:feint;assigned+=c.alive;
+            let sector:Sector=guns.length===1?mainEffort:assigned<totalGuns*.60?mainEffort:feint;assigned+=c.alive;
+            if(!legacy && activeInfSectorsPre.size>0 && !activeInfSectorsPre.has(sector)) sector=mainEffort;
             const y=center(sector,l)+(i-(guns.length-1)/2)*160;add(c,frontX(y)-face*60,y,'battery','battery');
         });
     }else{
@@ -194,8 +197,13 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
         });
     }
     const wing=[...intel].filter(p=>p.sector!==1).sort((a,b)=>b.openness-a.openness)[0].sector;
+    const activeInfSectors=new Set(ownBats.map(b=>b.sector));
     horses.forEach((c,i)=>{
-        const sector=attacking?wing:i%2?2:0;
+        let sector:Sector=attacking?(mainEffort!==1?mainEffort:wing):(i%2?2:0);
+        // 避免在无步兵驻守的空战区孤零零放 1 队骑兵导致损失十几骑即触发失守该战区（1200 规模尤甚）
+        if(!legacy && activeInfSectors.size>0 && !activeInfSectors.has(sector)){
+            sector=activeInfSectors.has(mainEffort)?mainEffort:feint;
+        }
         const y=center(sector,l)+(i-(horses.length-1)/2)*140;
         add(c,frontX(y)-face*(attacking?470:660),y,'horse','diamond');
     });

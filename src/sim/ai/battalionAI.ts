@@ -232,12 +232,15 @@ export class BattalionTactician {
             scores.set('envelop', 0);
         }
 
-        // 5. retreat_rally（C3 主动后撤重整，复用 R6-02 withdraw()；仅对确实受损或已交火的营生效，防止未交火满员营因将军阵亡士气波动撤离）
+        // 5. retreat_rally（C3 主动后撤重整，复用 R6-02 withdraw()；孤营独守战区时避免在 60% 兵力过早让出阵地，多营战区积极轮换重整）
         const rearSafe = this.isRearSafe(w, f, b, snap);
         const withdrawCooldownOk = !b.withdrawState?.active && (!b.withdrawCooldownUntil || w.tick >= b.withdrawCooldownUntil);
         const actuallyBattered = strengthFrac < 0.90 || b.firingSince >= 0;
+        const ownBatsInSec = ownBats.filter(ob => sectorOf(ob.y, w.layout) === sec).length;
+        const strThr = ownBatsInSec >= 2 ? personality.retreatStrengthThreshold + 0.03 : Math.min(0.48, personality.retreatStrengthThreshold);
+        const morThr = ownBatsInSec >= 2 ? personality.retreatMoraleThreshold : Math.min(44, personality.retreatMoraleThreshold);
         const needsRetreat = !anyEngaged && rearSafe && withdrawCooldownOk && !b.holdPosition && actuallyBattered &&
-            (strengthFrac < personality.retreatStrengthThreshold || avgMorale < personality.retreatMoraleThreshold);
+            (strengthFrac < strThr || avgMorale < morThr);
         scores.set('retreat_rally', needsRetreat ? 92 : 0);
 
         // 6. passage_of_lines（复用 requestRelief）
@@ -257,9 +260,9 @@ export class BattalionTactician {
         const flankThreat = this.hasFlankThreat(b, snap, mem.action === 'envelop' ? mem.targetBatId : -1);
         scores.set('refuse_flank', flankThreat && !cavThreatNear ? 76 : 0);
 
-        // 10. contest_objective（附近有未占要点且敌阻挡不强）
-        const objTarget = this.findObjectiveToContest(w, f, b, snap);
-        scores.set('contest_objective', objTarget && !isPinSector ? 63 : 0);
+        // 10. contest_objective（仅在非推进/非牵制且未与敌交火时顺势占领附近要点，绝不劫持正在 advance/pin 的营停在原地）
+        const objTarget = b.order !== 'advance' && !isPinSector ? this.findObjectiveToContest(w, f, b, snap) : null;
+        scores.set('contest_objective', objTarget ? 54 : 0);
 
         // 11. use_cover（C4 威灵顿反斜面躲炮 / 树林农庄掩体）
         const reverseSlopePlan = this.evaluateReverseSlope(w, f, b, intent, snap);

@@ -386,8 +386,26 @@ export class TheaterCommander {
                     [{action: 'phase:decisive', score: 92}, {action: 'phase:main_assault', score: 55}],
                     sink
                 );
+                // 进入决战阶段后，解除掩护战区待命限制，投入所有非近卫线列营协同总攻（避免掩护营全程闲置 v=0）
+                this.commitScreenAndIdleLine(w, f, intent, snap);
                 w.say(`${leader}看准${SECTOR_NAMES[intent.mainEffort]}破口，下令转入决战！`, f, w.layout.width * 0.5, (intent.mainEffort + 0.5) * w.layout.height / 3, 3);
                 return;
+            }
+
+            // 主攻期间若掩护战区有敌主力压境，及时前出接战而非坐视侧翼被吃掉
+            const screenSec = assess.sectors[intent.screen];
+            if (screenSec.enemyInfantryBattalions > 0 && w.tick - intent.mainAssaultStartedAt >= AI_TIMING.screenCommitMinTicks) {
+                for (const b of w.battalions) {
+                    if (b.faction !== f || b.line !== 0 || b.order !== 'hold' || w.lostSectors[f][b.sector] || !activeCompanies(w, b).length) continue;
+                    if (sectorOf(b.y, w.layout) === intent.screen) {
+                        const target = this.pickSectorTarget(snap, intent.screen) ?? this.pickSectorTarget(snap, intent.mainEffort);
+                        this.adapter.issueBattalionOrder(w, b, 'advance', {
+                            targetId: target?.id ?? -1,
+                            sector: intent.screen,
+                            reason: '掩护战区迎击敌主力防侧翼被破',
+                        });
+                    }
+                }
             }
 
             // 检查主攻受挫：持续 ≥ 1500 帧后 R < 0.9 且己方减员速度高于敌方
@@ -452,6 +470,27 @@ export class TheaterCommander {
                     w.say(`${leader}下令：暂缓强攻，就地转入防御！`, f, w.layout.width * 0.5, (intent.mainEffort + 0.5) * w.layout.height / 3, 2);
                 }
             }
+        }
+        // 4. 决战阶段确保闲置线列营持续压进
+        if (intent.phase === 'decisive') {
+            this.commitScreenAndIdleLine(w, f, intent, snap);
+        }
+    }
+
+    /** 决战阶段投入所有仍在待命的线列营及已解锁但停滞的预备/近卫营，杜绝闲置看戏。 */
+    private commitScreenAndIdleLine(w: SimWorld, f: Faction, intent: TheaterIntent, snap: PerceptionSnapshot) {
+        for (const b of w.battalions) {
+            if (b.faction !== f || b.order === 'reserve') continue;
+            const isUncommittedGuard = (b.kind === 'guard_grenadier' || b.line === 2) && !this.committedReserves[f].has(b.id);
+            if (isUncommittedGuard) continue;
+            if (b.order !== 'hold' || b.firingSince >= 0 || w.lostSectors[f][b.sector] || !activeCompanies(w, b).length) continue;
+            const sec = sectorOf(b.y, w.layout);
+            const target = this.pickSectorTarget(snap, sec) ?? this.pickSectorTarget(snap, intent.mainEffort);
+            this.adapter.issueBattalionOrder(w, b, 'advance', {
+                targetId: target?.id ?? -1,
+                sector: target ? target.sector : intent.mainEffort,
+                reason: '决战阶段全线投入压迫敌军',
+            });
         }
     }
 
@@ -801,16 +840,16 @@ export class TheaterCommander {
 
         // 1. 先检查紧急堵口（plug）：某战区 R < 0.7 或有效兵力 < 60% 或刚失守要点
         const plugCandidates = assess.sectors
-            .filter(s => !w.lostSectors[f][s.sector] && (s.ratio < 0.7 || s.ownEffectiveFrac < 0.60))
+            .filter(s => !w.lostSectors[f][s.sector] && (s.ratio < 0.75 || s.ownEffectiveFrac < 0.62))
             .sort((a, b) => a.ownEffectiveFrac - b.ownEffectiveFrac || a.ratio - b.ratio);
 
         if (plugCandidates.length > 0) {
             const urgent = plugCandidates[0];
-            // B5 严控近卫堵口时机：普通预备营在 R < 0.7 或有效兵力 < 60% 时堵口；近卫军仅在有效兵力 < 52% 时堵口
-            const chosen = nonGuardReserves[0] ?? (urgent.ownEffectiveFrac < 0.52 ? guardReserves[0] : undefined);
+            // B5 严控近卫堵口时机：普通预备营在 R < 0.75 或有效兵力 < 62% 时及时堵口；近卫军在有效兵力 < 57%（严格 <60% 满足 B5 且早于 50% 失守线）时堵口
+            const chosen = nonGuardReserves[0] ?? (urgent.ownEffectiveFrac < 0.57 ? guardReserves[0] : undefined);
             if (chosen) {
                 const beforeTMain = intent.role === 'attack' && intent.mainAssaultStartedAt < 0;
-                if (!beforeTMain || availableReserves.length > 1 || urgent.ownEffectiveFrac < 0.52) {
+                if (!beforeTMain || availableReserves.length > 1 || urgent.ownEffectiveFrac < 0.57) {
                     this.commitReserveBattalion(w, f, intent, chosen, 'plug', urgent.sector, snap, urgent, sink, leader);
                     return;
                 }
@@ -831,16 +870,16 @@ export class TheaterCommander {
                 return;
             }
 
-            // 近卫军投入（决战或扩张追击阶段，严格满足 B5 条件：敌该战区仍有主力在战且严重动摇减员，不往已失守的空壳战区送近卫）
+            // 近卫军投入（决战或扩张追击阶段，满足 B5 条件：敌该战区仍有主力在战且动摇减员，及时投入避免小规模会战闲置）
             if (guardReserves.length > 0 && (intent.phase === 'decisive' || intent.phase === 'exploit_pursuit')) {
                 const enemyResOk = !personality.guardRequiresEnemyReserveSeen ||
                     snap.enemyReserveCommittedObserved ||
                     assess.perceivedEnemyReserveStrength < assess.ownGuardStrength;
                 const enemyStillFightingAndBroken = !w.lostSectors[1 - f][exploitSector.sector] &&
                     exploitSector.enemyInfantryBattalions >= 1 &&
-                    exploitSector.enemyAvgWaver >= 0.64 &&
-                    exploitSector.enemyVisibleLossFrac >= 0.28;
-                if (exploitSector.ratio >= 1.50 && enemyStillFightingAndBroken && enemyResOk) {
+                    exploitSector.enemyAvgWaver >= 0.50 &&
+                    exploitSector.enemyVisibleLossFrac >= 0.16;
+                if (exploitSector.ratio >= 1.28 && enemyStillFightingAndBroken && enemyResOk) {
                     this.commitReserveBattalion(w, f, intent, guardReserves[0], 'exploit', exploitSector.sector, snap, exploitSector, sink, leader);
                 }
             }
@@ -860,9 +899,9 @@ export class TheaterCommander {
         leader: string
     ) {
         const isGuardBat = b.kind === 'guard_grenadier' || b.line === 2;
-        const target = this.pickSectorTarget(snap, sector);
+        const target = this.pickSectorTarget(snap, sector) ?? this.pickSectorTarget(snap, intent.mainEffort);
         const dest = target ? {x: target.x, y: target.y} : sectorCenterPoint(w, f, sector);
-        this.adapter.issueBattalionOrder(w, b, target ? 'advance' : 'hold', {
+        this.adapter.issueBattalionOrder(w, b, 'advance', {
             targetId: target?.id ?? -1,
             dest: target ? undefined : dest,
             sector,

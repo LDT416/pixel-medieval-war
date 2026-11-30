@@ -161,7 +161,9 @@ export const AI_TIMING = {
     /** 火力准备至少持续的炮击检验时间（帧，待大炮群完成转向轰出准备齐射） */
     prepMinBombardTicks: 780,
     /** 火力准备后期先遣牵制营出击前置时间（帧，让牵制营在 T_main 附近准点建立有效射程对射） */
-    feintLeadTicks: 420,
+    feintLeadTicks: 300,
+    /** 主攻后掩护战区接敌前出的最短观察间隔（帧） */
+    screenCommitMinTicks: 360,
     /** 火力准备期等待决定点集结的最大延长帧数 */
     prepConcentrateWaitTicks: 1350,
     /** C6 震荡检测滑动窗口与单对动作最大允许来回切换次数 */

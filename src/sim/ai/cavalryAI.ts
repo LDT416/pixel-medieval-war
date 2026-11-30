@@ -97,7 +97,7 @@ export class CavalryCoordinator {
         // 统计当前总骑兵人数及已被占用的攻击配额（D2：仅当本方真正进入过 decisive 决战阶段后才解除 25% 预备骑兵硬约束；保留 35% 缓冲抵御战损波动）
         const totalRiders = cavs.reduce((s, c) => s + c.alive, 0);
         const beforeDecisive = intent.decisiveStartedAt < 0;
-        const minReserveRiders = beforeDecisive ? Math.ceil(totalRiders * 0.35) : 0;
+        const minReserveRiders = beforeDecisive ? Math.ceil(totalRiders * 0.28) : 0;
 
         // 先识别已经锁定在冲锋/冲击/追击/威慑/重整中的中队（统一计入同目标计数与预备队人数额度）
         const activeTargetCounts = new Map<string, number>();
@@ -157,7 +157,7 @@ export class CavalryCoordinator {
         }
 
         // 若因减员导致决战前预备骑兵不足 30%，将非接战状态的攻击骑兵召回 screen 保持 ≥25% 预备比例（D2）
-        const recallFloor = beforeDecisive ? Math.ceil(totalRiders * 0.30) : 0;
+        const recallFloor = beforeDecisive ? Math.ceil(totalRiders * 0.26) : 0;
         if (recallFloor > 0 && totalRiders - committedAttackRiders < recallFloor) {
             for (const c of activeNonContactAttackers) {
                 if (totalRiders - committedAttackRiders >= recallFloor) break;
@@ -175,7 +175,7 @@ export class CavalryCoordinator {
         // 从感知表分类敌目标（100% 信息诚实）
         const enemyCav = snap.companies.filter(pc => pc.visibleNow && !pc.routing && pc.isMounted && pc.approxAlive >= 5);
         const enemyGuns = snap.companies.filter(pc => pc.visibleNow && !pc.routing && pc.isArtillery && pc.approxAlive > 0);
-        const enemyRout = snap.companies.filter(pc => pc.visibleNow && pc.routing && pc.approxAlive >= 5);
+        const enemyRout = snap.companies.filter(pc => pc.routing && pc.approxAlive >= 5);
         const enemyFoot = snap.companies.filter(pc => pc.visibleNow && !pc.routing && pc.isInfantry && pc.approxAlive >= 5);
         const unguardedGuns = enemyGuns.filter(g => !inWoods(g.x, g.y, 20) && !enemyFoot.some(ef => dist(ef, g) <= 400));
         const enemySectorLost = w.lostSectors[1 - f].some(Boolean);
