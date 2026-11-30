@@ -1,31 +1,13 @@
 /**
- * R6-01 / R6-02 统一可解释 AI 决策日志结构与写入函数。
- * 兼容 L1（总司令）、L2（营/骑/炮战术官）、L3（连/个体反射）。
+ * R6-01 / R6-02 统一可解释 AI 决策日志助手。
+ * 直接复用 src/sim/arenaTypes.ts 中的 AiLogEntry 与 SimWorld.aiLog，不重复定义冲突类型。
  */
-import type {Faction} from '../arenaTypes';
+import type {AiLogEntry} from '../arenaTypes';
 
-export type AiLogLevel = 'L1' | 'L2' | 'L3';
-export type AiLogReasonType = 'condition' | 'patience' | 'emergency' | 'reflex';
-export type AiLogUnitKind = 'army' | 'battalion' | 'company' | 'soldier';
-
-export interface AiScoreOption {
-    action: string;
-    score: number;
-}
-
-export interface AiLogEntry {
-    tick: number;
-    faction: Faction;
-    level: AiLogLevel;
-    unitKind: AiLogUnitKind;
-    unitId: number;
-    action: string;
-    score: number;
-    top3: AiScoreOption[];
-    reasonType: AiLogReasonType;
-    reason: string;
-    data: Record<string, number | string | boolean | null>;
-}
+export type {AiLogEntry};
+export type AiLogLevel = AiLogEntry['level'];
+export type AiLogReasonType = AiLogEntry['reasonType'];
+export type AiScoreOption = {action: string; score: number};
 
 export interface AiLogSink {
     aiLog?: AiLogEntry[];

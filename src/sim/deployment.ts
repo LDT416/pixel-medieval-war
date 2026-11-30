@@ -102,10 +102,19 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
         const widths=bats.map(b=>batHalfWidth(b)*2);
         const gap=90;
         if(spreadSectors && bats.length>=2){
-            // 多营跨战区覆盖左翼、中央、右翼，杜绝空战区被骑兵速推；同战区内营间留 90px（60～120px）间隔
+            // 攻方按拿破仑原则偏向决定点集中优势兵力，同时保证牵制与掩护各至少有 1 营防空虚；守方均衡覆盖三战区
             const perSector:[typeof ownBats,typeof ownBats,typeof ownBats]=[[],[],[]];
             const order:[Sector,Sector,Sector]=[mainEffort,feint,other];
-            bats.forEach((b,i)=>perSector[order[(i+sectorOffset)%3]].push(b));
+            if(attacking && role==='front'){
+                const pattern:[Sector,Sector,Sector,Sector,Sector]=[mainEffort,feint,other,mainEffort,mainEffort];
+                bats.forEach((b,i)=>perSector[pattern[i%pattern.length]].push(b));
+            }else if(attacking && role==='reserve'){
+                // 二线预备营优先配置在决定点后方，支撑主攻集中（B1）与随时堵口
+                const pattern:[Sector,Sector,Sector]=[mainEffort,mainEffort,feint];
+                bats.forEach((b,i)=>perSector[pattern[i%pattern.length]].push(b));
+            }else{
+                bats.forEach((b,i)=>perSector[order[(i+sectorOffset)%3]].push(b));
+            }
             for(const sec of [0,1,2] as const){
                 const group=perSector[sec];
                 if(!group.length)continue;
@@ -154,10 +163,11 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
         });
     }
     if(attacking){
+        // R6-01 B2 大炮群：开局即把 >=50%（单连 100%，多连 >=60%）可用火炮集中在决定点战区
         let assigned=0;
         const totalGuns=guns.reduce((s,c)=>s+c.alive,0);
         guns.forEach((c,i)=>{
-            const sector=guns.length===1?1:assigned<totalGuns*.60?mainEffort:feint;assigned+=c.alive;
+            const sector=guns.length===1?mainEffort:assigned<totalGuns*.60?mainEffort:feint;assigned+=c.alive;
             const y=center(sector,l)+(i-(guns.length-1)/2)*160;add(c,frontX(y)-face*60,y,'battery','battery');
         });
     }else{

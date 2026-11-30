@@ -15,6 +15,7 @@ import {dist, gunRange} from '../combat';
 import {activeCompanies} from '../battalion';
 import type {SimWorld} from '../world';
 import {recordAiLog, type AiLogSink, type AiScoreOption} from './aiLog';
+import {getCommanderPos, issueGeneralBattalionOrder, issueGeneralCompanyOrder} from './commandChain';
 import type {PerceptionSnapshot} from './perception';
 import {assessBattlefield, computeBattalionWaver, SECTORS, type BattleAssessment} from './assessment';
 import {
@@ -40,8 +41,7 @@ export interface L1OrderOptions {
 
 /**
  * L1 总司令命令出口适配器。
- * 默认通过传令兵队列 w.logistics.dispatch 下发（绝不直接写 .order/.homeX/.homeY），
- * 与 R6-02 合入后只需替换为 commandChain.issueL1Order 即可满足 bypassed === 0。
+ * 默认严格通过 R6-02 commandChain（口头 / 传令兵 / 待下达队列）下发，确保 w.commandChain.bypassed === 0。
  */
 export interface L1OrderAdapter {
     issueBattalionOrder(w: SimWorld, b: Battalion, order: Order, opts?: L1OrderOptions): number;
@@ -50,17 +50,22 @@ export interface L1OrderAdapter {
 
 export const defaultL1OrderAdapter: L1OrderAdapter = {
     issueBattalionOrder(w, b, order, opts) {
-        const comps = activeCompanies(w, b);
-        if (!comps.length) return -1;
-        let lastId = -1;
-        for (const c of comps) {
-            const id = w.logistics.dispatch(w, c, order, opts?.targetId ?? -1, opts?.dest);
-            if (id >= 0) lastId = id;
-        }
-        return lastId;
+        const res = issueGeneralBattalionOrder(w, b, order, {
+            target: opts?.targetId ?? -1,
+            point: opts?.dest,
+            holdPosition: opts?.standFast,
+            reason: opts?.reason,
+        });
+        return res === 'skipped' ? -1 : 1;
     },
     issueCompanyOrder(w, c, order, opts) {
-        return w.logistics.dispatch(w, c, order, opts?.targetId ?? -1, opts?.dest);
+        const res = issueGeneralCompanyOrder(w, c, order, {
+            target: opts?.targetId ?? -1,
+            point: opts?.dest,
+            holdPosition: opts?.standFast,
+            reason: opts?.reason,
+        });
+        return res === 'skipped' ? -1 : 1;
     },
 };
 
@@ -115,12 +120,20 @@ export class TheaterCommander {
         return triggered;
     }
 
-    /** L1 入口：每 300 帧或遇重大事件触发。 */
+    /** L1 入口：每 300 帧或遇重大事件触发。将军阵亡空窗期内不下达任何 L1 命令（R6-02 S14）。 */
     evaluate(w: SimWorld, f: Faction, snap: PerceptionSnapshot, force = false): TheaterIntent {
         const sink = w as unknown as AiLogSink;
+        const cmd = getCommanderPos(w, f);
+        let intent = this.intents[f];
+        if (!cmd || !cmd.active) {
+            if (intent) return intent;
+            intent = createTheaterIntent(f, w.posture[f] === 'attack' ? 'attack' : 'defend', w.plans[f].mainEffort, w.plans[f].feint, ([0, 1, 2] as const).find(s => s !== w.plans[f].mainEffort && s !== w.plans[f].feint) ?? 2);
+            this.intents[f] = intent;
+            return intent;
+        }
+
         const assess = assessBattlefield(w, f, snap);
         const major = this.hasMajorEvent(w, f, snap);
-        let intent = this.intents[f];
 
         if (!intent) {
             intent = this.initIntent(w, f, assess);
@@ -145,6 +158,12 @@ export class TheaterCommander {
             this.stepAttacker(w, f, intent, snap, assess, sink);
         } else {
             this.stepDefender(w, f, intent, snap, assess, sink);
+        }
+
+        // 同步主攻与牵制方向到 w.plans[f]，供 R6-02 generalAI.ts 跑位权重协同
+        if (w.plans?.[f]) {
+            w.plans[f].mainEffort = intent.mainEffort;
+            w.plans[f].feint = intent.feint;
         }
 
         this.updateArtilleryFocus(w, f, intent, snap, assess);
@@ -672,13 +691,15 @@ export class TheaterCommander {
         const personality = getPersonality(w.generals[f].trait);
         const leader = w.generals[f].alive ? w.generals[f].title + w.generals[f].name : '代理指挥官';
 
-        const availableReserves = w.battalions.filter(b =>
-            b.faction === f &&
-            (b.order === 'reserve' || (b.line === 2 && b.order === 'hold')) &&
-            !this.committedReserves[f].has(b.id) &&
-            !w.lostSectors[f][b.sector] &&
-            activeCompanies(w, b).length > 0
-        );
+        const availableReserves = w.battalions.filter(b => {
+            if (b.faction !== f || (b.order !== 'reserve' && !(b.line === 2 && b.order === 'hold'))) return false;
+            if (this.committedReserves[f].has(b.id) || w.lostSectors[f][b.sector] || !activeCompanies(w, b).length) return false;
+            // 保护已有待下达/在途命令的预备营，避免重复发令覆盖指挥链（如 S13）
+            if (w.commandChain.queued.some(q => q.unitKind === 'battalion' && q.unitId === b.id)) return false;
+            if (w.commandChain.verbal.some(v => v.unitKind === 'battalion' && v.unitId === b.id)) return false;
+            if (w.logistics.couriers.some(m => m.battalionId === b.id)) return false;
+            return true;
+        });
         if (!availableReserves.length) return;
 
         const nonGuardReserves = availableReserves.filter(b => b.kind !== 'guard_grenadier' && b.line !== 2);

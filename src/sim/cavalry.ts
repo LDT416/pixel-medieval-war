@@ -204,12 +204,12 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
         return {gx, gy, speed: smoothToward(PACE.horseWalk * 1.15 * mult)};
     }
 
-    // 3. 追击阶段（C1）：目标溃散后追击至多 1200px（骠骑 1800px）或 300 tick
+    // 3. 追击阶段（C1 / R6-01 D3）：目标溃散后追击至多 2000px、入林或 360 tick 即返回重整
     if (c.chargePhase === 'pursue') {
-        const maxDist = c.variant === 'hussar' ? 1800 : 1200;
+        const maxDist = 2000;
         const traveled = Math.hypot(c.x - c.pursueStartX, c.y - c.pursueStartY);
         const elapsed = w.tick - c.pursueStartTick;
-        if (!t || t.alive <= 0 || t.status === 'gone' || traveled >= maxDist || elapsed >= 300) {
+        if (!t || t.alive <= 0 || t.status === 'gone' || inWoods(t.x, t.y, 15) || traveled >= maxDist || elapsed >= 360) {
             enterCavalryRally(w, c, true);
             return {gx: c.homeX, gy: c.homeY, speed: smoothToward(PACE.horseTrot * mult)};
         }
@@ -362,192 +362,9 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
 }
 
 /**
- * 任务书 14 D 节：骑兵 6 种战术任务评估（每 30 tick 调用，去掉 60% 跳过概率）。
- * 1. 反冲锋(counter) 2. 侧翼打击(flank) 3. 追击(pursue) 4. 威慑(threaten) 5. 夺炮(battery) 6. 掩护侧翼(screen)
+ * 骑兵 AI 已迁移至 src/sim/ai/cavalryAI.ts（R6-01 第 7.1 节统一分配）。
+ * 此处保留薄壳转发，冻结基线副本位于 src/sim/ai/baselineDirector.ts。
  */
-export function evaluateCavalryAI(w: SimWorld, f: Faction, own: Company[], seen: Company[]) {
-    if (w.controller[f] !== 'ai') return;
-    const face = f ? -1 : 1;
-    const attack = w.posture[f] === 'attack';
-    const readyAt = attack ? w.director.cannonadeEnd[f] + 60 : w.deployEnd + 180;
-    if (w.tick < readyAt) return;
-
-    const cavs = own.filter(c => isMounted(c) && c.line !== 5 && c.status !== 'rout' && c.status !== 'gone' && c.alive >= 4);
-    if (!cavs.length) return;
-
-    // 己方主力战线位置（用于掩护侧翼巡逻）
-    const frontFoot = own.filter(c => (isLineTroop(c) || isGuard(c)) && c.line <= 1 && c.status !== 'rout');
-    const frontX = frontFoot.length ? frontFoot.reduce((s, c) => s + c.x, 0) / frontFoot.length : WIDTH * 0.5 - face * 1000;
-    const minFootY = frontFoot.length ? Math.min(...frontFoot.map(c => c.y)) : HEIGHT * 0.3;
-    const maxFootY = frontFoot.length ? Math.max(...frontFoot.map(c => c.y)) : HEIGHT * 0.7;
-
-    // 预分类可见敌军，消除三层嵌套循环（保持完全等价的确定性结果）
-    const enemyCav: Company[] = [];
-    const enemyGuns: Company[] = [];
-    const enemyRout: Company[] = [];
-    const enemyFootGuard: Company[] = [];
-    const enemyCover: Company[] = [];
-    for (const o of seen) {
-        if (o.faction === f || o.status === 'gone') continue;
-        if (o.status === 'rout') {
-            if (o.alive >= 3 && o.line !== 5) enemyRout.push(o);
-            continue;
-        }
-        if (isMounted(o)) {
-            if (o.line !== 5 && o.alive >= 3) enemyCav.push(o);
-            if (o.alive >= 6) enemyCover.push(o);
-        } else if (isArtillery(o)) {
-            if (o.alive > 0 && o.members.some(g => g.hp > 0 && g.crew > 0)) enemyGuns.push(o);
-        } else if (isLineTroop(o) || isGuard(o)) {
-            if (o.alive >= 6) {
-                enemyFootGuard.push(o);
-                if (o.line === 1 && o.firingSince < 0) enemyCover.push(o);
-            }
-        }
-    }
-    const enemyBats = w.battalions.filter(eb => eb.faction !== f).map(eb => ({ eb, comps: activeCompanies(w, eb) })).filter(x => x.comps.length > 0);
-    // 预筛未受步兵掩护的敌炮兵连
-    const unguardedGuns = enemyGuns.filter(g => !inWoods(g.x, g.y, 20) && !enemyFootGuard.some(p => dist(p, g) <= 400));
-
-    let leftScreenIdx = 0;
-    let rightScreenIdx = 0;
-    const assignScreenSlot = (c: Company) => {
-        const wing = c.id % 2 ? 1 : -1;
-        const idx = wing < 0 ? leftScreenIdx++ : rightScreenIdx++;
-        const row = idx % 2;
-        const col = Math.floor(idx / 2);
-        const offsetOut = 640 + row * 280 + col * 90;
-        const underFireBack = c.hitLog.length >= 2 ? 320 : 0;
-        const patrolX = Math.max(220, Math.min(WIDTH - 220, frontX - face * (260 + underFireBack + col * 260 + row * 90)));
-        const patrolY = wing < 0
-            ? Math.max(220, minFootY - offsetOut)
-            : Math.min(HEIGHT - 220, maxFootY + offsetOut);
-        w.applyAiIntent(c, {homeX: patrolX, homeY: patrolY});
-    };
-
-    for (const c of cavs) {
-        // 冲锋、追击、重整中或处于 1800 tick 休息期不接新攻击任务
-        if (c.chargePhase === 'rally' || c.order === 'rally' || c.chargePhase === 'pursue' || c.chargePhase === 'impact') continue;
-        if (c.order === 'charge' && (c.chargePhase === 'gallop' || c.chargePhase === 'charge')) continue;
-        if (w.tick < c.restUntil) {
-            // 休息期在独立梯次护翼位慢步休整，不扎堆重叠
-            c.cavTask = 'screen';
-            assignScreenSlot(c);
-            continue;
-        }
-        // 正在执行威慑且尚未到时间，检查是否有紧急反冲锋，否则继续威慑
-        const busyThreaten = c.cavTask === 'threaten' && c.threatenTarget >= 0;
-
-        let bestTask: CavalryTask = 'screen';
-        let bestScore = 0;
-        let bestTarget: Company | null = null;
-        let bestWaypoint: {x: number; y: number} | null = null;
-
-        // ---- 1. 反冲锋（counter）：敌骑兵 <= 1200px 且朝己方移动 ----
-        for (const o of enemyCav) {
-            const d = dist(c, o);
-            if (d > 1200) continue;
-            const sp = Math.hypot(o.vx, o.vy);
-            const approaching = sp > 10 && ((c.x - o.x) * o.vx + (c.y - o.y) * o.vy) > 0;
-            const towardLine = sp > 10 && ((frontX - o.x) * o.vx) > 0;
-            if (approaching || towardLine || o.order === 'charge') {
-                const score = 4.2 - d / 1400;
-                if (score > bestScore) { bestScore = score; bestTask = 'counter'; bestTarget = o; bestWaypoint = null; }
-            }
-        }
-        if (busyThreaten && bestTask !== 'counter') continue;
-
-        // ---- 2. 夺炮（battery）：敌炮兵连 400px 内无步兵掩护 ----
-        for (const o of unguardedGuns) {
-            const d = dist(c, o);
-            if (d > 2600) continue;
-            const score = 3.4 - d / 2600;
-            if (score > bestScore) { bestScore = score; bestTask = 'battery'; bestTarget = o; bestWaypoint = null; }
-        }
-
-        // ---- 3. 追击（pursue）：敌部队溃散且距离 <= 2000px ----
-        for (const o of enemyRout) {
-            const d = dist(c, o);
-            if (d > 2000 || inWoods(o.x, o.y, 20)) continue;
-            const score = 3.1 - d / 2200 + (c.variant === 'hussar' ? 0.5 : 0);
-            if (score > bestScore) { bestScore = score; bestTask = 'pursue'; bestTarget = o; bestWaypoint = null; }
-        }
-
-        // ---- 4. 侧翼打击（flank）：敌步兵营正在对射且侧翼/后方 1500px 内无掩护 ----
-        for (const { eb, comps: eComps } of enemyBats) {
-            const dueling = eb.firingSince >= 0 || eb.stoppedAt >= 0;
-            if (!dueling) continue;
-            const dBat = dist(c, eb);
-            if (dBat > 3200) continue;
-            const endComp = dist(c, eComps[0]) <= dist(c, eComps[eComps.length - 1]) ? eComps[0] : eComps[eComps.length - 1];
-            if (inWoods(endComp.x, endComp.y, 25) || inRect(layout.farm, endComp.x, endComp.y, 35)) continue;
-            if (endComp.formation === 'square' && endComp.formUntil <= w.tick) continue;
-            const tx = -eb.hy, ty = eb.hx;
-            const sideSign = ((c.x - eb.x) * tx + (c.y - eb.y) * ty) >= 0 ? 1 : -1;
-            const flankPt = {
-                x: Math.max(160, Math.min(WIDTH - 160, endComp.x + tx * sideSign * 420 - eb.hx * 220)),
-                y: Math.max(160, Math.min(HEIGHT - 160, endComp.y + ty * sideSign * 420 - eb.hy * 220))
-            };
-            const covered = enemyCover.some(p => p.battalion !== eb.id && dist(p, flankPt) < 1500);
-            if (!covered) {
-                const score = 3.6 - dBat / 3400;
-                if (score > bestScore) {
-                    bestScore = score; bestTask = 'flank'; bestTarget = endComp;
-                    const curArc = impactDirectionMult(c, endComp).arc;
-                    bestWaypoint = curArc === 'front' ? flankPt : null;
-                }
-            }
-        }
-
-        // ---- 5. 威慑（threaten）：仅当 >=2 支己方骑兵协同在场且处于冷却外时才执行多骑协同逼阵，防止单骑上前罚站再后退往复踱步 ----
-        if (w.tick >= c.assaultReady && cavs.length >= 2) {
-            for (const { eb, comps: eComps } of enemyBats) {
-                if (eb.firingSince >= 0) continue;
-                const lead = eComps[Math.floor(eComps.length / 2)];
-                if (lead.formation === 'square') continue;
-                const d = dist(c, lead);
-                if (d > 1800 || d < 420) continue;
-                if (inWoods(lead.x, lead.y, 30) || inRect(layout.farm, lead.x, lead.y, 40)) continue;
-                const coCav = cavs.some(other => other !== c && dist(other, lead) < 1800);
-                if (!coCav) continue;
-                const score = 2.15 - d / 2600;
-                if (score > bestScore) { bestScore = score; bestTask = 'threaten'; bestTarget = lead; bestWaypoint = null; }
-            }
-        }
-
-        // 如果已经在冲锋同一个目标，避免反复打断
-        if (c.order === 'charge' && c.forced >= 0 && bestTarget && bestTarget.id === c.forced) continue;
-
-        if (bestTask !== 'screen' && bestTarget && bestScore > 0.8) {
-            c.cavTask = bestTask;
-            w.cavalryTaskCounts[bestTask] = (w.cavalryTaskCounts[bestTask] ?? 0) + 1;
-            if (bestTask === 'threaten') {
-                w.applyAiIntent(c, {order: 'hold'});
-                c.chargePhase = 'idle';
-                c.threatenTarget = bestTarget.id;
-                c.threatenUntil = 0;
-                c.flankWaypoint = null;
-                if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
-            } else {
-                w.applyAiIntent(c, {order: 'charge', forced: bestTarget.id});
-                c.flankWaypoint = bestWaypoint;
-                c.threatenTarget = -1;
-                c.chargePhase = c.formation === 'diamond' && c.formUntil <= w.tick
-                    ? (dist(c, bestTarget) > 1200 ? 'walk' : dist(c, bestTarget) > 500 ? 'trot' : 'gallop')
-                    : 'form';
-                if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
-                if (bestTask === 'counter') w.say(`${c.name}迎击敌骑，发起反冲锋！`, f, c.x, c.y, 2);
-                else if (bestTask === 'flank') w.say(`${c.name}迂回侧翼，向${bestTarget.name}发起冲锋！`, f, c.x, c.y, 2);
-                else if (bestTask === 'battery') w.say(`${c.name}直扑敌炮兵阵地！`, f, c.x, c.y, 2);
-            }
-        } else {
-            // ---- 6. 掩护侧翼（screen）：按队分配独立梯次护翼位，随主力战线平滑前推，消除扎堆推挤与往返踱步 ----
-            c.cavTask = 'screen';
-            w.cavalryTaskCounts.screen = (w.cavalryTaskCounts.screen ?? 0) + 1;
-            w.applyAiIntent(c, {order: 'hold'});
-            c.chargePhase = 'idle';
-            c.flankWaypoint = null;
-            assignScreenSlot(c);
-        }
-    }
+export function evaluateCavalryAI(w: SimWorld, f: Faction, _own?: Company[], _seen?: Company[]) {
+    w.director.evaluateCavalry(w, f);
 }

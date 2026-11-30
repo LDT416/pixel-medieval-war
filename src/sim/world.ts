@@ -24,6 +24,7 @@ import { SpatialHash } from './spatialHash';
 import { Director } from './aiDirector';
 import { LegacyDirector } from './legacyDirector';
 import { BaselineDirector } from './ai/baselineDirector';
+import type { TheaterIntent } from './ai/blackboard';
 import { prepareDeployment, marchDeployment, finishAllDeployments, type BattlePlan } from './deployment';
 import { CampaignLogistics } from './campaignLogistics';
 import { CampaignObjectives } from './campaignObjectives';
@@ -191,6 +192,7 @@ export class SimWorld {
     timeline:Sample[]=[];turningPoints:TurningPoint[]=[];
     units: Soldier[] = []; companies: Company[] = []; battalions: Battalion[] = []; generals: General[] = []; news: News[] = [];
     aiLog: AiLogEntry[] = [];
+    theaterIntent: [TheaterIntent | null, TheaterIntent | null] = [null, null];
     commandChain: CommandChainState = createCommandChainState();
     commandModel: CommandModel = { ai: 'courier', player: 'instant' };
     readonly volleyShooters:Soldier[]=[];
@@ -277,11 +279,6 @@ export class SimWorld {
         this.plans=prepareDeployment(this);
         this.crowd.step(this);
         this.director.reset(this);
-        if (this.weather === 'fog') {
-            for (const f of [0, 1] as const) {
-                this.director.cannonadeEnd[f] = Math.min(this.director.cannonadeEnd[f], this.deployEnd + 300);
-            }
-        }
         if(this.legacySide!==null){
             const next=this.rng.state;
             this.legacy=new LegacyDirector();this.legacy.reset(this);
@@ -624,7 +621,7 @@ export class SimWorld {
         }
         if (this.tick > this.deployEnd && this.winner === null) {
             for (const f of [0, 1] as const) {
-                if (this.controller[f] === 'ai' && this.legacySide !== f) updateGeneralAI(this, f);
+                if (this.controller[f] === 'ai' && this.legacySide !== f && this.baselineSide !== f) updateGeneralAI(this, f);
             }
         }
         if(profile)phaseStart=recordPhase(profile,'director',phaseStart);

@@ -1,103 +1,99 @@
-import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted} from './units/abilities';
-import type { Company, Faction } from './arenaTypes';
-import type { SimWorld } from './world';
-import { WIDTH } from './maps';
-import { CommandPlan } from './commandPlan';
-import { activeCompanies } from './battalion';
-import { evaluateCavalryAI } from './cavalry';
-import { getCommanderPos, issueGeneralBattalionOrder, issueGeneralCompanyOrder } from './ai/commandChain';
+/**
+ * R6-01 薄壳总司令 Director：串联三层拿破仑式 AI 架构（感知 → L1 总司令 → L2 步/骑/炮战术官）。
+ *
+ * 硬约束：
+ * - A1 无闹钟：零 w.tick > / >= / < 数字 或 deployEnd + 数字 触发。
+ * - C5 冲锋决策唯一：独立连与营级冲锋全部经 src/sim/ai/assault.ts。
+ * - E1/E3 信息诚实：不直接读取敌方 morale / ammo 等不可观测字段。
+ * - R6-02 传令链：L1 命令全部经 commandChain.ts，将军阵亡空窗期不发 L1 命令。
+ */
+import {guard as isGuard, lineTroop as isLineTroop} from './units/abilities';
+import type {Faction} from './arenaTypes';
+import type {SimWorld} from './world';
+import {sectorOf} from './maps';
+import {CommandPlan} from './commandPlan';
+import {ArmyPerception} from './ai/perception';
+import {TheaterCommander} from './ai/theater';
+import {BattalionTactician} from './ai/battalionAI';
+import {CavalryCoordinator} from './ai/cavalryAI';
+import {ArtilleryTactician} from './ai/artilleryAI';
+import {evaluateCompanyAssault, executeCompanyAssault} from './ai/assault';
 
-const CANNONADE = { aggressive: 330, cunning: 560, steadfast: 650, cautious: 900 };
-const ASSAULT = { aggressive: 58, cunning: 50, steadfast: 44, cautious: 36 };
-const EAGER = { aggressive: 1, cunning: 1.1, steadfast: 1.7, cautious: 1.9 };
-
-/** 两军各自的“总司令”：决定炮火准备多久、何时全线推进、骑兵何时出击、近卫军何时押上。 */
 export class Director {
-    readonly plan=new CommandPlan();
-    cannonadeEnd: [number, number] = [0, 0];
-    secondWave: [number, number] = [0, 0];
+    readonly plan = new CommandPlan();
+    readonly perception = new ArmyPerception();
+    readonly theater = new TheaterCommander();
+    readonly battalionAI = new BattalionTactician();
+    readonly cavalryAI = new CavalryCoordinator();
+    readonly artilleryAI = new ArtilleryTactician();
+
+    /** 与 strategy.ts 炮兵前移兼容：由真实阶段切换写入，不再使用固定时间闹钟。 */
+    cannonadeEnd: [number, number] = [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER];
     advanced: [boolean, boolean] = [false, false];
+
     reset(w: SimWorld) {
         this.plan.reset();
+        this.perception.reset();
+        this.theater.reset();
+        this.battalionAI.reset();
+        this.cavalryAI.reset();
+        this.artilleryAI.reset();
         for (const f of [0, 1] as const) {
-            const trait = w.generals[f].trait;
-            this.cannonadeEnd[f] = w.posture[f] === 'attack' ? w.deployEnd+CANNONADE[trait] + w.rng.int(0, 240) : 0;
-            this.secondWave[f] = 0;
-            this.advanced[f]=false;
+            this.cannonadeEnd[f] = w.posture[f] === 'attack' ? Number.MAX_SAFE_INTEGER : 0;
+            this.advanced[f] = false;
+            w.theaterIntent[f] = null;
         }
     }
+
+    isBattalionEnveloping(battalionId: number): boolean {
+        return this.battalionAI.isEnveloping(battalionId);
+    }
+
+    evaluateCavalry(w: SimWorld, f: Faction) {
+        const intent = this.theater.getIntent(f);
+        if (!intent) return;
+        const snap = this.perception.get(f);
+        this.cavalryAI.evaluate(w, f, intent, snap);
+    }
+
     update(w: SimWorld) {
-        for (const f of [0, 1] as const) if (w.controller[f] === 'ai' && !w.broken[f] && w.legacySide!==f && w.baselineSide!==f){
-            // 将军阵亡空窗期内不得下达任何 L1 命令（已在路上的传令兵照常送达）
-            const cmd = getCommanderPos(w, f);
-            if (!cmd || !cmd.active) continue;
-            if((w.tick-w.deployEnd-1)%300===0)this.plan.review(w,f);
-            this.army(w,f);
-        }
-    }
-    private army(w: SimWorld, f: Faction) {
-        const g = w.generals[f], attack = w.posture[f] === 'attack';
-        const own = w.companies.filter(c => c.faction === f && c.alive>0 && c.status !== 'gone' && !w.logistics.isCommitted(c) && !w.lostSectors[f][c.sector]);
-        const seen=w.sight.visibleToArmy(w,f);
-        const plan=w.plans[f];
-        const free=(c:Company)=>!this.plan.assigned(c,w.tick) && !plan.reserve.includes(c.id);
-        const leader = g.alive ? g.title + g.name : '代理指挥官';
-        // ---- 全线推进（严格经指挥链：口头/传令兵/待下达队列，严禁直接生效） ----
-        const issueBattalionOrder = (b: typeof w.battalions[number], order: 'advance' | 'hold' | 'assault', target = -1) => {
-            issueGeneralBattalionOrder(w, b, order, { target });
-        };
-        if (attack && !this.advanced[f] && w.tick >= this.cannonadeEnd[f]) {
-            this.advanced[f] = true; this.secondWave[f] = w.tick + 1800;
-            let x = 0, y = 0, n = 0;
-            for (const b of w.battalions) if (b.faction === f && b.line === 0 && !w.lostSectors[f][b.sector]) {
-                issueBattalionOrder(b, 'advance'); x += b.x; y += b.y; n++;
+        for (const f of [0, 1] as const) {
+            if (w.controller[f] !== 'ai' || w.broken[f] || w.legacySide === f || w.baselineSide === f) continue;
+
+            // 1. 感知更新（E1 信息诚实唯一入口）
+            const snap = this.perception.update(w, f);
+
+            // 2. L1 总司令评估（写黑板 TheaterIntent，将军级命令经 R6-02 commandChain 传令兵下发）
+            const intent = this.theater.evaluate(w, f, snap);
+            w.theaterIntent[f] = intent;
+
+            // 同步炮兵前移所需的阶段标志（非闹钟，完全跟随真实阶段）
+            const enteredMain = intent.phase === 'main_assault' || intent.phase === 'decisive' ||
+                intent.phase === 'exploit_pursuit' || intent.phase === 'counterattack';
+            if (enteredMain && !this.advanced[f]) {
+                this.advanced[f] = true;
+                this.cannonadeEnd[f] = w.tick;
             }
-            for (const c of own) if (c.battalion < 0 && c.line === 0 && free(c)) { issueGeneralCompanyOrder(w, c, 'advance'); x += c.x; y += c.y; n++; }
-            w.say(`${leader}下令：全线推进！`, f, n ? x / n : WIDTH / 2, n ? y / n : 1600, 2);
-        }
-        if (this.secondWave[f] && w.tick >= this.secondWave[f]) {
-            this.secondWave[f] = 0;
-            for (const b of w.battalions) if (b.faction === f && b.line === 1 && (b.order === 'hold' || b.order === 'reserve') && !w.lostSectors[f][b.sector]) {
-                issueBattalionOrder(b, 'advance');
-            }
-            for (const c of own) if (c.battalion < 0 && c.line === 1 && (c.order === 'hold' || c.order === 'reserve') && free(c)) issueGeneralCompanyOrder(w, c, 'advance');
-        }
-        // 梯次投入：二线营在中盘投入，近卫营与翼侧未交火营在深盘投入总攻
-        if (w.tick > w.deployEnd + 2700 && w.tick % 240 === 1) {
-            const anyFrontEngaged = w.battalions.some(b => b.faction === f && b.firingSince >= 0);
-            if (anyFrontEngaged || w.tick > w.deployEnd + 4500) {
-                for (const b of w.battalions) if (b.faction === f && !w.lostSectors[f][b.sector]) {
-                    const dueLine1 = b.line === 1 && (b.order === 'reserve' || b.order === 'hold');
-                    const dueGuard = b.line === 2 && w.tick > w.deployEnd + 4800 && (b.order === 'reserve' || b.order === 'hold');
-                    const dueIdleFront = b.line === 0 && b.order === 'hold' && b.firstVolleyCount === 0 && w.tick > w.deployEnd + 3600;
-                    if (!dueLine1 && !dueGuard && !dueIdleFront) continue;
-                    const comps = activeCompanies(w, b);
-                    if (comps.length && comps.reduce((s, c) => s + c.morale, 0) / comps.length > 46) {
-                        issueBattalionOrder(b, 'advance');
-                        if (b.line === 2) w.say(`${leader}投入${b.name}参加总攻！`, f, b.x, b.y, 2);
-                    }
+
+            // 3. L2 步兵营战术官（含冲锋 assault.ts、包抄 envelop、后撤重整 withdraw()、反斜面 use_cover）
+            this.battalionAI.updateFaction(w, f, intent, snap);
+
+            // 4. L2 独立步兵连冲锋评估（统一走 assault.ts）
+            if (!w.noAssault[f]) {
+                for (const c of w.companies) {
+                    if (c.faction !== f || c.battalion >= 0 || c.alive <= 0 || c.status !== 'steady') continue;
+                    if (!isLineTroop(c) && !isGuard(c)) continue;
+                    const isPin = intent.role === 'attack' && sectorOf(c.y, w.layout) === intent.feint && intent.phase === 'main_assault';
+                    const ev = evaluateCompanyAssault(w, c, snap, isPin);
+                    if (ev.decision === 'charge') executeCompanyAssault(w, c, ev);
                 }
             }
+
+            // 5. L2 骑兵统一分配（含 D1 写 bombard_square、D2 限 2 队 & 25% 预备队、D3 追击）
+            this.cavalryAI.evaluate(w, f, intent, snap);
+
+            // 6. L2 炮兵战术官（含 D1 200 帧内轰方阵、B2 集火决定点、cover_battery）
+            this.artilleryAI.evaluate(w, f, intent, snap);
         }
-        // 攻方：重整好或待命的营再次投入进攻。
-        if (attack && this.advanced[f] && !this.secondWave[f] && w.tick % 150 === 1) {
-            for (const b of w.battalions) if (b.faction === f && (b.line <= 2 || b.line === 7) && (b.order === 'hold' || b.order === 'reserve') && !w.lostSectors[f][b.sector]) {
-                const comps = activeCompanies(w, b);
-                if (comps.length && comps.reduce((s, c) => s + c.morale, 0) / comps.length > 50) issueBattalionOrder(b, 'advance');
-            }
-            for (const c of own) if (c.battalion < 0 && free(c) && (c.line <= 1 || c.line === 7) && c.order === 'hold' && c.status === 'steady' && c.morale > 50 && !isMounted(c)) issueGeneralCompanyOrder(w, c, 'advance');
-        }
-        // 守方：敌军疲态尽显或久战后转入全线反击。
-        if (!attack && w.tick > 3600 && w.tick % 90 === 1) {
-            const visiblyWorn=seen.length>0 && seen.every(c=>c.status==='rout' || c.morale<38);
-            if (visiblyWorn || w.tick > 16500) {
-                w.posture[f] = 'attack'; this.advanced[f] = true;
-                for (const b of w.battalions) if (b.faction === f && !w.lostSectors[f][b.sector] && activeCompanies(w, b).length) issueBattalionOrder(b, 'advance');
-                for (const c of own) if (c.battalion < 0 && free(c) && c.line !== 6 && c.line !== 5 && c.line !== 4 && !isMounted(c) && c.status !== 'rout') issueGeneralCompanyOrder(w, c, 'advance');
-                w.say(f ? `${leader}挥舞帽子：全线前进！` : `${leader}下令：全线反击！`, f, w.frontline().x, w.frontline().y, 3);
-            }
-        }
-        // ---- 骑兵战术任务评估（任务书 14 D 节：6 种任务择优执行） ----
-        evaluateCavalryAI(w, f, own, seen);
     }
 }

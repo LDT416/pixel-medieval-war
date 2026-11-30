@@ -221,40 +221,6 @@ export function isFlankOrRear(attacker: {x: number; y: number}, target: {x: numb
     return dot < 0.5; // cos(60°) = 0.5
 }
 
-/** 检查 D4 的 5 条刺刀冲锋条件（不含距离限制，用于决定压近和冲锋）。 */
-export function meetsAssaultConditions(w: SimWorld, b: Battalion, tBat: Battalion | null, tComp: Company): boolean {
-    const comps = activeCompanies(w, b);
-    if (!comps.length) return false;
-    const ownMorale = comps.reduce((s, c) => s + c.morale * c.alive, 0) / Math.max(1, comps.reduce((s, c) => s + c.alive, 0));
-
-    let tMorale = tComp.morale, tShaken = tComp.status === 'shaken' || tComp.status === 'rout', tAmmo = tComp.ammo;
-    let tHeading = {x: tComp.x, y: tComp.y, hx: tComp.hx, hy: tComp.hy};
-    let lossFrac = recentLossFraction(w, tComp);
-
-    if (tBat) {
-        const eComps = activeCompanies(w, tBat);
-        if (eComps.length) {
-            const eAlive = eComps.reduce((s, c) => s + c.alive, 0);
-            tMorale = eComps.reduce((s, c) => s + c.morale * c.alive, 0) / Math.max(1, eAlive);
-            tShaken = tMorale < 40 || eComps.filter(c => c.status === 'shaken').length >= Math.ceil(eComps.length * 0.5);
-            tAmmo = eComps.reduce((s, c) => s + c.ammo, 0);
-            tHeading = {x: tBat.x, y: tBat.y, hx: tBat.hx, hy: tBat.hy};
-            lossFrac = recentLossFraction(w, tBat);
-        }
-    }
-    // 1. 目标士气 < 40 或动摇
-    if (tMorale < 40 || tShaken) return true;
-    // 2. 目标最近 300 tick 伤亡超 15%
-    if (lossFrac > 0.15) return true;
-    // 3. 目标弹药耗尽
-    if (tAmmo <= 0) return true;
-    // 4. 位于目标侧面或后方（夹角 > 60°）
-    if (isFlankOrRear(b, tHeading)) return true;
-    // 5. 与目标持续对射 >= 900 tick 且自身士气高 15 以上
-    if (b.firingSince >= 0 && w.tick - b.firingSince >= 900 && ownMorale >= tMorale + 15) return true;
-    return false;
-}
-
 /** 检测侧翼 60°～120° 方向、距离 < 800px 的敌军，触发端连钩形转向（D5）。 */
 function updateFlankRefusal(w: SimWorld, b: Battalion, comps: Company[], isAi: boolean) {
     if (comps.length < 2) {
@@ -473,6 +439,7 @@ export function updateBattalions(w: SimWorld) {
 
             // 4. 更新营朝向（共享；玩家明确指定 move/hold 朝向时直接转向目标朝向，避免先拐向走完再二次调头）
             const face = b.faction ? -1 : 1;
+            const enveloping = isAi && w.director.isBattalionEnveloping(b.id);
             const playerCoordOrder = !isAi && (bIntent?.movement === 'move' || bIntent?.movement === 'hold' || bIntent?.movement === 'retreat');
             let ax = tPos ? tPos.x - b.x : face, ay = tPos ? tPos.y - b.y : 0;
             let maxTurn = 0.08;
@@ -489,6 +456,8 @@ export function updateBattalions(w: SimWorld) {
                 } else {
                     ax = b.hx; ay = b.hy;
                 }
+            } else if (enveloping && Math.hypot(b.homeX - b.x, b.homeY - b.y) > 90) {
+                ax = b.homeX - b.x; ay = b.homeY - b.y; maxTurn = 0.18;
             } else if (!isAi && bIntent?.facing !== undefined && b.order === 'hold') {
                 ax = Math.cos(bIntent.facing); ay = Math.sin(bIntent.facing); maxTurn = 0.24;
             } else if (b.order === 'rally' || b.order === 'reserve' || (!tPos || d > 2800)) {
@@ -496,12 +465,13 @@ export function updateBattalions(w: SimWorld) {
             }
             const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
             let want = Math.atan2(ay, ax);
-            // R6-02 K1：营遭背后打且触发 reflexTargetOverride 时，豁免 ±55° 限制并加速整营转身迎敌
+            // R6-02 K1：营遭背后打且触发 reflexTargetOverride 时，或 R6-01 envelop 包抄机动中，豁免 ±55° 限制
             const k1RearOverride = !!(b.reflexTargetOverride && b.reflexTargetOverride.until > w.tick);
             if (k1RearOverride) maxTurn = Math.max(maxTurn, 0.22);
-            // 非玩家手动指定朝向且非近距白刃冲锋/K1 背后豁免时，限制步兵营主阵线偏角不超过正面 ±55°
+            else if (enveloping) maxTurn = Math.max(maxTurn, 0.18);
+            // 非玩家手动指定朝向且非近距白刃冲锋/K1 背后豁免/envelop 包抄时，限制步兵营主阵线偏角不超过正面 ±55°
             const hasExplicitPlayerFacing = !isAi && (playerCoordOrder || bIntent?.facing !== undefined);
-            if (!hasExplicitPlayerFacing && !k1RearOverride && !(b.order === 'assault' && d < 360)) {
+            if (!hasExplicitPlayerFacing && !k1RearOverride && !enveloping && !(b.order === 'assault' && d < 360)) {
                 const frontAng = face > 0 ? 0 : Math.PI;
                 let offFront = want - frontAng;
                 while (offFront > Math.PI) offFront -= 2 * Math.PI;
@@ -534,40 +504,11 @@ export function updateBattalions(w: SimWorld) {
                 b.hx = Math.cos(turn); b.hy = Math.sin(turn);
             }
 
-            // 5. AI 决策压近与刺刀冲锋（仅 AI；玩家只通过主动命令冲锋）
+            // 5. AI 刺刀冲锋决策已唯一收敛至 src/sim/ai/assault.ts（R6-01 C5）；此处仅维护非 AI 或方阵/白刃下的 closing 复位
             const guardBat = b.kind === 'guard_grenadier';
             const anySquare = readyComps.some(c => c.formation === 'square');
             const anyEngaged = readyComps.some(c => c.engaged);
-            if (isAi) {
-                if (tPos && picked.company && !anySquare && !anyEngaged && !w.noAssault[b.faction] && (b.order === 'advance' || b.order === 'hold') && b.line !== 6) {
-                    const avgM = readyComps.reduce((s, c) => s + c.morale, 0) / readyComps.length;
-                    if (avgM >= 40 && !readyComps.some(c => w.tick < c.assaultReady) && picked.company.status !== 'rout' && !isMounted(picked.company)) {
-                        const readyCharge = b.firstVolleyCount >= 1 || d <= 220 || isFlankOrRear(b, picked.battalion ?? picked.company);
-                        // 一旦已承诺压近（b.closing=true），保持压近直至 <=400px 发起冲锋，防止途中因滚动伤亡窗口波动而走两步停一步
-                        const commitClose = b.closing && avgM >= 38 && d <= 1300;
-                        if (readyCharge && (commitClose || meetsAssaultConditions(w, b, picked.battalion, picked.company))) {
-                            if (d <= 400) {
-                                w.applyAiIntent(b, {order: 'assault'}, 'local'); b.closing = false;
-                                if (b.firstChargeAt < 0) b.firstChargeAt = w.tick;
-                                w.assaultOrders.push({tick: w.tick, battalion: b.id, company: readyComps[0].id, dist: d, sinceFirstFire: b.firingSince >= 0 ? w.tick - b.firingSince : 0});
-                                for (const c of readyComps) {
-                                    w.applyAiIntent(c, {order: 'assault', forced: picked.company.id}, 'local'); c.charges++;
-                                    c.freshAtStart = picked.company.alive === picked.company.peak && picked.company.morale > 60;
-                                }
-                                if (b.kind === 'guard_grenadier' || w.rng.next() < 0.35) w.say(`${b.name}上刺刀，全营冲锋！`, b.faction, b.x, b.y, b.kind === 'guard_grenadier' ? 2 : 1);
-                            } else if (d <= 1250 && b.order === 'advance') {
-                                b.closing = true;
-                            }
-                        } else {
-                            b.closing = false;
-                        }
-                    } else {
-                        b.closing = false;
-                    }
-                } else if (anySquare || anyEngaged) {
-                    b.closing = false;
-                }
-            } else {
+            if (!isAi || anySquare || anyEngaged) {
                 b.closing = false;
             }
             const stopDist = b.closing ? 340 : (guardBat && b.firstVolleyCount === 0 ? 560 : 855);
@@ -588,6 +529,14 @@ export function updateBattalions(w: SimWorld) {
                 }
                 const facingReady = bIntent?.facing === undefined || Math.abs(delta) < 0.14;
                 if (distHome <= 20 && facingReady) {
+                    if (b.stoppedAt < 0) { b.stoppedAt = w.tick; b.aligned = false; }
+                } else {
+                    b.stoppedAt = -1; b.aligned = false;
+                }
+            } else if (enveloping && b.order !== 'assault' && b.order !== 'rally') {
+                // R6-01 C2 包抄机动：严格沿 L2 计算的侧翼航路点移动，不被 advance 的直线 855px 停步逻辑劫持
+                b.gx = b.homeX; b.gy = b.homeY;
+                if (Math.hypot(b.gx - b.x, b.gy - b.y) <= 32) {
                     if (b.stoppedAt < 0) { b.stoppedAt = w.tick; b.aligned = false; }
                 } else {
                     b.stoppedAt = -1; b.aligned = false;
@@ -697,7 +646,7 @@ export function updateBattalions(w: SimWorld) {
                 const sheltered = inRect(layout.farm, c.x, c.y, 20) || inWoods(c.x, c.y);
                 const nearMoveGoal = !isAi && bIntent?.movement === 'move' && Math.hypot(b.gx - b.x, b.gy - b.y) <= 220;
                 const batUnderHit = readyComps.some(rc => rc.hitLog.length >= 2);
-                const wantCol = !sheltered && !nearMoveGoal && !batUnderHit && b.order === 'advance' && d > 2100 && Math.hypot(b.gx - b.x, b.gy - b.y) > 200;
+                const wantCol = !sheltered && !nearMoveGoal && !batUnderHit && ((b.order === 'advance' && d > 2100 && Math.hypot(b.gx - b.x, b.gy - b.y) > 200) || (enveloping && Math.hypot(b.gx - b.x, b.gy - b.y) > 700));
                 const wantForm = wantCol ? 'column' : 'line';
                 if (c.formation !== wantForm) setFormation(w, c, wantForm);
             }
@@ -723,7 +672,7 @@ export function updateBattalions(w: SimWorld) {
                 if (sp < minSpeed) minSpeed = sp;
             }
             const activeSidestep = !!(b.sidestepGoal && w.tick < b.sidestepGoal.until);
-            const waiting = playerCoordOrder || activeSidestep ? false : w.marchCohesion.shouldWait(w,b,readyComps,offsets);
+            const waiting = playerCoordOrder || activeSidestep || enveloping ? false : w.marchCohesion.shouldWait(w,b,readyComps,offsets);
             const transit = b.order === 'hold' || b.order === 'reserve' || b.order === 'rally' || (b.order === 'advance' && (!tPos || playerCoordOrder));
             let stepX = b.gx, stepY = b.gy;
             if (transit && !anySquare && !anyEngaged && !waiting && Math.hypot(stepX-b.x,stepY-b.y)>24) {
@@ -731,9 +680,9 @@ export function updateBattalions(w: SimWorld) {
                 if (next) { stepX=next.x; stepY=next.y; }
             }
             const gd = Math.hypot(stepX - b.x, stepY - b.y);
-            const lagCap = playerCoordOrder || b.order === 'assault' ? 900 : activeSidestep ? 260 : 130;
+            const lagCap = playerCoordOrder || b.order === 'assault' ? 900 : (activeSidestep || enveloping) ? 260 : 130;
             if (gd > 0.5 && !anySquare && !anyEngaged && !waiting && maxLag < lagCap) {
-                const damp = playerCoordOrder ? 1 : (maxLag > 75 ? Math.max(0.45, (130 - maxLag) / 55) : 1);
+                const damp = playerCoordOrder || enveloping ? 1 : (maxLag > 75 ? Math.max(0.45, (130 - maxLag) / 55) : 1);
                 const step = Math.min(gd, minSpeed * damp * 6 / 30);
                 if (gd <= step) {
                     b.x = Math.max(120, Math.min(WIDTH - 120, stepX));

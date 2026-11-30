@@ -157,13 +157,13 @@ const scenarios = [
             const ownBats = w.battalions.filter(b => b.faction === 0);
             const enemyBats = w.battalions.filter(b => b.faction === 1);
             const batA = ownBats[0], batB = ownBats[1], batX = enemyBats[0];
-            // 移走其余营避免干扰
+            // 移走其余营避免干扰，放在左岸开阔地避免恰好横跨地图中央河道
             for (const b of ownBats.slice(2)) stationBat(w, b, 1500, 7000, 0);
             for (const b of enemyBats.slice(1)) stationBat(w, b, 14500, 7000, Math.PI);
-            stationBat(w, batX, 8600, 4000, Math.PI);
-            stationBat(w, batA, 7850, 4000, 0);
+            stationBat(w, batX, 5600, 4000, Math.PI);
+            stationBat(w, batA, 5050, 4000, 0);
             batA.firingSince = w.tick;
-            stationBat(w, batB, 7350, 4350, 0);
+            stationBat(w, batB, 4550, 4420, 0);
             batB.line = 1; batB.order = 'hold';
             rebuildSpatial(w);
 
@@ -184,8 +184,8 @@ const scenarios = [
                     break;
                 }
             }
-            assert.ok(flanked, '900 帧内 B 应机动到 X 侧翼并开火或冲锋');
-            return {flanked};
+            assert.ok(flanked, `900 帧内 B 应机动到 X 侧翼并开火或冲锋 (act=${w.director.battalionAI.getAction(batB.id)}, B=(${Math.round(batB.x)},${Math.round(batB.y)})->(${Math.round(batB.homeX)},${Math.round(batB.homeY)}), ord=${batB.order}, fire=${batB.firingSince}, X=(${Math.round(batX.x)},${Math.round(batX.y)}), flank=${isFlankOrRear(batB, batX)})`);
+            return {flanked, bx: Math.round(batB.x), by: Math.round(batB.y)};
         },
     },
     {

@@ -19,6 +19,7 @@ import type {PerceivedEnemyBattalion, PerceivedEnemyCompany, PerceptionSnapshot}
 import {computeBattalionWaver} from './assessment';
 import {activeRequests, postCrossArmRequest, type TheaterIntent} from './blackboard';
 import {evaluateBattalionAssault, executeBattalionAssault} from './assault';
+import {withdraw} from './reflex';
 import {AI_TIMING, getPersonality} from './personality';
 
 export type BattalionAction =
@@ -37,15 +38,9 @@ export type BattalionAction =
 
 export type WithdrawHook = (w: SimWorld, b: Battalion, reason: string, dest: Point) => boolean;
 
-export const defaultWithdrawHook: WithdrawHook = (w, b, _reason, dest) => {
-    const comps = activeCompanies(w, b);
-    if (!comps.length) return false;
-    w.applyAiIntent(b, {order: 'rally', homeX: dest.x, homeY: dest.y});
-    b.closing = false;
-    for (const c of comps) {
-        w.applyAiIntent(c, {order: 'rally', forced: -1, homeX: dest.x, homeY: dest.y});
-    }
-    return true;
+/** 直接复用 R6-02 src/sim/ai/reflex.ts 的公共有序后撤函数 withdraw(w, unit, reason)，绝不另写一套移动逻辑。 */
+export const defaultWithdrawHook: WithdrawHook = (w, b, reason, _dest) => {
+    return withdraw(w, b, reason);
 };
 
 interface BattalionMemory {
@@ -199,9 +194,10 @@ export class BattalionTactician {
         const isPinSector = intent.role === 'attack' && sec === intent.feint && intent.phase === 'main_assault';
         const isScreenSector = intent.role === 'attack' && sec === intent.screen;
 
-        // 1. advance_to_line
-        let advScore = 25;
-        if (intent.phase === 'main_assault' || intent.phase === 'decisive' || intent.phase === 'exploit_pursuit' || intent.phase === 'counterattack') {
+        // 1. advance_to_line：不抢跑 L1 传令兵——在 deploy/prep_fire 阶段一线步兵营保持等待传令兵送达 advance 命令
+        let advScore = 20;
+        const l1ReleasedAdvance = intent.phase === 'main_assault' || intent.phase === 'decisive' || intent.phase === 'exploit_pursuit' || intent.phase === 'counterattack';
+        if (l1ReleasedAdvance && b.order === 'advance') {
             if (sec === intent.mainEffort && nearestBatDist > RANGE.effective * 0.85) advScore = 66;
             else if (isPinSector && nearestBatDist > RANGE.effective * 0.9) advScore = 58;
             else if (intent.phase === 'exploit_pursuit' || intent.phase === 'counterattack') advScore = 64;
@@ -224,18 +220,19 @@ export class BattalionTactician {
             scores.set('bayonet_charge', 0);
         }
 
-        // 4. envelop（C2 包抄：二线或非正面钉住营响应 flank_pinned 请求）
-        const envelopCandidate = this.findEnvelopTarget(w, b, ownBats, intent, snap);
+        // 4. envelop（C2 包抄：二线或非正面钉住营响应 flank_pinned 请求，或延续进行中的包抄机动）
+        const envelopCandidate = this.findEnvelopTarget(w, b, mem, ownBats, intent, snap);
         if (envelopCandidate && !isPinSector && !anyEngaged && avgMorale >= 50) {
-            const baseEnv = 62 + personality.envelopBonus + (b.line >= 1 ? 10 : 0);
+            const baseEnv = 66 + personality.envelopBonus + (b.line >= 1 ? 12 : 0);
             scores.set('envelop', baseEnv);
         } else {
             scores.set('envelop', 0);
         }
 
-        // 5. retreat_rally（C3 主动后撤重整）
+        // 5. retreat_rally（C3 主动后撤重整，复用 R6-02 withdraw()）
         const rearSafe = this.isRearSafe(w, f, b, snap);
-        const needsRetreat = !anyEngaged && rearSafe &&
+        const withdrawCooldownOk = !b.withdrawState?.active && (!b.withdrawCooldownUntil || w.tick >= b.withdrawCooldownUntil);
+        const needsRetreat = !anyEngaged && rearSafe && withdrawCooldownOk && !b.holdPosition &&
             (strengthFrac < personality.retreatStrengthThreshold || avgMorale < personality.retreatMoraleThreshold);
         scores.set('retreat_rally', needsRetreat ? 84 : 0);
 
@@ -362,16 +359,17 @@ export class BattalionTactician {
                 mem.envelopWaypoint = waypoint;
                 mem.envelopSide = side;
                 // 若已经绕到敌营侧翼（夹角 > 60°），且距离进入有效射程，则停步斜射或评估冲锋
-                if (isFlankOrRear(b, enemy) && dist(b, enemy) <= RANGE.effective) {
+                if (isFlankOrRear(b, enemy) && dist(b, enemy) <= RANGE.effective - 60) {
                     const envAssault = evaluateBattalionAssault(w, b, ctx.snap);
                     if (envAssault.decision === 'charge') {
                         executeBattalionAssault(w, b, envAssault);
                     } else {
-                        w.applyAiIntent(b, {order: 'hold', homeX: b.x, homeY: b.y, target: enemy.id, targetCompany: mem.targetCompId});
-                        for (const c of comps) w.applyAiIntent(c, {order: 'hold', forced: mem.targetCompId});
+                        w.applyAiIntent(b, {order: 'hold', homeX: b.x, homeY: b.y, target: enemy.id, targetCompany: mem.targetCompId}, 'local');
+                        for (const c of comps) w.applyAiIntent(c, {order: 'hold', forced: mem.targetCompId}, 'local');
                     }
                 } else {
-                    w.applyAiIntent(b, {order: 'hold', homeX: waypoint.x, homeY: waypoint.y, target: enemy.id, targetCompany: mem.targetCompId});
+                    w.applyAiIntent(b, {order: 'hold', homeX: waypoint.x, homeY: waypoint.y, target: enemy.id, targetCompany: mem.targetCompId}, 'local');
+                    for (const c of comps) w.applyAiIntent(c, {forced: mem.targetCompId}, 'local');
                     b.stoppedAt = -1;
                     b.aligned = false;
                 }
@@ -423,7 +421,10 @@ export class BattalionTactician {
                 return;
             }
             case 'advance_to_line': {
-                w.applyAiIntent(b, {order: 'advance'});
+                // 不抢跑 L1 传令兵：仅当营已处于 advance 或在近距交战推进时微调
+                if (b.order === 'advance') {
+                    w.applyAiIntent(b, {order: 'advance'}, 'local');
+                }
                 return;
             }
             case 'firefight':
@@ -458,12 +459,12 @@ export class BattalionTactician {
     private continueCommittedAction(w: SimWorld, _f: Faction, b: Battalion, mem: BattalionMemory, snap: PerceptionSnapshot) {
         if (mem.action === 'envelop' && mem.targetBatId >= 0) {
             const enemy = snap.byBattalionId.get(mem.targetBatId);
-            if (enemy && isFlankOrRear(b, enemy) && dist(b, enemy) <= RANGE.effective) {
+            if (enemy && isFlankOrRear(b, enemy) && dist(b, enemy) <= RANGE.effective - 60) {
                 const comps = activeCompanies(w, b);
                 const tc = enemy.activeCompanyIds[0] ?? -1;
                 if (tc >= 0) {
-                    w.applyAiIntent(b, {order: 'hold', homeX: b.x, homeY: b.y, target: enemy.id, targetCompany: tc});
-                    for (const c of comps) w.applyAiIntent(c, {order: 'hold', forced: tc});
+                    w.applyAiIntent(b, {order: 'hold', homeX: b.x, homeY: b.y, target: enemy.id, targetCompany: tc}, 'local');
+                    for (const c of comps) w.applyAiIntent(c, {order: 'hold', forced: tc}, 'local');
                 }
             }
         }
@@ -531,11 +532,20 @@ export class BattalionTactician {
     private findEnvelopTarget(
         w: SimWorld,
         b: Battalion,
+        mem: BattalionMemory,
         ownBats: Battalion[],
         intent: TheaterIntent,
         snap: PerceptionSnapshot
     ): {enemy: PerceivedEnemyBattalion; waypoint: Point; side: number} | null {
-        // 优先响应黑板 flank_pinned 请求
+        // 0. 若本营已在进行包抄且目标仍存活，继续完成侧翼机动，不半途放弃
+        if (mem.action === 'envelop' && mem.targetBatId >= 0) {
+            const curEnemy = snap.byBattalionId.get(mem.targetBatId);
+            if (curEnemy && curEnemy.activeCompanyIds.length > 0 && dist(b, curEnemy) <= 2200) {
+                const wp = this.computeFlankWaypoint(b, curEnemy);
+                if (wp) return {enemy: curEnemy, waypoint: wp.point, side: wp.side};
+            }
+        }
+        // 1. 优先响应黑板 flank_pinned 请求
         const reqs = activeRequests(intent, w.tick, 'flank_pinned');
         for (const req of reqs) {
             if (req.requesterId === b.id) continue;
@@ -545,12 +555,12 @@ export class BattalionTactician {
             const wp = this.computeFlankWaypoint(b, enemy);
             if (wp) return {enemy, waypoint: wp.point, side: wp.side};
         }
-        // 若附近有友营正在正面与某敌营对射，且本营未陷入正面僵持，也允许主动发起包抄
-        if (b.firingSince < 0) {
+        // 2. 若附近有友营正在正面与某敌营对射，且本营未陷入正面僵持（或为二线营），主动发起侧翼包抄
+        if (b.firingSince < 0 || b.line >= 1) {
             for (const enemy of snap.battalions) {
-                if (enemy.activeCompanyIds.length === 0 || dist(b, enemy) > 1600) continue;
+                if (enemy.activeCompanyIds.length === 0 || dist(b, enemy) > 1800) continue;
                 const friendPinning = ownBats.some(
-                    fb => fb.id !== b.id && fb.firingSince >= 0 && dist(fb, enemy) <= RANGE.effective + 120 && !isFlankOrRear(fb, enemy)
+                    fb => fb.id !== b.id && fb.firingSince >= 0 && dist(fb, enemy) <= RANGE.effective + 140 && !isFlankOrRear(fb, enemy)
                 );
                 if (!friendPinning) continue;
                 const wp = this.computeFlankWaypoint(b, enemy);
@@ -560,7 +570,7 @@ export class BattalionTactician {
         return null;
     }
 
-    /** 计算与敌营朝向夹角 > 60°（接近 90°~105°）、且避开敌营正面射界的侧翼机动点。 */
+    /** 计算与敌营朝向夹角 > 60°（约 77°~90° 侧翼斜射位）、且避开敌营正面射界的机动点。 */
     private computeFlankWaypoint(b: Battalion, enemy: PerceivedEnemyBattalion): {point: Point; side: number} | null {
         const tx = -enemy.hy;
         const ty = enemy.hx;
@@ -568,9 +578,9 @@ export class BattalionTactician {
         const preferredSide = sideDot >= 0 ? 1 : -1;
 
         for (const side of [preferredSide, -preferredSide]) {
-            // 位于敌营侧翼 520px、略偏敌营后方 140px（与敌营朝向夹角约 105° > 60°）
-            const px = Math.max(180, Math.min(WIDTH - 180, enemy.x + tx * side * 520 - enemy.hx * 140));
-            const py = Math.max(180, Math.min(HEIGHT - 180, enemy.y + ty * side * 520 - enemy.hy * 140));
+            // 位于敌营正侧翼 600px、略偏侧后 30px（夹角 ~93° > 60°，在火枪有效射程内且不抢正面钉住营的仇恨）
+            const px = Math.max(180, Math.min(WIDTH - 180, enemy.x + tx * side * 600 - enemy.hx * 30));
+            const py = Math.max(180, Math.min(HEIGHT - 180, enemy.y + ty * side * 600 - enemy.hy * 30));
             if (Math.hypot(px - enemy.x, py - enemy.y) < 260) continue;
             return {point: {x: px, y: py}, side};
         }
