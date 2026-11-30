@@ -1,0 +1,16 @@
+PASS S1 侧面挨打（无将军：反应时间 + 90 帧内转向 >= 45°，240 帧内开火）: {"triggerTick":29,"turn45Delay":73,"fireDelay":77}
+PASS S2 背后挨打（无将军：240 帧内转向 >= 150° 并开火）: {"triggerTick":29,"turn150Delay":187,"fireDelay":173}
+PASS S3 营被背后打（无将军：300 帧内全营向其开火，营朝向豁免生效）: {"triggerTick":23,"allFiredDelay":167,"firedComps":4,"batHx":-1}
+PASS S4 敌兵混入（3 名敌兵放进己方横队内：120 帧内消灭或逐出，离槽 > 40px 士兵 <= 9 人）: {"clearedTick":23,"aliveLeft":0,"maxFarFromSlot":0,"bayonet":"fixing"}
+PASS S5 自由开火挑目标（free 模式：120 帧内 >= 60% 射击打向 120px 冲来的 B，B 消失后转回 400px 的 A）: {"shotsB":32,"shotsA":0,"shareB":100,"shotsAAfter":32}
+PASS S6 让路（无将军：驻守连挡在推进营路线上，推进营多花时间 <= 120 帧，驻守连 300 帧内归位）: {"controlTicks":372,"blockedTicks":462,"extraTicks":90,"yieldedMaxShift":163,"returnDelay":109}
+PASS S7 找高地（无将军：AI 驻守连 600 帧内移到更高山脊；有敌炮时移到反斜面）: {"initRidge":0.727,"finalRidge":0.977,"onReverseSlope":true}
+PASS S8 打惨后撤（无将军：600 帧内损失 35% 士气 44，不溃散、保持队形后撤 >= 300px，士气 >= 60 返回）: {"maxRetreatDist":409.4,"routed":false,"keptLine":true,"facedEast":true,"returned":true,"finalMorale":82}
+PASS S9 躲炮（无将军：挨炮击 90 帧内全连跪下，敌步兵进入 700px 后 60 帧内起立）: {"kneelTick":6,"standTick":3}
+PASS S10 迎击冲锋（无将军：80~120px 打出近距齐射，接触时 bayonet === fixed）: {"closeVolleyDist":114.4,"contactBayonet":"fixed"}
+PASS S11 骑兵来不及结阵（无将军：200px 敌骑全速冲来，不变阵且 60~100px 近距齐射）: {"formedSquare":false,"closeVolleyDist":87.4,"bayonet":"fixing"}
+PASS S12 军官阵亡（无将军：反应比 S1 慢 >= 40 帧，仍在 300 帧内还击）: {"s1Turn45":73,"s12Turn45":133,"deltaTurn":60,"s12FireDelay":137}
+PASS S13 传令范围（>3200px 入待下达队列，将军移近后才派出，到达前预备营不动）: {"initDist":5000,"dispatchDist":3154,"dispatchedAt":516,"deliveredAt":956,"travelTicks":440}
+PASS S14 将军阵亡（300 帧空窗期无将军命令生效，之后代理指挥官接任，期间部队照常战斗）: {"downTick":0,"firedDuringVacancy":194,"actingCommander":true,"afterRes":"courier"}
+PASS S15 传令兵绕路（直线上有可见敌营，传令兵路线与敌营最近距离 >= 300px）: {"minEnemyDist":541.9,"delivered":true}
+{"passed":15,"failed":0,"total":15}

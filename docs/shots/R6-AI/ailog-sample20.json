@@ -1,0 +1,510 @@
+{
+  "seed": 7919,
+  "scale": 2400,
+  "ticks": 15540,
+  "winner": 0,
+  "commandChainBypassed": 0,
+  "totalAiLog": 1373,
+  "directorAvgMs": 0,
+  "directorMaxMs": 0,
+  "sample": [
+    {
+      "tick": 361,
+      "faction": 0,
+      "level": "L1",
+      "unitKind": "army",
+      "unitId": 0,
+      "action": "plan_init:右翼",
+      "score": 2.08,
+      "top3": [
+        {
+          "action": "sector_2",
+          "score": 2.08
+        },
+        {
+          "action": "sector_1",
+          "score": 1.94
+        },
+        {
+          "action": "sector_0",
+          "score": 1.19
+        }
+      ],
+      "reasonType": "condition",
+      "reason": "依据侦察态势选定右翼为主攻，中央为牵制",
+      "data": {
+        "mainEffort": 2,
+        "feint": 1,
+        "screen": 0,
+        "enemyMainStr": 200,
+        "enemyFeintStr": 545,
+        "enemyScreenStr": 657.5
+      }
+    },
+    {
+      "tick": 361,
+      "faction": 0,
+      "level": "L1",
+      "unitKind": "battalion",
+      "unitId": 3,
+      "action": "commit_reserve_plug",
+      "score": 95,
+      "top3": [
+        {
+          "action": "commit_reserve_plug",
+          "score": 95
+        },
+        {
+          "action": "hold_reserve",
+          "score": 40
+        }
+      ],
+      "reasonType": "emergency",
+      "reason": "元帅苏尔特投入第4战列步兵营（堵口）增援左翼",
+      "data": {
+        "kind": "plug",
+        "sector": 0,
+        "isGuard": false,
+        "ratioR": 0.65,
+        "ownEffectiveFrac": 1,
+        "enemyAvgWaver": 0
+      }
+    },
+    {
+      "tick": 361,
+      "faction": 1,
+      "level": "L1",
+      "unitKind": "army",
+      "unitId": 1,
+      "action": "plan_init:中央",
+      "score": 2.03,
+      "top3": [
+        {
+          "action": "sector_1",
+          "score": 2.03
+        },
+        {
+          "action": "sector_2",
+          "score": 1.59
+        },
+        {
+          "action": "sector_0",
+          "score": 1.58
+        }
+      ],
+      "reasonType": "condition",
+      "reason": "依据侦察态势选定中央为主攻，右翼为牵制",
+      "data": {
+        "mainEffort": 1,
+        "feint": 2,
+        "screen": 0,
+        "enemyMainStr": 360,
+        "enemyFeintStr": 585,
+        "enemyScreenStr": 425
+      }
+    },
+    {
+      "tick": 361,
+      "faction": 1,
+      "level": "L1",
+      "unitKind": "army",
+      "unitId": 1,
+      "action": "phase:prep_fire",
+      "score": 80,
+      "top3": [
+        {
+          "action": "phase:prep_fire",
+          "score": 80
+        },
+        {
+          "action": "phase:deploy",
+          "score": 20
+        }
+      ],
+      "reasonType": "condition",
+      "reason": "大炮群已在中央展开就绪（1/1 连射程内有目标），转入火力准备",
+      "data": {
+        "fromPhase": "deploy",
+        "mainEffort": 1,
+        "feint": 2,
+        "deployedReady": 1,
+        "totalGunComps": 1,
+        "readyFrac": 1
+      }
+    },
+    {
+      "tick": 361,
+      "faction": 1,
+      "level": "L1",
+      "unitKind": "battalion",
+      "unitId": 8,
+      "action": "commit_reserve_plug",
+      "score": 95,
+      "top3": [
+        {
+          "action": "commit_reserve_plug",
+          "score": 95
+        },
+        {
+          "action": "hold_reserve",
+          "score": 40
+        }
+      ],
+      "reasonType": "emergency",
+      "reason": "伯爵乌克斯布里奇投入第4步兵营（堵口）增援右翼",
+      "data": {
+        "kind": "plug",
+        "sector": 2,
+        "isGuard": false,
+        "ratioR": 0.34,
+        "ownEffectiveFrac": 1,
+        "enemyAvgWaver": 0
+      }
+    },
+    {
+      "tick": 661,
+      "faction": 1,
+      "level": "L1",
+      "unitKind": "battalion",
+      "unitId": 7,
+      "action": "order_queued",
+      "score": 0,
+      "top3": [],
+      "reasonType": "condition",
+      "reason": "火力准备后期牵制营同步前出建立远距对射",
+      "data": {
+        "dist": 4526,
+        "order": "advance",
+        "sector": 2,
+        "targetX": 9174,
+        "targetY": 7102
+      }
+    },
+    {
+      "tick": 931,
+      "faction": 1,
+      "level": "L1",
+      "unitKind": "army",
+      "unitId": 1,
+      "action": "reselect_main:左翼",
+      "score": 2.01,
+      "top3": [
+        {
+          "action": "sector_0",
+          "score": 2.01
+        },
+        {
+          "action": "sector_2",
+          "score": 1.65
+        },
+        {
+          "action": "sector_1",
+          "score": 1.55
+        }
+      ],
+      "reasonType": "condition",
+      "reason": "前沿侦察确认敌左翼兵力最薄弱（约 245），调整主攻方向",
+      "data": {
+        "prevMain": 1,
+        "newMain": 0,
+        "enemyMainStr": 245,
+        "prevEnemyStr": 690
+      }
+    },
+    {
+      "tick": 1231,
+      "faction": 1,
+      "level": "L1",
+      "unitKind": "army",
+      "unitId": 1,
+      "action": "phase:main_assault",
+      "score": 88,
+      "top3": [
+        {
+          "action": "phase:main_assault",
+          "score": 88
+        },
+        {
+          "action": "phase:prep_fire",
+          "score": 40
+        }
+      ],
+      "reasonType": "condition",
+      "reason": "决定点左翼敌可见减员 0.0%、动摇 0.00（R=1.43），发起主攻",
+      "data": {
+        "fromPhase": "prep_fire",
+        "mainEffort": 0,
+        "feint": 1,
+        "enemyVisibleLossFrac": 0,
+        "enemyAvgWaver": 0,
+        "enemyReinforcing": true,
+        "prepDuration": 870,
+        "ratioR": 1.43
+      }
+    },
+    {
+      "tick": 361,
+      "faction": 0,
+      "level": "L2",
+      "unitKind": "battalion",
+      "unitId": 0,
+      "action": "use_cover",
+      "score": 52,
+      "top3": [
+        {
+          "action": "use_cover",
+          "score": 52
+        },
+        {
+          "action": "firefight",
+          "score": 35
+        },
+        {
+          "action": "advance_to_line",
+          "score": 20
+        }
+      ],
+      "reasonType": "condition",
+      "reason": "效用评分最高(52.0)，由 firefight 切换为 use_cover",
+      "data": {
+        "prevAction": "firefight",
+        "strengthFrac": 1,
+        "avgMorale": 77,
+        "nearestBatDist": 2450
+      }
+    },
+    {
+      "tick": 1621,
+      "faction": 0,
+      "level": "L2",
+      "unitKind": "company",
+      "unitId": 40,
+      "action": "concentrate_fire",
+      "score": 80,
+      "top3": [
+        {
+          "action": "concentrate_fire",
+          "score": 80
+        }
+      ],
+      "reasonType": "condition",
+      "reason": "集中火力瞄准决定点目标",
+      "data": {
+        "targetCompanyId": 50,
+        "sector": 2,
+        "dist": 968
+      }
+    },
+    {
+      "tick": 2671,
+      "faction": 1,
+      "level": "L2",
+      "unitKind": "company",
+      "unitId": 70,
+      "action": "cav_counter",
+      "score": 3.65,
+      "top3": [
+        {
+          "action": "cav_counter",
+          "score": 3.65
+        }
+      ],
+      "reasonType": "emergency",
+      "reason": "骑兵统一分配：第8龙骑兵团执行 counter",
+      "data": {
+        "task": "counter",
+        "targetCompanyId": 36,
+        "targetBattalionId": -1
+      }
+    },
+    {
+      "tick": 4381,
+      "faction": 1,
+      "level": "L2",
+      "unitKind": "company",
+      "unitId": 81,
+      "action": "cav_counter",
+      "score": 4.1,
+      "top3": [
+        {
+          "action": "cav_counter",
+          "score": 4.1
+        }
+      ],
+      "reasonType": "emergency",
+      "reason": "骑兵统一分配：第40龙骑兵团执行 counter",
+      "data": {
+        "task": "counter",
+        "targetCompanyId": 35,
+        "targetBattalionId": -1
+      }
+    },
+    {
+      "tick": 6451,
+      "faction": 0,
+      "level": "L2",
+      "unitKind": "company",
+      "unitId": 38,
+      "action": "cav_counter",
+      "score": 4.11,
+      "top3": [
+        {
+          "action": "cav_counter",
+          "score": 4.11
+        }
+      ],
+      "reasonType": "emergency",
+      "reason": "骑兵统一分配：第27胸甲骑兵团执行 counter",
+      "data": {
+        "task": "counter",
+        "targetCompanyId": 78,
+        "targetBattalionId": -1
+      }
+    },
+    {
+      "tick": 9091,
+      "faction": 1,
+      "level": "L2",
+      "unitKind": "company",
+      "unitId": 71,
+      "action": "cav_threaten",
+      "score": 1.49,
+      "top3": [
+        {
+          "action": "cav_threaten",
+          "score": 1.49
+        }
+      ],
+      "reasonType": "condition",
+      "reason": "骑兵统一分配：第12龙骑兵团 · 轻骑兵连执行 threaten",
+      "data": {
+        "task": "threaten",
+        "targetCompanyId": 19,
+        "targetBattalionId": 3
+      }
+    },
+    {
+      "tick": 11101,
+      "faction": 0,
+      "level": "L2",
+      "unitKind": "battalion",
+      "unitId": 3,
+      "action": "envelop",
+      "score": 82,
+      "top3": [
+        {
+          "action": "envelop",
+          "score": 82
+        },
+        {
+          "action": "firefight",
+          "score": 60
+        },
+        {
+          "action": "use_cover",
+          "score": 52
+        }
+      ],
+      "reasonType": "condition",
+      "reason": "效用评分最高(82.0)，由 form_square_proactive 切换为 envelop",
+      "data": {
+        "prevAction": "form_square_proactive",
+        "strengthFrac": 0.818,
+        "avgMorale": 74.8,
+        "nearestBatDist": 991
+      }
+    },
+    {
+      "tick": 12841,
+      "faction": 0,
+      "level": "L2",
+      "unitKind": "company",
+      "unitId": 90,
+      "action": "concentrate_fire",
+      "score": 80,
+      "top3": [
+        {
+          "action": "concentrate_fire",
+          "score": 80
+        }
+      ],
+      "reasonType": "condition",
+      "reason": "集中火力瞄准决定点目标",
+      "data": {
+        "targetCompanyId": 73,
+        "sector": 2,
+        "dist": 5497
+      }
+    },
+    {
+      "tick": 365,
+      "faction": 0,
+      "level": "L3",
+      "unitKind": "company",
+      "unitId": 23,
+      "action": "seek_terrain",
+      "score": 22.8,
+      "top3": [],
+      "reasonType": "reflex",
+      "reason": "敌炮威胁下移往反斜面/掩体",
+      "data": {
+        "fromX": 7294,
+        "fromY": 1093,
+        "toX": 7382,
+        "toY": 1181,
+        "artThreat": true
+      }
+    },
+    {
+      "tick": 2363,
+      "faction": 0,
+      "level": "L3",
+      "unitKind": "company",
+      "unitId": 23,
+      "action": "close_volley_reflex",
+      "score": 1,
+      "top3": [],
+      "reasonType": "reflex",
+      "reason": "敌军逼近至 109px，打出近距齐射并上刺刀",
+      "data": {
+        "target": 49,
+        "dist": 109,
+        "bayonet": "fixed"
+      }
+    },
+    {
+      "tick": 2407,
+      "faction": 1,
+      "level": "L3",
+      "unitKind": "company",
+      "unitId": 54,
+      "action": "close_volley_reflex",
+      "score": 1,
+      "top3": [],
+      "reasonType": "reflex",
+      "reason": "敌军逼近至 100px，打出近距齐射并上刺刀",
+      "data": {
+        "target": 35,
+        "dist": 100,
+        "bayonet": "fixed"
+      }
+    },
+    {
+      "tick": 2412,
+      "faction": 1,
+      "level": "L3",
+      "unitKind": "company",
+      "unitId": 55,
+      "action": "close_volley_reflex",
+      "score": 1,
+      "top3": [],
+      "reasonType": "reflex",
+      "reason": "敌军逼近至 95px，打出近距齐射并上刺刀",
+      "data": {
+        "target": 35,
+        "dist": 95,
+        "bayonet": "fixed"
+      }
+    }
+  ]
+}

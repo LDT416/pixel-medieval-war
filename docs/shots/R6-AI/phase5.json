@@ -1,0 +1,3985 @@
+{
+  "meta": {
+    "seeds": 24,
+    "scale": 2400,
+    "elapsedSec": 591.04,
+    "skipA2": false,
+    "battles": 24,
+    "attackerSides": 29,
+    "validTMainSides": 29,
+    "tMainSources": {
+      "aiLog": 29
+    }
+  },
+  "metrics": {
+    "A2_counterfactual": {
+      "nonFogMatched": 6,
+      "nonFogTotal": 21,
+      "nonFogPct": 28.57,
+      "fogMatched": 1,
+      "fogTotal": 8
+    },
+    "A3_phaseReasons": {
+      "total": 141,
+      "patience": 3,
+      "patiencePct": 2.13,
+      "withDataPct": 100
+    },
+    "A4_defenderCounterattack": {
+      "valid": 18,
+      "total": 18,
+      "validPct": 100
+    },
+    "B1_mainEffortConcentration": {
+      "pass": 14,
+      "total": 29,
+      "passPct": 48.28,
+      "avgR": 1.611,
+      "medianR": 1.258
+    },
+    "B2_grandBattery": {
+      "pass": 21,
+      "total": 29,
+      "passPct": 72.41,
+      "avgFocusPct": 71.839
+    },
+    "B3_effectiveFeint": {
+      "pass": 3,
+      "total": 29,
+      "passPct": 10.34
+    },
+    "B4_reserveUsage": {
+      "validCommits": 47,
+      "totalCommits": 48,
+      "validCommitPct": 97.92,
+      "keptAtTMain": 29,
+      "keptAtTMainTotal": 29,
+      "keptAtTMainPct": 100
+    },
+    "B5_guardTiming": {
+      "valid": 28,
+      "total": 33,
+      "validPct": 84.85
+    },
+    "C1_assaultQuality": {
+      "total": 288,
+      "bad": 1,
+      "badPct": 0.35,
+      "unscreened": 1,
+      "unscreenedPct": 0.35,
+      "succeeded": 157,
+      "successPct": 54.51
+    },
+    "C2_envelopment": {
+      "battlesWithFlank": 21,
+      "battles": 24,
+      "battlePct": 87.5,
+      "totalEvents": 115
+    },
+    "C3_retreatRally": {
+      "total": 51,
+      "avgPerBattle": 2.13,
+      "reengaged": 49,
+      "reengagedPct": 96.08
+    },
+    "C4_reverseSlope": {
+      "applicableBattles": 15,
+      "hideCount": 43,
+      "hideTotal": 43,
+      "hidePct": 100,
+      "hideBattlesPassPct": 100,
+      "approached": 41,
+      "returned": 32,
+      "returnPct": 78.05
+    },
+    "C6_noOscillation": {
+      "switches": 4118,
+      "activeBatTicks": 3034530,
+      "switchesPer1000Ticks": 1.36,
+      "oscillationViolations": 0
+    },
+    "D1_squareBombard": {
+      "battlesWithChain": 15,
+      "battles": 24,
+      "battlePct": 62.5,
+      "bombarded": 113,
+      "squareEvents": 833
+    },
+    "D2_cavalryAllocation": {
+      "overstackedSamples": 108,
+      "totalSamples": 18704,
+      "overstackPct": 0.58,
+      "reserveKeptSides": 41,
+      "totalCavSides": 48,
+      "reserveKeptPct": 85.42
+    },
+    "D3_pursuit": {
+      "pursued": 46,
+      "events": 51,
+      "pursuitPct": 90.2
+    },
+    "F2_duration": {
+      "avgSec": 403.104,
+      "avgMin": 6.72,
+      "medianSec": 343.5,
+      "minSec": 180,
+      "maxSec": 1200
+    }
+  },
+  "byTrait": {
+    "aggressive": {
+      "sides": 15,
+      "avgCharges": 7.4,
+      "avgFlanks": 1.53,
+      "defenderReverseSlopePct": null
+    },
+    "cunning": {
+      "sides": 14,
+      "avgCharges": 7.07,
+      "avgFlanks": 3,
+      "defenderReverseSlopePct": 100
+    },
+    "steadfast": {
+      "sides": 9,
+      "avgCharges": 5,
+      "avgFlanks": 2.22,
+      "defenderReverseSlopePct": 100
+    },
+    "cautious": {
+      "sides": 10,
+      "avgCharges": 3.3,
+      "avgFlanks": 3,
+      "defenderReverseSlopePct": 100
+    }
+  },
+  "battles": [
+    {
+      "seed": 7919,
+      "weather": "rain",
+      "winner": 0,
+      "endTick": 15330,
+      "durationSec": 511,
+      "initPosture": [
+        "defend",
+        "attack"
+      ],
+      "traits": [
+        "steadfast",
+        "aggressive"
+      ],
+      "ridgeOwner": 0,
+      "defenderSide": 0,
+      "a2Results": [
+        {
+          "faction": 1,
+          "fog": false,
+          "origMainEffort": 0,
+          "weakSector": 1,
+          "secondMainEffort": 1,
+          "matched": true,
+          "tMain": 1291
+        }
+      ],
+      "a3": {
+        "total": 5,
+        "patience": 0,
+        "withData": 5
+      },
+      "a4": [
+        {
+          "faction": 0,
+          "tick": 13051,
+          "valid": true,
+          "attackerMorale": 69.79748732467073,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 1,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1231,
+            "source": "aiLog",
+            "mainEffort": 0,
+            "feint": 1,
+            "R": 1.4540901502504173,
+            "totalGuns": 6,
+            "focusedGuns": 0,
+            "b2Ratio": 0,
+            "b2Pass": false,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 23,
+            "feintTot": 100,
+            "feintLoss": 2,
+            "mainLoss": 32,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.6653635652853792
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.33474936278674594
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 0,
+          "tick": 11851,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.6368932038834951,
+          "enemyMorale": 74.50594871248025,
+          "ownEffFrac": 0.5450819672131147
+        },
+        {
+          "faction": 1,
+          "tick": 14731,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 1.1865136298421808,
+          "enemyMorale": 88.93323241879534,
+          "ownEffFrac": 0.5615763546798029
+        }
+      ],
+      "c1": {
+        "total": 11,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 4,
+        "byFaction": [
+          2,
+          9
+        ]
+      },
+      "c2": {
+        "count": 6,
+        "byFaction": [
+          3,
+          3
+        ]
+      },
+      "c3": {
+        "total": 1,
+        "reengaged": 1
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 2
+      },
+      "c6": {
+        "switches": 261,
+        "activeBatTicks": 154560,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 68,
+        "bombarded": 10
+      },
+      "d2": {
+        "samples": 1012,
+        "overstacked": 13,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.23529411764705882,
+          0.3333333333333333
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 15838,
+      "weather": "fog",
+      "winner": 0,
+      "endTick": 12450,
+      "durationSec": 415,
+      "initPosture": [
+        "defend",
+        "attack"
+      ],
+      "traits": [
+        "cautious",
+        "aggressive"
+      ],
+      "ridgeOwner": 0,
+      "defenderSide": 0,
+      "a2Results": [
+        {
+          "faction": 1,
+          "fog": true,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 1,
+          "matched": false,
+          "tMain": 961
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 0,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 0,
+          "tick": 9991,
+          "valid": true,
+          "attackerMorale": 77.06413478953269,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 1,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 961,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 2,
+            "R": 1.2305194805194806,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 34,
+            "feintTot": 100,
+            "feintLoss": 27,
+            "mainLoss": 125,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 1,
+          "tick": 961,
+          "kind": "exploit",
+          "sector": 1,
+          "valid": true,
+          "R": 1.2305194805194806
+        },
+        {
+          "faction": 0,
+          "tick": 6691,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.6138211382113821
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 1,
+          "tick": 8101,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.7620396600566572,
+          "enemyMorale": 71.18447183438569,
+          "ownEffFrac": 0.5580286168521462
+        },
+        {
+          "faction": 0,
+          "tick": 8191,
+          "kind": "plug",
+          "sector": 2,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.25165562913907286,
+          "enemyMorale": 68.31510260764557,
+          "ownEffFrac": 0.4263565891472868
+        }
+      ],
+      "c1": {
+        "total": 1,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 1,
+        "byFaction": [
+          0,
+          1
+        ]
+      },
+      "c2": {
+        "count": 5,
+        "byFaction": [
+          3,
+          2
+        ]
+      },
+      "c3": {
+        "total": 3,
+        "reengaged": 3
+      },
+      "c4": {
+        "applicable": false,
+        "hideCount": 0,
+        "hideTotal": 0,
+        "approached": 0,
+        "returned": 0
+      },
+      "c6": {
+        "switches": 172,
+        "activeBatTicks": 121020,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 35,
+        "bombarded": 0
+      },
+      "d2": {
+        "samples": 820,
+        "overstacked": 0,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.25609756097560976,
+          1
+        ]
+      },
+      "d3": {
+        "events": 3,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 23757,
+      "weather": "fog",
+      "winner": 0,
+      "endTick": 8655,
+      "durationSec": 288.5,
+      "initPosture": [
+        "attack",
+        "defend"
+      ],
+      "traits": [
+        "cunning",
+        "cautious"
+      ],
+      "ridgeOwner": 1,
+      "defenderSide": 1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": true,
+          "origMainEffort": 0,
+          "weakSector": 1,
+          "secondMainEffort": 0,
+          "matched": false,
+          "tMain": 661
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 0,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 1,
+          "tick": 6211,
+          "valid": true,
+          "attackerMorale": 51.43603113255137,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 661,
+            "source": "aiLog",
+            "mainEffort": 0,
+            "feint": 1,
+            "R": 2.687878787878788,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 9,
+            "feintTot": 100,
+            "feintLoss": 66,
+            "mainLoss": 34,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 661,
+          "kind": "exploit",
+          "sector": 0,
+          "valid": true,
+          "R": 2.687878787878788
+        },
+        {
+          "faction": 1,
+          "tick": 2071,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.46408137317228226
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 0,
+          "tick": 4531,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.3572881355932203,
+          "enemyMorale": 70.73080546830799,
+          "ownEffFrac": 0.5658914728682171
+        },
+        {
+          "faction": 1,
+          "tick": 5011,
+          "kind": "plug",
+          "sector": 0,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.28264331210191085,
+          "enemyMorale": 72.48439548219797,
+          "ownEffFrac": 0.5622895622895623
+        },
+        {
+          "faction": 0,
+          "tick": 5131,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.340036563071298,
+          "enemyMorale": 72.09667114060143,
+          "ownEffFrac": 0.5599022004889975
+        }
+      ],
+      "c1": {
+        "total": 6,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 5,
+        "byFaction": [
+          5,
+          1
+        ]
+      },
+      "c2": {
+        "count": 8,
+        "byFaction": [
+          6,
+          2
+        ]
+      },
+      "c3": {
+        "total": 3,
+        "reengaged": 3
+      },
+      "c4": {
+        "applicable": false,
+        "hideCount": 0,
+        "hideTotal": 0,
+        "approached": 0,
+        "returned": 0
+      },
+      "c6": {
+        "switches": 167,
+        "activeBatTicks": 93390,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 51,
+        "bombarded": 5
+      },
+      "d2": {
+        "samples": 566,
+        "overstacked": 0,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          1,
+          0.20408163265306123
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 31676,
+      "weather": "clear",
+      "winner": 0,
+      "endTick": 11010,
+      "durationSec": 367,
+      "initPosture": [
+        "defend",
+        "attack"
+      ],
+      "traits": [
+        "steadfast",
+        "cunning"
+      ],
+      "ridgeOwner": 0,
+      "defenderSide": 0,
+      "a2Results": [
+        {
+          "faction": 1,
+          "fog": false,
+          "origMainEffort": 2,
+          "weakSector": 0,
+          "secondMainEffort": 0,
+          "matched": true,
+          "tMain": 1921
+        }
+      ],
+      "a3": {
+        "total": 3,
+        "patience": 0,
+        "withData": 3
+      },
+      "a4": [],
+      "attackerSides": [
+        {
+          "faction": 1,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 1921,
+            "source": "aiLog",
+            "mainEffort": 2,
+            "feint": 1,
+            "R": 1.0829562594268476,
+            "totalGuns": 5,
+            "focusedGuns": 5,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 9,
+            "feintTot": 100,
+            "feintLoss": 17,
+            "mainLoss": 12,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.7820299500831946
+        },
+        {
+          "faction": 0,
+          "tick": 661,
+          "kind": "plug",
+          "sector": 0,
+          "valid": false,
+          "R": 0.7775202780996524
+        }
+      ],
+      "b5GuardCommits": [],
+      "c1": {
+        "total": 4,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 3,
+        "byFaction": [
+          1,
+          3
+        ]
+      },
+      "c2": {
+        "count": 0,
+        "byFaction": [
+          0,
+          0
+        ]
+      },
+      "c3": {
+        "total": 0,
+        "reengaged": 0
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 2,
+        "returned": 1
+      },
+      "c6": {
+        "switches": 113,
+        "activeBatTicks": 108600,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 20,
+        "bombarded": 0
+      },
+      "d2": {
+        "samples": 724,
+        "overstacked": 0,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.2875,
+          0.2838709677419355
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 0
+      }
+    },
+    {
+      "seed": 39595,
+      "weather": "clear",
+      "winner": 0,
+      "endTick": 9975,
+      "durationSec": 332.5,
+      "initPosture": [
+        "defend",
+        "attack"
+      ],
+      "traits": [
+        "cautious",
+        "aggressive"
+      ],
+      "ridgeOwner": 0,
+      "defenderSide": 0,
+      "a2Results": [
+        {
+          "faction": 1,
+          "fog": false,
+          "origMainEffort": 0,
+          "weakSector": 1,
+          "secondMainEffort": 0,
+          "matched": false,
+          "tMain": 1261
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 0,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 0,
+          "tick": 8641,
+          "valid": true,
+          "attackerMorale": 69.52455075109009,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 1,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1321,
+            "source": "aiLog",
+            "mainEffort": 0,
+            "feint": 1,
+            "R": 1.4185667752442996,
+            "totalGuns": 6,
+            "focusedGuns": 0,
+            "b2Ratio": 0,
+            "b2Pass": false,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 94,
+            "feintTot": 100,
+            "feintLoss": 23,
+            "mainLoss": 19,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.6726973684210527
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.5288590604026846
+        }
+      ],
+      "b5GuardCommits": [],
+      "c1": {
+        "total": 15,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 11,
+        "byFaction": [
+          8,
+          7
+        ]
+      },
+      "c2": {
+        "count": 2,
+        "byFaction": [
+          2,
+          0
+        ]
+      },
+      "c3": {
+        "total": 1,
+        "reengaged": 1
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 2
+      },
+      "c6": {
+        "switches": 206,
+        "activeBatTicks": 96420,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 35,
+        "bombarded": 9
+      },
+      "d2": {
+        "samples": 654,
+        "overstacked": 0,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.0967741935483871,
+          0.3382352941176471
+        ]
+      },
+      "d3": {
+        "events": 3,
+        "pursued": 3
+      }
+    },
+    {
+      "seed": 47514,
+      "weather": "clear",
+      "winner": 0,
+      "endTick": 9045,
+      "durationSec": 301.5,
+      "initPosture": [
+        "attack",
+        "defend"
+      ],
+      "traits": [
+        "aggressive",
+        "cunning"
+      ],
+      "ridgeOwner": 1,
+      "defenderSide": 1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 0,
+          "weakSector": 1,
+          "secondMainEffort": 0,
+          "matched": false,
+          "tMain": 1231
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 0,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 1,
+          "tick": 7231,
+          "valid": true,
+          "attackerMorale": 72.1743836896601,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1981,
+            "source": "aiLog",
+            "mainEffort": 0,
+            "feint": 1,
+            "R": 1.2580152671755724,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 49,
+            "feintTot": 100,
+            "feintLoss": 100,
+            "mainLoss": 48,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.6312594840667678
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.575487012987013
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 1,
+          "tick": 6511,
+          "kind": "plug",
+          "sector": 2,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.10060975609756098,
+          "enemyMorale": 70.10975609756098,
+          "ownEffFrac": 0.275
+        },
+        {
+          "faction": 1,
+          "tick": 6931,
+          "kind": "plug",
+          "sector": 2,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.10443037974683544,
+          "enemyMorale": 70.2120162748644,
+          "ownEffFrac": 0.275
+        },
+        {
+          "faction": 0,
+          "tick": 8131,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.6831858407079646,
+          "enemyMorale": 76.32479772578178,
+          "ownEffFrac": 0.5553822152886115
+        }
+      ],
+      "c1": {
+        "total": 13,
+        "bad": 1,
+        "unscreened": 0,
+        "succeeded": 6,
+        "byFaction": [
+          9,
+          4
+        ]
+      },
+      "c2": {
+        "count": 3,
+        "byFaction": [
+          2,
+          1
+        ]
+      },
+      "c3": {
+        "total": 3,
+        "reengaged": 3
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 2
+      },
+      "c6": {
+        "switches": 162,
+        "activeBatTicks": 94350,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 60,
+        "bombarded": 9
+      },
+      "d2": {
+        "samples": 554,
+        "overstacked": 0,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.3008849557522124,
+          0.2765957446808511
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 55433,
+      "weather": "rain",
+      "winner": 0,
+      "endTick": 10260,
+      "durationSec": 342,
+      "initPosture": [
+        "attack",
+        "attack"
+      ],
+      "traits": [
+        "aggressive",
+        "cunning"
+      ],
+      "ridgeOwner": -1,
+      "defenderSide": -1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 2,
+          "weakSector": 0,
+          "secondMainEffort": 2,
+          "matched": false,
+          "tMain": 1381
+        },
+        {
+          "faction": 1,
+          "fog": false,
+          "origMainEffort": 0,
+          "weakSector": 1,
+          "secondMainEffort": 0,
+          "matched": false,
+          "tMain": 1981
+        }
+      ],
+      "a3": {
+        "total": 7,
+        "patience": 0,
+        "withData": 7
+      },
+      "a4": [],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1381,
+            "source": "aiLog",
+            "mainEffort": 2,
+            "feint": 1,
+            "R": 1.9849397590361446,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 46,
+            "feintTot": 100,
+            "feintLoss": 43,
+            "mainLoss": 17,
+            "pass": false
+          }
+        },
+        {
+          "faction": 1,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 1711,
+            "source": "aiLog",
+            "mainEffort": 0,
+            "feint": 1,
+            "R": 1.1176470588235294,
+            "totalGuns": 6,
+            "focusedGuns": 0,
+            "b2Ratio": 0,
+            "b2Pass": false,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 64,
+            "feintTot": 100,
+            "feintLoss": 40,
+            "mainLoss": 25,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 1381,
+          "kind": "exploit",
+          "sector": 2,
+          "valid": true,
+          "R": 1.9849397590361446
+        },
+        {
+          "faction": 1,
+          "tick": 1411,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.503793626707132
+        }
+      ],
+      "b5GuardCommits": [],
+      "c1": {
+        "total": 13,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 1,
+        "byFaction": [
+          13,
+          0
+        ]
+      },
+      "c2": {
+        "count": 4,
+        "byFaction": [
+          2,
+          2
+        ]
+      },
+      "c3": {
+        "total": 2,
+        "reengaged": 2
+      },
+      "c4": {
+        "applicable": false,
+        "hideCount": 0,
+        "hideTotal": 0,
+        "approached": 0,
+        "returned": 0
+      },
+      "c6": {
+        "switches": 137,
+        "activeBatTicks": 111210,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 33,
+        "bombarded": 6
+      },
+      "d2": {
+        "samples": 674,
+        "overstacked": 14,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.558974358974359,
+          0.28708133971291866
+        ]
+      },
+      "d3": {
+        "events": 1,
+        "pursued": 1
+      }
+    },
+    {
+      "seed": 63352,
+      "weather": "rain",
+      "winner": 1,
+      "endTick": 9750,
+      "durationSec": 325,
+      "initPosture": [
+        "attack",
+        "defend"
+      ],
+      "traits": [
+        "aggressive",
+        "steadfast"
+      ],
+      "ridgeOwner": 1,
+      "defenderSide": 1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 0,
+          "weakSector": 1,
+          "secondMainEffort": 0,
+          "matched": false,
+          "tMain": 1351
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 0,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 1,
+          "tick": 2911,
+          "valid": true,
+          "attackerMorale": 66.64522998855787,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1411,
+            "source": "aiLog",
+            "mainEffort": 0,
+            "feint": 1,
+            "R": 2.2616690240452617,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 35,
+            "feintTot": 100,
+            "feintLoss": 143,
+            "mainLoss": 10,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 1,
+          "valid": true,
+          "R": 0.36727272727272725
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.41510416666666666
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 0,
+          "tick": 2611,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.18790849673202614,
+          "enemyMorale": 80.79200708382527,
+          "ownEffFrac": 0.5693069306930693
+        },
+        {
+          "faction": 0,
+          "tick": 5011,
+          "kind": "exploit",
+          "sector": 0,
+          "beforeTMain": false,
+          "valid": false,
+          "R": 2.769662921348315,
+          "enemyMorale": 60.08910003394411,
+          "ownEffFrac": 0.9597615499254843
+        }
+      ],
+      "c1": {
+        "total": 15,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 13,
+        "byFaction": [
+          12,
+          3
+        ]
+      },
+      "c2": {
+        "count": 8,
+        "byFaction": [
+          3,
+          5
+        ]
+      },
+      "c3": {
+        "total": 1,
+        "reengaged": 1
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 3
+      },
+      "c6": {
+        "switches": 163,
+        "activeBatTicks": 105300,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 37,
+        "bombarded": 8
+      },
+      "d2": {
+        "samples": 640,
+        "overstacked": 7,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          1,
+          0.28484848484848485
+        ]
+      },
+      "d3": {
+        "events": 3,
+        "pursued": 3
+      }
+    },
+    {
+      "seed": 71271,
+      "weather": "rain",
+      "winner": 0,
+      "endTick": 36000,
+      "durationSec": 1200,
+      "initPosture": [
+        "defend",
+        "attack"
+      ],
+      "traits": [
+        "cautious",
+        "cunning"
+      ],
+      "ridgeOwner": 0,
+      "defenderSide": 0,
+      "a2Results": [
+        {
+          "faction": 1,
+          "fog": false,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 1,
+          "matched": false,
+          "tMain": 1831
+        }
+      ],
+      "a3": {
+        "total": 4,
+        "patience": 0,
+        "withData": 4
+      },
+      "a4": [],
+      "attackerSides": [
+        {
+          "faction": 1,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 1801,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 0,
+            "R": 0.6601671309192201,
+            "totalGuns": 5,
+            "focusedGuns": 0,
+            "b2Ratio": 0,
+            "b2Pass": false,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 75,
+            "feintTot": 100,
+            "feintLoss": 0,
+            "mainLoss": 7,
+            "pass": true
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.6915783602900167
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.5578800557880056
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 0,
+          "tick": 9661,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.4868421052631579,
+          "enemyMorale": 66.29028042627161,
+          "ownEffFrac": 0.5369127516778524
+        },
+        {
+          "faction": 1,
+          "tick": 12181,
+          "kind": "exploit",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": false,
+          "R": 2.3076923076923075,
+          "enemyMorale": 71.321,
+          "ownEffFrac": 0.6887755102040817
+        }
+      ],
+      "c1": {
+        "total": 14,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 3,
+        "byFaction": [
+          0,
+          14
+        ]
+      },
+      "c2": {
+        "count": 5,
+        "byFaction": [
+          2,
+          3
+        ]
+      },
+      "c3": {
+        "total": 5,
+        "reengaged": 5
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 2
+      },
+      "c6": {
+        "switches": 209,
+        "activeBatTicks": 380760,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 28,
+        "bombarded": 0
+      },
+      "d2": {
+        "samples": 2390,
+        "overstacked": 10,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.05,
+          0.3315508021390374
+        ]
+      },
+      "d3": {
+        "events": 1,
+        "pursued": 1
+      }
+    },
+    {
+      "seed": 79190,
+      "weather": "clear",
+      "winner": 0,
+      "endTick": 9735,
+      "durationSec": 324.5,
+      "initPosture": [
+        "defend",
+        "attack"
+      ],
+      "traits": [
+        "steadfast",
+        "cautious"
+      ],
+      "ridgeOwner": 0,
+      "defenderSide": 0,
+      "a2Results": [
+        {
+          "faction": 1,
+          "fog": false,
+          "origMainEffort": 0,
+          "weakSector": 1,
+          "secondMainEffort": 0,
+          "matched": false,
+          "tMain": 1381
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 0,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 0,
+          "tick": 7321,
+          "valid": true,
+          "attackerMorale": 57.504725435056436,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 1,
+          "trait": "cautious",
+          "tMain": {
+            "tick": 1381,
+            "source": "aiLog",
+            "mainEffort": 0,
+            "feint": 1,
+            "R": 2.380952380952381,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 73,
+            "feintTot": 100,
+            "feintLoss": 38,
+            "mainLoss": 60,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.46153846153846156
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 1,
+          "valid": true,
+          "R": 0.40414507772020725
+        }
+      ],
+      "b5GuardCommits": [],
+      "c1": {
+        "total": 6,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 3,
+        "byFaction": [
+          1,
+          5
+        ]
+      },
+      "c2": {
+        "count": 8,
+        "byFaction": [
+          3,
+          5
+        ]
+      },
+      "c3": {
+        "total": 5,
+        "reengaged": 5
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 2,
+        "hideTotal": 2,
+        "approached": 1,
+        "returned": 1
+      },
+      "c6": {
+        "switches": 160,
+        "activeBatTicks": 104220,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 43,
+        "bombarded": 0
+      },
+      "d2": {
+        "samples": 638,
+        "overstacked": 9,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.3181818181818182,
+          1
+        ]
+      },
+      "d3": {
+        "events": 3,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 87109,
+      "weather": "clear",
+      "winner": 1,
+      "endTick": 10350,
+      "durationSec": 345,
+      "initPosture": [
+        "attack",
+        "attack"
+      ],
+      "traits": [
+        "cunning",
+        "aggressive"
+      ],
+      "ridgeOwner": -1,
+      "defenderSide": -1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 1,
+          "matched": false,
+          "tMain": 1771
+        },
+        {
+          "faction": 1,
+          "fog": false,
+          "origMainEffort": 2,
+          "weakSector": 0,
+          "secondMainEffort": 0,
+          "matched": true,
+          "tMain": 1801
+        }
+      ],
+      "a3": {
+        "total": 9,
+        "patience": 0,
+        "withData": 9
+      },
+      "a4": [
+        {
+          "faction": 1,
+          "tick": 7231,
+          "valid": true,
+          "attackerMorale": 53.309679251762255,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 1771,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 2,
+            "R": 0.7850746268656716,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 57,
+            "feintTot": 100,
+            "feintLoss": 47,
+            "mainLoss": 26,
+            "pass": false
+          }
+        },
+        {
+          "faction": 1,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1801,
+            "source": "aiLog",
+            "mainEffort": 2,
+            "feint": 1,
+            "R": 0.8096054888507719,
+            "totalGuns": 5,
+            "focusedGuns": 0,
+            "b2Ratio": 0,
+            "b2Pass": false,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 41,
+            "feintTot": 100,
+            "feintLoss": 91,
+            "mainLoss": 28,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 1471,
+          "kind": "plug",
+          "sector": 1,
+          "valid": true,
+          "R": 0.7614942528735632
+        },
+        {
+          "faction": 1,
+          "tick": 1801,
+          "kind": "exploit",
+          "sector": 2,
+          "valid": true,
+          "R": 0.8096054888507719
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 0,
+          "tick": 10321,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.80875,
+          "enemyMorale": 81.22506393861893,
+          "ownEffFrac": 0.5070866141732283
+        }
+      ],
+      "c1": {
+        "total": 11,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 6,
+        "byFaction": [
+          6,
+          5
+        ]
+      },
+      "c2": {
+        "count": 6,
+        "byFaction": [
+          3,
+          3
+        ]
+      },
+      "c3": {
+        "total": 1,
+        "reengaged": 1
+      },
+      "c4": {
+        "applicable": false,
+        "hideCount": 0,
+        "hideTotal": 0,
+        "approached": 0,
+        "returned": 0
+      },
+      "c6": {
+        "switches": 202,
+        "activeBatTicks": 102000,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 23,
+        "bombarded": 6
+      },
+      "d2": {
+        "samples": 680,
+        "overstacked": 7,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.28205128205128205,
+          0.2809917355371901
+        ]
+      },
+      "d3": {
+        "events": 3,
+        "pursued": 3
+      }
+    },
+    {
+      "seed": 95028,
+      "weather": "fog",
+      "winner": 0,
+      "endTick": 15810,
+      "durationSec": 527,
+      "initPosture": [
+        "attack",
+        "attack"
+      ],
+      "traits": [
+        "aggressive",
+        "aggressive"
+      ],
+      "ridgeOwner": -1,
+      "defenderSide": -1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": true,
+          "origMainEffort": 2,
+          "weakSector": 0,
+          "secondMainEffort": 2,
+          "matched": false,
+          "tMain": 661
+        },
+        {
+          "faction": 1,
+          "fog": true,
+          "origMainEffort": 2,
+          "weakSector": 0,
+          "secondMainEffort": 2,
+          "matched": false,
+          "tMain": 661
+        }
+      ],
+      "a3": {
+        "total": 8,
+        "patience": 0,
+        "withData": 8
+      },
+      "a4": [],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 661,
+            "source": "aiLog",
+            "mainEffort": 2,
+            "feint": 1,
+            "R": 0.998769987699877,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 44,
+            "feintTot": 100,
+            "feintLoss": 3,
+            "mainLoss": 3,
+            "pass": false
+          }
+        },
+        {
+          "faction": 1,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 661,
+            "source": "aiLog",
+            "mainEffort": 2,
+            "feint": 1,
+            "R": 1.001231527093596,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 0,
+            "feintTot": 100,
+            "feintLoss": 16,
+            "mainLoss": 19,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 661,
+          "kind": "exploit",
+          "sector": 2,
+          "valid": true,
+          "R": 0.998769987699877
+        },
+        {
+          "faction": 1,
+          "tick": 661,
+          "kind": "exploit",
+          "sector": 2,
+          "valid": true,
+          "R": 1.001231527093596
+        }
+      ],
+      "b5GuardCommits": [],
+      "c1": {
+        "total": 8,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 7,
+        "byFaction": [
+          1,
+          7
+        ]
+      },
+      "c2": {
+        "count": 0,
+        "byFaction": [
+          0,
+          0
+        ]
+      },
+      "c3": {
+        "total": 0,
+        "reengaged": 0
+      },
+      "c4": {
+        "applicable": false,
+        "hideCount": 0,
+        "hideTotal": 0,
+        "approached": 0,
+        "returned": 0
+      },
+      "c6": {
+        "switches": 86,
+        "activeBatTicks": 156600,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 6,
+        "bombarded": 0
+      },
+      "d2": {
+        "samples": 1044,
+        "overstacked": 0,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          1,
+          1
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 1
+      }
+    },
+    {
+      "seed": 102947,
+      "weather": "rain",
+      "winner": 0,
+      "endTick": 13365,
+      "durationSec": 445.5,
+      "initPosture": [
+        "defend",
+        "attack"
+      ],
+      "traits": [
+        "cautious",
+        "aggressive"
+      ],
+      "ridgeOwner": 0,
+      "defenderSide": 0,
+      "a2Results": [
+        {
+          "faction": 1,
+          "fog": false,
+          "origMainEffort": 0,
+          "weakSector": 1,
+          "secondMainEffort": 2,
+          "matched": false,
+          "tMain": 1921
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 0,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 0,
+          "tick": 9391,
+          "valid": true,
+          "attackerMorale": 50.619842471781325,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 1,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1321,
+            "source": "aiLog",
+            "mainEffort": 0,
+            "feint": 1,
+            "R": 2.136947218259629,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 23,
+            "feintTot": 100,
+            "feintLoss": 47,
+            "mainLoss": 1,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.39402173913043476
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 1,
+          "valid": true,
+          "R": 0.3523238380809595
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 0,
+          "tick": 8251,
+          "kind": "plug",
+          "sector": 0,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.2360655737704918,
+          "enemyMorale": 75.21023462199099,
+          "ownEffFrac": 0.5298804780876494
+        },
+        {
+          "faction": 0,
+          "tick": 10291,
+          "kind": "exploit",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": false,
+          "R": 3.5152542372881355,
+          "enemyMorale": 56.63561632707712,
+          "ownEffFrac": 0.7598784194528876
+        },
+        {
+          "faction": 1,
+          "tick": 11371,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.16747809152872445,
+          "enemyMorale": 69.36694274110988,
+          "ownEffFrac": 0.19907407407407407
+        }
+      ],
+      "c1": {
+        "total": 18,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 12,
+        "byFaction": [
+          5,
+          13
+        ]
+      },
+      "c2": {
+        "count": 6,
+        "byFaction": [
+          4,
+          2
+        ]
+      },
+      "c3": {
+        "total": 6,
+        "reengaged": 4
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 1
+      },
+      "c6": {
+        "switches": 227,
+        "activeBatTicks": 143910,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 36,
+        "bombarded": 0
+      },
+      "d2": {
+        "samples": 785,
+        "overstacked": 7,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.18181818181818182,
+          1
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 110866,
+      "weather": "clear",
+      "winner": 0,
+      "endTick": 8640,
+      "durationSec": 288,
+      "initPosture": [
+        "attack",
+        "defend"
+      ],
+      "traits": [
+        "cunning",
+        "steadfast"
+      ],
+      "ridgeOwner": 1,
+      "defenderSide": 1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 1,
+          "matched": false,
+          "tMain": 1321
+        }
+      ],
+      "a3": {
+        "total": 5,
+        "patience": 0,
+        "withData": 5
+      },
+      "a4": [
+        {
+          "faction": 1,
+          "tick": 4861,
+          "valid": true,
+          "attackerMorale": 66.17594438154764,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 1321,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 2,
+            "R": 2.214067278287462,
+            "totalGuns": 5,
+            "focusedGuns": 5,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 10,
+            "feintTot": 100,
+            "feintLoss": 24,
+            "mainLoss": 79,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.5356662180349933
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 1,
+          "valid": true,
+          "R": 0.5243161094224924
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 0,
+          "tick": 7831,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 1.2192691029900333,
+          "enemyMorale": 74.49231745775658,
+          "ownEffFrac": 0.5586690017513135
+        },
+        {
+          "faction": 1,
+          "tick": 8101,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.7125668449197861,
+          "enemyMorale": 73.01109129338484,
+          "ownEffFrac": 0.5573033707865168
+        }
+      ],
+      "c1": {
+        "total": 9,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 7,
+        "byFaction": [
+          5,
+          4
+        ]
+      },
+      "c2": {
+        "count": 5,
+        "byFaction": [
+          3,
+          2
+        ]
+      },
+      "c3": {
+        "total": 1,
+        "reengaged": 1
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 3
+      },
+      "c6": {
+        "switches": 172,
+        "activeBatTicks": 93030,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 33,
+        "bombarded": 4
+      },
+      "d2": {
+        "samples": 566,
+        "overstacked": 4,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          1,
+          0.20430107526881722
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 118785,
+      "weather": "fog",
+      "winner": 0,
+      "endTick": 5400,
+      "durationSec": 180,
+      "initPosture": [
+        "defend",
+        "attack"
+      ],
+      "traits": [
+        "steadfast",
+        "aggressive"
+      ],
+      "ridgeOwner": 0,
+      "defenderSide": 0,
+      "a2Results": [
+        {
+          "faction": 1,
+          "fog": true,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 1,
+          "matched": false,
+          "tMain": 961
+        }
+      ],
+      "a3": {
+        "total": 4,
+        "patience": 0,
+        "withData": 4
+      },
+      "a4": [
+        {
+          "faction": 0,
+          "tick": 5191,
+          "valid": true,
+          "attackerMorale": 26.42364832184607,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 1,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 961,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 0,
+            "R": 0.7162601626016261,
+            "totalGuns": 5,
+            "focusedGuns": 0,
+            "b2Ratio": 0,
+            "b2Pass": false,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 27,
+            "feintTot": 100,
+            "feintLoss": 2,
+            "mainLoss": 68,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 1,
+          "tick": 961,
+          "kind": "exploit",
+          "sector": 1,
+          "valid": true,
+          "R": 0.7162601626016261
+        },
+        {
+          "faction": 0,
+          "tick": 3001,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.3488857938718663
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 1,
+          "tick": 5371,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.46400625978090765,
+          "enemyMorale": 77.89406229865638,
+          "ownEffFrac": 0.5687645687645687
+        }
+      ],
+      "c1": {
+        "total": 9,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 1,
+        "byFaction": [
+          5,
+          4
+        ]
+      },
+      "c2": {
+        "count": 0,
+        "byFaction": [
+          0,
+          0
+        ]
+      },
+      "c3": {
+        "total": 0,
+        "reengaged": 0
+      },
+      "c4": {
+        "applicable": false,
+        "hideCount": 0,
+        "hideTotal": 0,
+        "approached": 0,
+        "returned": 0
+      },
+      "c6": {
+        "switches": 70,
+        "activeBatTicks": 57750,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 9,
+        "bombarded": 0
+      },
+      "d2": {
+        "samples": 350,
+        "overstacked": 0,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.2953020134228188,
+          0.45416666666666666
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 126704,
+      "weather": "rain",
+      "winner": 1,
+      "endTick": 7335,
+      "durationSec": 244.5,
+      "initPosture": [
+        "attack",
+        "defend"
+      ],
+      "traits": [
+        "cunning",
+        "steadfast"
+      ],
+      "ridgeOwner": 1,
+      "defenderSide": 1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 1,
+          "matched": false,
+          "tMain": 1801
+        }
+      ],
+      "a3": {
+        "total": 5,
+        "patience": 0,
+        "withData": 5
+      },
+      "a4": [
+        {
+          "faction": 1,
+          "tick": 5911,
+          "valid": true,
+          "attackerMorale": 44.3874158175968,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 1801,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 2,
+            "R": 1.1852551984877127,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 2,
+            "feintTot": 100,
+            "feintLoss": 15,
+            "mainLoss": 58,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.5043695380774033
+        },
+        {
+          "faction": 1,
+          "tick": 661,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.6977248104008668
+        }
+      ],
+      "b5GuardCommits": [],
+      "c1": {
+        "total": 20,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 14,
+        "byFaction": [
+          2,
+          18
+        ]
+      },
+      "c2": {
+        "count": 2,
+        "byFaction": [
+          1,
+          1
+        ]
+      },
+      "c3": {
+        "total": 1,
+        "reengaged": 1
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 2,
+        "hideTotal": 2,
+        "approached": 2,
+        "returned": 2
+      },
+      "c6": {
+        "switches": 133,
+        "activeBatTicks": 78660,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 42,
+        "bombarded": 8
+      },
+      "d2": {
+        "samples": 478,
+        "overstacked": 3,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.2986425339366516,
+          0.27586206896551724
+        ]
+      },
+      "d3": {
+        "events": 3,
+        "pursued": 3
+      }
+    },
+    {
+      "seed": 134623,
+      "weather": "clear",
+      "winner": 1,
+      "endTick": 6780,
+      "durationSec": 226,
+      "initPosture": [
+        "attack",
+        "defend"
+      ],
+      "traits": [
+        "cunning",
+        "cautious"
+      ],
+      "ridgeOwner": 1,
+      "defenderSide": 1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 1,
+          "matched": false,
+          "tMain": 1621
+        }
+      ],
+      "a3": {
+        "total": 5,
+        "patience": 0,
+        "withData": 5
+      },
+      "a4": [
+        {
+          "faction": 1,
+          "tick": 5521,
+          "valid": true,
+          "attackerMorale": 64.03560339120588,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 1321,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 2,
+            "R": 1.6232201533406352,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 17,
+            "feintTot": 100,
+            "feintLoss": 19,
+            "mainLoss": 117,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.4898989898989899
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 1,
+          "valid": true,
+          "R": 0.5089285714285714
+        }
+      ],
+      "b5GuardCommits": [],
+      "c1": {
+        "total": 6,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 1,
+        "byFaction": [
+          6,
+          0
+        ]
+      },
+      "c2": {
+        "count": 7,
+        "byFaction": [
+          4,
+          3
+        ]
+      },
+      "c3": {
+        "total": 1,
+        "reengaged": 1
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 2
+      },
+      "c6": {
+        "switches": 106,
+        "activeBatTicks": 76830,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 35,
+        "bombarded": 13
+      },
+      "d2": {
+        "samples": 442,
+        "overstacked": 2,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          1,
+          0.2773722627737226
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 142542,
+      "weather": "clear",
+      "winner": 1,
+      "endTick": 11565,
+      "durationSec": 385.5,
+      "initPosture": [
+        "defend",
+        "attack"
+      ],
+      "traits": [
+        "cautious",
+        "cunning"
+      ],
+      "ridgeOwner": 0,
+      "defenderSide": 0,
+      "a2Results": [
+        {
+          "faction": 1,
+          "fog": false,
+          "origMainEffort": 2,
+          "weakSector": 0,
+          "secondMainEffort": 2,
+          "matched": false,
+          "tMain": 1201
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 0,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 0,
+          "tick": 5521,
+          "valid": true,
+          "attackerMorale": 62.80896722585565,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 1,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 1171,
+            "source": "aiLog",
+            "mainEffort": 2,
+            "feint": 1,
+            "R": 2.228148148148148,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 43,
+            "feintTot": 100,
+            "feintLoss": 89,
+            "mainLoss": 45,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.3704720087815587
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 1,
+          "valid": true,
+          "R": 0.36589147286821705
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 0,
+          "tick": 10231,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.9721448467966574,
+          "enemyMorale": 65.18570948799061,
+          "ownEffFrac": 0.5359375
+        }
+      ],
+      "c1": {
+        "total": 23,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 18,
+        "byFaction": [
+          3,
+          20
+        ]
+      },
+      "c2": {
+        "count": 10,
+        "byFaction": [
+          5,
+          5
+        ]
+      },
+      "c3": {
+        "total": 2,
+        "reengaged": 2
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 3
+      },
+      "c6": {
+        "switches": 193,
+        "activeBatTicks": 112170,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 24,
+        "bombarded": 8
+      },
+      "d2": {
+        "samples": 760,
+        "overstacked": 4,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0,
+          1
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 150461,
+      "weather": "clear",
+      "winner": 0,
+      "endTick": 8430,
+      "durationSec": 281,
+      "initPosture": [
+        "attack",
+        "attack"
+      ],
+      "traits": [
+        "aggressive",
+        "cunning"
+      ],
+      "ridgeOwner": -1,
+      "defenderSide": -1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 2,
+          "matched": true,
+          "tMain": 1171
+        },
+        {
+          "faction": 1,
+          "fog": false,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 1,
+          "matched": false,
+          "tMain": 1981
+        }
+      ],
+      "a3": {
+        "total": 7,
+        "patience": 0,
+        "withData": 7
+      },
+      "a4": [],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1771,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 2,
+            "R": 0.9095022624434389,
+            "totalGuns": 6,
+            "focusedGuns": 5,
+            "b2Ratio": 0.8333333333333334,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 53,
+            "feintTot": 100,
+            "feintLoss": 33,
+            "mainLoss": 42,
+            "pass": false
+          }
+        },
+        {
+          "faction": 1,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 1741,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 2,
+            "R": 1.099502487562189,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 39,
+            "feintTot": 100,
+            "feintLoss": 31,
+            "mainLoss": 50,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 1,
+          "tick": 1741,
+          "kind": "exploit",
+          "sector": 1,
+          "valid": true,
+          "R": 1.099502487562189
+        },
+        {
+          "faction": 0,
+          "tick": 1771,
+          "kind": "exploit",
+          "sector": 1,
+          "valid": true,
+          "R": 0.9095022624434389
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 1,
+          "tick": 5611,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.3778389538885065,
+          "enemyMorale": 64.86559203275098,
+          "ownEffFrac": 0.5620767494356659
+        },
+        {
+          "faction": 1,
+          "tick": 7411,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.4266441821247892,
+          "enemyMorale": 66.6076700235363,
+          "ownEffFrac": 0.5349887133182845
+        }
+      ],
+      "c1": {
+        "total": 16,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 8,
+        "byFaction": [
+          16,
+          0
+        ]
+      },
+      "c2": {
+        "count": 3,
+        "byFaction": [
+          2,
+          1
+        ]
+      },
+      "c3": {
+        "total": 1,
+        "reengaged": 1
+      },
+      "c4": {
+        "applicable": false,
+        "hideCount": 0,
+        "hideTotal": 0,
+        "approached": 0,
+        "returned": 0
+      },
+      "c6": {
+        "switches": 144,
+        "activeBatTicks": 90540,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 43,
+        "bombarded": 6
+      },
+      "d2": {
+        "samples": 552,
+        "overstacked": 6,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.3384615384615385,
+          0.4421052631578947
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 158380,
+      "weather": "fog",
+      "winner": 1,
+      "endTick": 25725,
+      "durationSec": 857.5,
+      "initPosture": [
+        "defend",
+        "attack"
+      ],
+      "traits": [
+        "cautious",
+        "cunning"
+      ],
+      "ridgeOwner": 0,
+      "defenderSide": 0,
+      "a2Results": [
+        {
+          "faction": 1,
+          "fog": true,
+          "origMainEffort": 2,
+          "weakSector": 0,
+          "secondMainEffort": 0,
+          "matched": true,
+          "tMain": 2461
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 1,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 0,
+          "tick": 8221,
+          "valid": true,
+          "attackerMorale": 61.67801122341577,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 1,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 2461,
+            "source": "aiLog",
+            "mainEffort": 2,
+            "feint": 1,
+            "R": 3.21656050955414,
+            "totalGuns": 5,
+            "focusedGuns": 5,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 51,
+            "feintTot": 100,
+            "feintLoss": 61,
+            "mainLoss": 10,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 1,
+          "tick": 1561,
+          "kind": "plug",
+          "sector": 1,
+          "valid": true,
+          "R": 0.2935545628589662
+        },
+        {
+          "faction": 0,
+          "tick": 2341,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.3108910891089109
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 1,
+          "tick": 5911,
+          "kind": "exploit",
+          "sector": 2,
+          "beforeTMain": false,
+          "valid": false,
+          "R": 4.5041322314049586,
+          "enemyMorale": 50.46800718267287,
+          "ownEffFrac": 0.9490445859872612
+        },
+        {
+          "faction": 0,
+          "tick": 7921,
+          "kind": "plug",
+          "sector": 2,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.16553133514986376,
+          "enemyMorale": 72.8537097429492,
+          "ownEffFrac": 0.5492957746478874
+        },
+        {
+          "faction": 0,
+          "tick": 9721,
+          "kind": "plug",
+          "sector": 2,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.024480712166172106,
+          "enemyMorale": 73.28600337538995,
+          "ownEffFrac": 0.24444444444444444
+        }
+      ],
+      "c1": {
+        "total": 39,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 13,
+        "byFaction": [
+          10,
+          29
+        ]
+      },
+      "c2": {
+        "count": 8,
+        "byFaction": [
+          1,
+          7
+        ]
+      },
+      "c3": {
+        "total": 5,
+        "reengaged": 5
+      },
+      "c4": {
+        "applicable": false,
+        "hideCount": 0,
+        "hideTotal": 0,
+        "approached": 0,
+        "returned": 0
+      },
+      "c6": {
+        "switches": 267,
+        "activeBatTicks": 281670,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 30,
+        "bombarded": 7
+      },
+      "d2": {
+        "samples": 1501,
+        "overstacked": 4,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.2857142857142857,
+          1
+        ]
+      },
+      "d3": {
+        "events": 1,
+        "pursued": 1
+      }
+    },
+    {
+      "seed": 166299,
+      "weather": "clear",
+      "winner": 1,
+      "endTick": 12945,
+      "durationSec": 431.5,
+      "initPosture": [
+        "attack",
+        "defend"
+      ],
+      "traits": [
+        "aggressive",
+        "steadfast"
+      ],
+      "ridgeOwner": 1,
+      "defenderSide": 1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 2,
+          "weakSector": 0,
+          "secondMainEffort": 2,
+          "matched": false,
+          "tMain": 1141
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 0,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 1,
+          "tick": 8131,
+          "valid": true,
+          "attackerMorale": 56.315818093862084,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1171,
+            "source": "aiLog",
+            "mainEffort": 2,
+            "feint": 1,
+            "R": 3.3376068376068377,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 78,
+            "feintTot": 100,
+            "feintLoss": 31,
+            "mainLoss": 29,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.3266291230893001
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.3391752577319588
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 1,
+          "tick": 7831,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.6981981981981982,
+          "enemyMorale": 66.77315950782926,
+          "ownEffFrac": 0.5490566037735849
+        },
+        {
+          "faction": 0,
+          "tick": 7891,
+          "kind": "plug",
+          "sector": 0,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.0764872521246459,
+          "enemyMorale": 74.40693925644372,
+          "ownEffFrac": 0.42857142857142855
+        }
+      ],
+      "c1": {
+        "total": 11,
+        "bad": 0,
+        "unscreened": 1,
+        "succeeded": 9,
+        "byFaction": [
+          5,
+          6
+        ]
+      },
+      "c2": {
+        "count": 6,
+        "byFaction": [
+          3,
+          3
+        ]
+      },
+      "c3": {
+        "total": 2,
+        "reengaged": 2
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 3
+      },
+      "c6": {
+        "switches": 273,
+        "activeBatTicks": 126660,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 50,
+        "bombarded": 10
+      },
+      "d2": {
+        "samples": 794,
+        "overstacked": 4,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          1,
+          0.2597402597402597
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 174218,
+      "weather": "fog",
+      "winner": 1,
+      "endTick": 13185,
+      "durationSec": 439.5,
+      "initPosture": [
+        "attack",
+        "attack"
+      ],
+      "traits": [
+        "cunning",
+        "aggressive"
+      ],
+      "ridgeOwner": -1,
+      "defenderSide": -1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": true,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 0,
+          "matched": false,
+          "tMain": 2101
+        },
+        {
+          "faction": 1,
+          "fog": true,
+          "origMainEffort": 2,
+          "weakSector": 0,
+          "secondMainEffort": 2,
+          "matched": false,
+          "tMain": 1381
+        }
+      ],
+      "a3": {
+        "total": 8,
+        "patience": 1,
+        "withData": 8
+      },
+      "a4": [],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "cunning",
+          "tMain": {
+            "tick": 2701,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 2,
+            "R": 0.8797250859106529,
+            "totalGuns": 6,
+            "focusedGuns": 0,
+            "b2Ratio": 0,
+            "b2Pass": false,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 0,
+            "feintTot": 100,
+            "feintLoss": 9,
+            "mainLoss": 6,
+            "pass": false
+          }
+        },
+        {
+          "faction": 1,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1621,
+            "source": "aiLog",
+            "mainEffort": 2,
+            "feint": 1,
+            "R": 1.8826530612244898,
+            "totalGuns": 5,
+            "focusedGuns": 0,
+            "b2Ratio": 0,
+            "b2Pass": false,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 87,
+            "feintTot": 100,
+            "feintLoss": 59,
+            "mainLoss": 5,
+            "pass": false
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 1,
+          "tick": 1621,
+          "kind": "exploit",
+          "sector": 2,
+          "valid": true,
+          "R": 1.8826530612244898
+        },
+        {
+          "faction": 0,
+          "tick": 1801,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.5257452574525745
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 0,
+          "tick": 9241,
+          "kind": "exploit",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": false,
+          "R": 1.3752244165170557,
+          "enemyMorale": 68.92572989285827,
+          "ownEffFrac": 0.7422480620155039
+        },
+        {
+          "faction": 0,
+          "tick": 12241,
+          "kind": "plug",
+          "sector": 1,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.3946078431372549,
+          "enemyMorale": 67.53324458635575,
+          "ownEffFrac": 0.30434782608695654
+        }
+      ],
+      "c1": {
+        "total": 8,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 4,
+        "byFaction": [
+          2,
+          6
+        ]
+      },
+      "c2": {
+        "count": 3,
+        "byFaction": [
+          3,
+          0
+        ]
+      },
+      "c3": {
+        "total": 2,
+        "reengaged": 2
+      },
+      "c4": {
+        "applicable": false,
+        "hideCount": 0,
+        "hideTotal": 0,
+        "approached": 0,
+        "returned": 0
+      },
+      "c6": {
+        "switches": 183,
+        "activeBatTicks": 146280,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 39,
+        "bombarded": 0
+      },
+      "d2": {
+        "samples": 868,
+        "overstacked": 2,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.3412698412698413,
+          0.667910447761194
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 182137,
+      "weather": "clear",
+      "winner": 1,
+      "endTick": 12225,
+      "durationSec": 407.5,
+      "initPosture": [
+        "attack",
+        "defend"
+      ],
+      "traits": [
+        "cautious",
+        "steadfast"
+      ],
+      "ridgeOwner": 1,
+      "defenderSide": 1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 1,
+          "weakSector": 2,
+          "secondMainEffort": 2,
+          "matched": true,
+          "tMain": 961
+        }
+      ],
+      "a3": {
+        "total": 6,
+        "patience": 1,
+        "withData": 6
+      },
+      "a4": [
+        {
+          "faction": 1,
+          "tick": 9271,
+          "valid": true,
+          "attackerMorale": 70.23767234514466,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "cautious",
+          "tMain": {
+            "tick": 3061,
+            "source": "aiLog",
+            "mainEffort": 1,
+            "feint": 2,
+            "R": 1.2284172661870503,
+            "totalGuns": 6,
+            "focusedGuns": 6,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 71,
+            "feintTot": 100,
+            "feintLoss": 9,
+            "mainLoss": 94,
+            "pass": true
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.6203703703703703
+        },
+        {
+          "faction": 1,
+          "tick": 4621,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.48599670510708404
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 1,
+          "tick": 6361,
+          "kind": "plug",
+          "sector": 2,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.23557692307692307,
+          "enemyMorale": 67.4057616020343,
+          "ownEffFrac": 0.5632183908045977
+        }
+      ],
+      "c1": {
+        "total": 6,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 5,
+        "byFaction": [
+          1,
+          5
+        ]
+      },
+      "c2": {
+        "count": 6,
+        "byFaction": [
+          3,
+          3
+        ]
+      },
+      "c3": {
+        "total": 5,
+        "reengaged": 5
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 3
+      },
+      "c6": {
+        "switches": 209,
+        "activeBatTicks": 131280,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 30,
+        "bombarded": 0
+      },
+      "d2": {
+        "samples": 804,
+        "overstacked": 3,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          0.2962962962962963,
+          0.2857142857142857
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    },
+    {
+      "seed": 190056,
+      "weather": "rain",
+      "winner": 1,
+      "endTick": 6270,
+      "durationSec": 209,
+      "initPosture": [
+        "attack",
+        "defend"
+      ],
+      "traits": [
+        "aggressive",
+        "cunning"
+      ],
+      "ridgeOwner": 1,
+      "defenderSide": 1,
+      "a2Results": [
+        {
+          "faction": 0,
+          "fog": false,
+          "origMainEffort": 0,
+          "weakSector": 1,
+          "secondMainEffort": 1,
+          "matched": true,
+          "tMain": 1711
+        }
+      ],
+      "a3": {
+        "total": 5,
+        "patience": 0,
+        "withData": 5
+      },
+      "a4": [
+        {
+          "faction": 1,
+          "tick": 4621,
+          "valid": true,
+          "attackerMorale": 53.94721544247796,
+          "attackerSectorLost": true
+        }
+      ],
+      "attackerSides": [
+        {
+          "faction": 0,
+          "trait": "aggressive",
+          "tMain": {
+            "tick": 1231,
+            "source": "aiLog",
+            "mainEffort": 0,
+            "feint": 1,
+            "R": 2.935185185185185,
+            "totalGuns": 5,
+            "focusedGuns": 5,
+            "b2Ratio": 1,
+            "b2Pass": true,
+            "keptReserve": true
+          },
+          "b3": {
+            "feintAct": 65,
+            "feintTot": 100,
+            "feintLoss": 7,
+            "mainLoss": 16,
+            "pass": true
+          }
+        }
+      ],
+      "b4ReserveCommits": [
+        {
+          "faction": 0,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 2,
+          "valid": true,
+          "R": 0.3816793893129771
+        },
+        {
+          "faction": 1,
+          "tick": 361,
+          "kind": "plug",
+          "sector": 0,
+          "valid": true,
+          "R": 0.4104826154644525
+        }
+      ],
+      "b5GuardCommits": [
+        {
+          "faction": 0,
+          "tick": 5941,
+          "kind": "plug",
+          "sector": 2,
+          "beforeTMain": false,
+          "valid": true,
+          "R": 0.3511627906976744,
+          "enemyMorale": 60.86012056320712,
+          "ownEffFrac": 0.5435897435897435
+        }
+      ],
+      "c1": {
+        "total": 6,
+        "bad": 0,
+        "unscreened": 0,
+        "succeeded": 2,
+        "byFaction": [
+          3,
+          3
+        ]
+      },
+      "c2": {
+        "count": 4,
+        "byFaction": [
+          1,
+          3
+        ]
+      },
+      "c3": {
+        "total": 0,
+        "reengaged": 0
+      },
+      "c4": {
+        "applicable": true,
+        "hideCount": 3,
+        "hideTotal": 3,
+        "approached": 3,
+        "returned": 2
+      },
+      "c6": {
+        "switches": 103,
+        "activeBatTicks": 67320,
+        "oscillationViolations": 0
+      },
+      "d1": {
+        "squareEvents": 23,
+        "bombarded": 4
+      },
+      "d2": {
+        "samples": 408,
+        "overstacked": 9,
+        "hadCav": [
+          true,
+          true
+        ],
+        "minReserveFrac": [
+          1,
+          0.30927835051546393
+        ]
+      },
+      "d3": {
+        "events": 2,
+        "pursued": 2
+      }
+    }
+  ]
+}

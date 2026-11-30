@@ -1,0 +1,2 @@
+{"seed":7919,"scale":3600,"units":3600,"ticks":8310,"mean":14.48,"p50":14.58,"p99":29.86,"max":73.3,"winner":0,"dead":[470,650],"phases":{"hash+logistics":1.033,"director":0.083,"reflex":0.662,"companies":2.158,"rounds":0.007,"soldiers":5.335,"crowd":5.853,"soldierAI":0.843}}
+{"scale":3600,"worstP99":29.86,"meanMs":14.48}

@@ -1,0 +1,11 @@
+{"id":"S1","pass":true,"detail":{"mainEffort":1,"weakSec":1}}
+{"id":"S2","pass":true,"detail":{"flanked":true,"bx":4891,"by":4560}}
+{"id":"S3","pass":true,"detail":{"decision":"hold","vetoReason":"veto_outnumbered_steady_frontal","ratio":0.32}}
+{"id":"S4","pass":true,"detail":{"decision":"hold","vetoReason":"veto_unscreened_enemy_cavalry"}}
+{"id":"S5","pass":true,"detail":{"action":"retreat_rally","retreatDist":450,"phase":"defend_active"}}
+{"id":"S6","pass":true,"detail":{"artilleryForced":42,"squareCompany":42}}
+{"id":"S7","pass":true,"detail":{"guardOrder":{"batId":4,"order":"advance","sector":2}}}
+{"id":"S8","pass":true,"detail":{"hiddenTicksChecked":2000,"aiLogEntries":1,"seenAfterTicks":15}}
+{"id":"S9","pass":true,"detail":{"returnedCrestX":6731,"ridgeX":6771}}
+{"id":"S10","pass":true,"detail":{"newMainEffort":1,"logAction":"redirect_main:中央","reason":"原主攻左翼受挫（R=0.40，损率 64>0），改向中央（评分高出 2571%）"}}
+{"total":10,"passed":10}
