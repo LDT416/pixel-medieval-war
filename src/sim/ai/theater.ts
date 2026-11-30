@@ -175,8 +175,8 @@ export class TheaterCommander {
         const role: 'attack' | 'defend' = w.posture[f] === 'attack' ? 'attack' : 'defend';
         const ranked = [...assess.sectors].sort((a, b) => b.attackScore - a.attackScore);
         const mainEffort = ranked[0].sector;
-        const feint = ranked[1].sector;
-        const screen = ranked[2].sector;
+        const feint: Sector = mainEffort === 1 ? ranked[1].sector : 1;
+        const screen: Sector = SECTORS.find(s => s !== mainEffort && s !== feint) ?? ranked[2].sector;
         const intent = createTheaterIntent(f, role, mainEffort, feint, screen);
         intent.phaseEnteredAt = w.tick;
         const sink = w as unknown as AiLogSink;
@@ -250,10 +250,12 @@ export class TheaterCommander {
         const personality = getPersonality(w.generals[f].trait);
         const leader = w.generals[f].alive ? w.generals[f].title + w.generals[f].name : '代理指挥官';
 
-        // 0. 任何阶段只要发现敌战区失守或敌全线撤退，立刻转入扩张追击（纯态势条件）
+        // 0. 敌战区真正失守，或已进入主攻后感知敌半数以上营溃退且整体动摇显著，转入扩张追击（绝不把守方火力准备期退反斜面误判为全线崩溃）
         const enemyHalfCollapsed = assess.perceivedEnemyBattalions > 0 &&
-            assess.perceivedBrokenOrRetreatingBattalions >= Math.ceil(assess.perceivedEnemyBattalions * 0.5);
-        if (intent.phase !== 'exploit_pursuit' && (assess.anyEnemySectorLost || enemyHalfCollapsed)) {
+            assess.perceivedBrokenOrRetreatingBattalions >= Math.ceil(assess.perceivedEnemyBattalions * 0.5) &&
+            assess.overallEnemyWaver >= 0.52;
+        const pastPrep = intent.phase !== 'deploy' && intent.phase !== 'prep_fire';
+        if (intent.phase !== 'exploit_pursuit' && (assess.anyEnemySectorLost || (pastPrep && enemyHalfCollapsed))) {
             this.transitionPhase(
                 w, f, intent, 'exploit_pursuit', 'condition',
                 `敌战线出现崩溃（失守=${assess.anyEnemySectorLost}，动摇撤退营=${assess.perceivedBrokenOrRetreatingBattalions}/${assess.perceivedEnemyBattalions}），全军扩张追击`,
@@ -293,7 +295,8 @@ export class TheaterCommander {
             }
             const readyFrac = totalGunComps > 0 ? deployedReady / totalGunComps : 1;
             const anyEntering = w.companies.some(c => c.faction === f && c.entering);
-            if (!anyEntering && readyFrac >= 0.5) {
+            const fogDeployed = w.weather === 'fog' && !anyEntering;
+            if (!anyEntering && (readyFrac >= 0.5 || fogDeployed)) {
                 this.transitionPhase(
                     w, f, intent, 'prep_fire', 'condition',
                     `大炮群已在${SECTOR_NAMES[intent.mainEffort]}展开就绪（${deployedReady}/${totalGunComps} 连射程内有目标），转入火力准备`,
@@ -320,21 +323,25 @@ export class TheaterCommander {
             return;
         }
 
-        // 2. 火力准备 → 主攻：态势条件优先（决定点敌可见减员 ≥ 门槛 / waver ≥ 门槛 / 敌开始增援决定点）；耐心兜底放 personality.ts
+        // 2. 火力准备 → 主攻：大炮群先充分转向并轰击决定点，同时牵制营前出建立接触、二线营向决定点集结
         if (intent.phase === 'prep_fire') {
+            this.stageFeintAndConcentrate(w, f, intent, snap, assess);
+            const prepDuration = w.tick - intent.prepStartedAt;
+            const noEnemyArtTargets = assess.ownAvailableGuns === 0 || (w.weather === 'fog' && snap.companies.length === 0);
+            const bombardWindowReady = noEnemyArtTargets || prepDuration >= AI_TIMING.prepMinBombardTicks;
+            const ratioReady = meSec.ratio >= personality.preferredMainRatio || prepDuration >= AI_TIMING.prepConcentrateWaitTicks;
+
             const lossReached = meSec.enemyVisibleLossFrac >= personality.prepLossThreshold;
             const waverReached = meSec.enemyAvgWaver >= personality.prepWaverThreshold;
             const enemyReinforcing = snap.enemyReserveCommittedObserved && meSec.enemyInfantryBattalions > 0;
-            const noEnemyArtTargets = assess.ownAvailableGuns === 0 || (w.weather === 'fog' && snap.companies.length === 0);
-            const prepDuration = w.tick - intent.prepStartedAt;
             const patienceReached = prepDuration >= personality.prepPatienceTicks;
 
-            if (lossReached || waverReached || enemyReinforcing || noEnemyArtTargets || patienceReached) {
+            if (bombardWindowReady && ((ratioReady && (lossReached || waverReached || enemyReinforcing || noEnemyArtTargets)) || patienceReached)) {
                 const isPatienceOnly = !(lossReached || waverReached || enemyReinforcing || noEnemyArtTargets);
                 const reasonType = isPatienceOnly ? 'patience' : 'condition';
                 const reason = isPatienceOnly
                     ? `火力准备持续 ${prepDuration} 帧达到耐心阈值，转入${SECTOR_NAMES[intent.mainEffort]}主攻与${SECTOR_NAMES[intent.feint]}牵制`
-                    : `决定点${SECTOR_NAMES[intent.mainEffort]}敌可见减员 ${(meSec.enemyVisibleLossFrac * 100).toFixed(1)}%、动摇 ${meSec.enemyAvgWaver.toFixed(2)}，发起主攻与牵制`;
+                    : `决定点${SECTOR_NAMES[intent.mainEffort]}敌可见减员 ${(meSec.enemyVisibleLossFrac * 100).toFixed(1)}%、动摇 ${meSec.enemyAvgWaver.toFixed(2)}（R=${meSec.ratio.toFixed(2)}），发起主攻`;
 
                 this.transitionPhase(
                     w, f, intent, 'main_assault', reasonType, reason,
@@ -462,14 +469,14 @@ export class TheaterCommander {
         // 1. 威灵顿式反斜面防御开关（仅在山脊归守方、将领性格支持、且敌炮已开火时启用）
         intent.reverseSlopeActive = w.layout.ridgeOwner === f && personality.useReverseSlope && intent.enemyCannonadeStarted;
 
-        // 2. 纯感知全线反击（彻底删除 tick > 16500 闹钟）：攻方某战区失守，或感知攻方半数以上营溃散/后退且整体动摇显著
+        // 2. 纯感知全线反击（彻底删除 tick > 16500 闹钟）：攻方某战区失守，或感知攻方 60%+ 营溃散/后退且整体动摇显著
         if (intent.phase !== 'counterattack') {
-            const halfCollapsed = assess.perceivedEnemyBattalions >= 2 &&
-                assess.perceivedBrokenOrRetreatingBattalions >= Math.ceil(assess.perceivedEnemyBattalions * 0.5) &&
-                assess.overallEnemyWaver >= 0.42;
-            const enemyWaverHigh = assess.perceivedEnemyBattalions >= 2 && assess.overallEnemyWaver >= 0.58;
+            const collapsed = assess.perceivedEnemyBattalions >= 2 &&
+                assess.perceivedBrokenOrRetreatingBattalions >= Math.ceil(assess.perceivedEnemyBattalions * 0.6) &&
+                assess.overallEnemyWaver >= 0.48;
+            const enemyWaverExtreme = assess.perceivedEnemyBattalions >= 3 && assess.overallEnemyWaver >= 0.68;
 
-            if (assess.anyEnemySectorLost || halfCollapsed || enemyWaverHigh) {
+            if (assess.anyEnemySectorLost || collapsed || enemyWaverExtreme) {
                 intent.role = 'attack';
                 intent.reverseSlopeActive = false;
                 // 选择敌最虚弱或失守战区作为反击方向
@@ -510,11 +517,11 @@ export class TheaterCommander {
         const ranked = [...assess.sectors].sort((a, b) => b.attackScore - a.attackScore);
         const top = ranked[0];
         const cur = assess.sectors[intent.mainEffort];
-        if (top.sector !== intent.mainEffort && top.attackScore > cur.attackScore + 0.04) {
+        if (top.sector !== intent.mainEffort && top.attackScore > cur.attackScore + 0.025) {
             const prev = intent.mainEffort;
             intent.mainEffort = top.sector;
-            intent.feint = ranked[1].sector;
-            intent.screen = ranked[2].sector;
+            intent.feint = top.sector === 1 ? ranked[1].sector : 1;
+            intent.screen = SECTORS.find(s => s !== intent.mainEffort && s !== intent.feint) ?? ranked[2].sector;
             recordAiLog(sink, {
                 tick: w.tick,
                 faction: f,
@@ -531,7 +538,67 @@ export class TheaterCommander {
         }
     }
 
-    /** 下发主攻与牵制阶段命令（全部经 L1OrderAdapter 走传令兵）。 */
+    /** 火力准备期集结决定点兵力（不提前孤军送死牵制营，也不让已展开炮兵跨战区挂车搬家停火）。 */
+    private stageFeintAndConcentrate(
+        w: SimWorld,
+        f: Faction,
+        intent: TheaterIntent,
+        snap: PerceptionSnapshot,
+        assess: BattleAssessment
+    ) {
+        const ownBats = w.battalions.filter(b => b.faction === f && !w.lostSectors[f][b.sector] && activeCompanies(w, b).length > 0);
+        const guardOrReserve = ownBats.filter(b => b.line === 2 || b.kind === 'guard_grenadier' || b.order === 'reserve');
+        const keepOneReserveId = guardOrReserve.find(b => b.kind === 'guard_grenadier')?.id ?? guardOrReserve[0]?.id ?? -1;
+
+        // 火力准备后期（距主攻展开前约 12 秒）同步前出主攻一线营与 1 个牵制营，确保进入 T_main 后主攻与牵制同时到达射程（避免牵制营孤军提前挨打导致 B3 损比倒挂）
+        if (intent.prepStartedAt >= 0 && w.tick - intent.prepStartedAt >= AI_TIMING.feintLeadTicks) {
+            for (const b of ownBats) {
+                if (b.line === 0 && sectorOf(b.y, w.layout) === intent.mainEffort && b.order === 'hold' && b.id !== keepOneReserveId) {
+                    const target = this.pickSectorTarget(snap, intent.mainEffort);
+                    this.adapter.issueBattalionOrder(w, b, 'advance', {
+                        targetId: target?.id ?? -1,
+                        sector: intent.mainEffort,
+                        reason: '火力准备后期主攻一线跟进抵近',
+                    });
+                }
+            }
+            const feintFront = ownBats
+                .filter(b => b.line === 0 && sectorOf(b.y, w.layout) === intent.feint && b.order === 'hold')
+                .sort((a, b2) => a.id - b2.id)[0];
+            if (feintFront) {
+                const feintTarget = this.pickSectorTarget(snap, intent.feint);
+                this.adapter.issueBattalionOrder(w, feintFront, 'advance', {
+                    targetId: feintTarget?.id ?? -1,
+                    sector: intent.feint,
+                    reason: '火力准备后期牵制营同步前出建立远距对射',
+                });
+            }
+        }
+        const personality = getPersonality(w.generals[f].trait);
+        const meSec = assess.sectors[intent.mainEffort];
+        const face = f ? -1 : 1;
+        const stageX = Math.max(320, Math.min(w.layout.width - 320, w.layout.width * 0.5 - face * (w.layout.lineGap * 0.92)));
+        const stageY = (intent.mainEffort + 0.5) * w.layout.height / 3;
+        if (meSec.ratio < personality.preferredMainRatio) {
+            const screenFronts = ownBats.filter(b => b.line === 0 && sectorOf(b.y, w.layout) === intent.screen);
+            const movable = ownBats.filter(b => {
+                if (b.id === keepOneReserveId) return false;
+                if (sectorOf(b.y, w.layout) === intent.mainEffort) return false;
+                if (b.line === 1 && b.order !== 'reserve') return true;
+                if (b.line === 0 && sectorOf(b.y, w.layout) === intent.screen && screenFronts.length > 1) return true;
+                return false;
+            });
+            for (const b of movable.slice(0, 2)) {
+                this.adapter.issueBattalionOrder(w, b, 'hold', {
+                    dest: {x: stageX, y: stageY},
+                    sector: intent.mainEffort,
+                    reason: `火力准备期向${SECTOR_NAMES[intent.mainEffort]}决定点后方集结兵力`,
+                });
+            }
+        }
+    }
+
+    /** 下发主攻与牵制阶段命令（主攻与牵制同步发起：主攻方向集中主力，牵制方向 1 营远距对射，近卫与预备营严格保留）。 */
     private launchMainAndFeint(
         w: SimWorld,
         f: Faction,
@@ -540,29 +607,56 @@ export class TheaterCommander {
         _assess: BattleAssessment
     ) {
         const ownBats = w.battalions.filter(b => b.faction === f && !w.lostSectors[f][b.sector] && activeCompanies(w, b).length > 0);
-        // 统计可用一线与二线营，保证主攻方向获得 ≥45% 己方步兵，并至少保留 1 支预备/近卫营不投入
+        // 至少保留 1 支预备/近卫营在 T_main 时不投入
         const guardOrReserve = ownBats.filter(b => b.line === 2 || b.kind === 'guard_grenadier' || b.order === 'reserve');
         const keepOneReserveId = guardOrReserve.find(b => b.kind === 'guard_grenadier')?.id ?? guardOrReserve[0]?.id ?? -1;
 
+        let feintCommitted = 0;
+        let mainCommitted = 0;
         for (const b of ownBats) {
             if (b.id === keepOneReserveId) continue;
             const sec = sectorOf(b.y, w.layout);
-            if (b.line === 0) {
-                if (sec === intent.mainEffort || sec === intent.feint) {
-                    const target = this.pickSectorTarget(snap, sec);
-                    this.adapter.issueBattalionOrder(w, b, 'advance', {
-                        targetId: target?.id ?? -1,
-                        sector: sec,
-                        reason: sec === intent.mainEffort ? '主攻方向一线推进' : '牵制方向推进对射',
-                    });
-                }
-            } else if (b.line === 1 && sec === intent.mainEffort) {
-                // 主攻方向的二线营跟进支援，确保决定点局部兵力比 ≥ 1.4
+            if (sec === intent.mainEffort && (b.line === 0 || (b.line === 1 && b.order !== 'reserve'))) {
+                mainCommitted++;
                 const target = this.pickSectorTarget(snap, intent.mainEffort);
                 this.adapter.issueBattalionOrder(w, b, 'advance', {
                     targetId: target?.id ?? -1,
                     sector: intent.mainEffort,
-                    reason: '主攻方向二线跟进集中兵力',
+                    reason: '主攻方向主力推进突破',
+                });
+            } else if (sec === intent.feint && b.line === 0 && feintCommitted < 1) {
+                feintCommitted++;
+                const target = this.pickSectorTarget(snap, intent.feint);
+                this.adapter.issueBattalionOrder(w, b, 'advance', {
+                    targetId: target?.id ?? -1,
+                    sector: intent.feint,
+                    reason: '牵制方向单营推进建立远距对射',
+                });
+            }
+        }
+        // 若 feint 战区尚未派出牵制营，从邻区抽调 1 营执行牵制
+        if (feintCommitted === 0) {
+            const feintSub = ownBats.find(b => b.id !== keepOneReserveId && sectorOf(b.y, w.layout) === intent.screen && b.line === 0);
+            if (feintSub) {
+                const target = this.pickSectorTarget(snap, intent.feint);
+                this.adapter.issueBattalionOrder(w, feintSub, 'advance', {
+                    targetId: target?.id ?? -1,
+                    dest: target ? {x: target.x, y: target.y} : sectorCenterPoint(w, f, intent.feint),
+                    sector: intent.feint,
+                    reason: '抽调侧翼营前往牵制战区对射',
+                });
+            }
+        }
+        // 若主攻方向尚无足够主力营，从非牵制/非保留营中抽调 1 个营支援决定点
+        if (mainCommitted < 2) {
+            const support = ownBats.find(b => b.id !== keepOneReserveId && sectorOf(b.y, w.layout) !== intent.mainEffort && sectorOf(b.y, w.layout) !== intent.feint && b.order !== 'reserve');
+            if (support) {
+                const target = this.pickSectorTarget(snap, intent.mainEffort);
+                this.adapter.issueBattalionOrder(w, support, 'advance', {
+                    targetId: target?.id ?? -1,
+                    dest: target ? {x: target.x, y: target.y} : sectorCenterPoint(w, f, intent.mainEffort),
+                    sector: intent.mainEffort,
+                    reason: '抽调侧翼主力增援决定点突破',
                 });
             }
         }
@@ -712,12 +806,11 @@ export class TheaterCommander {
 
         if (plugCandidates.length > 0) {
             const urgent = plugCandidates[0];
-            // 主攻开始前，如果有普通预备营就优先用普通预备营堵口；若该战区有效兵力 < 60% 且无普通预备营则允许近卫堵口
-            const chosen = nonGuardReserves[0] ?? (urgent.ownEffectiveFrac < 0.60 ? guardReserves[0] : undefined);
+            // B5 严控近卫堵口时机：普通预备营在 R < 0.7 或有效兵力 < 60% 时堵口；近卫军仅在有效兵力 < 52% 时堵口
+            const chosen = nonGuardReserves[0] ?? (urgent.ownEffectiveFrac < 0.52 ? guardReserves[0] : undefined);
             if (chosen) {
-                // 在主攻阶段开始前（T_main 前），至少保留 1 支预备/近卫营，除非是有效兵力 < 60% 的紧急堵口
                 const beforeTMain = intent.role === 'attack' && intent.mainAssaultStartedAt < 0;
-                if (!beforeTMain || availableReserves.length > 1 || urgent.ownEffectiveFrac < 0.60) {
+                if (!beforeTMain || availableReserves.length > 1 || urgent.ownEffectiveFrac < 0.52) {
                     this.commitReserveBattalion(w, f, intent, chosen, 'plug', urgent.sector, snap, urgent, sink, leader);
                     return;
                 }
@@ -738,12 +831,16 @@ export class TheaterCommander {
                 return;
             }
 
-            // 近卫军投入（决战或扩张追击阶段，满足 B5 条件：R >= 1.2 且敌明显动摇，且满足性格对敌预备队的观察要求）
+            // 近卫军投入（决战或扩张追击阶段，严格满足 B5 条件：敌该战区仍有主力在战且严重动摇减员，不往已失守的空壳战区送近卫）
             if (guardReserves.length > 0 && (intent.phase === 'decisive' || intent.phase === 'exploit_pursuit')) {
                 const enemyResOk = !personality.guardRequiresEnemyReserveSeen ||
                     snap.enemyReserveCommittedObserved ||
                     assess.perceivedEnemyReserveStrength < assess.ownGuardStrength;
-                if (exploitSector.ratio >= 1.2 && exploitSector.enemyAvgWaver >= 0.35 && enemyResOk) {
+                const enemyStillFightingAndBroken = !w.lostSectors[1 - f][exploitSector.sector] &&
+                    exploitSector.enemyInfantryBattalions >= 1 &&
+                    exploitSector.enemyAvgWaver >= 0.64 &&
+                    exploitSector.enemyVisibleLossFrac >= 0.28;
+                if (exploitSector.ratio >= 1.50 && enemyStillFightingAndBroken && enemyResOk) {
                     this.commitReserveBattalion(w, f, intent, guardReserves[0], 'exploit', exploitSector.sector, snap, exploitSector, sink, leader);
                 }
             }

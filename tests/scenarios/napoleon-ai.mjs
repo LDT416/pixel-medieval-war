@@ -157,13 +157,19 @@ const scenarios = [
             const ownBats = w.battalions.filter(b => b.faction === 0);
             const enemyBats = w.battalions.filter(b => b.faction === 1);
             const batA = ownBats[0], batB = ownBats[1], batX = enemyBats[0];
-            // 移走其余营避免干扰，放在左岸开阔地避免恰好横跨地图中央河道
+            // 移走其余营及无关骑炮连避免干扰（保持纯净的 2 营牵制包抄 1 敌营场景），放在左岸开阔地避免恰好横跨地图中央河道
             for (const b of ownBats.slice(2)) stationBat(w, b, 1500, 7000, 0);
             for (const b of enemyBats.slice(1)) stationBat(w, b, 14500, 7000, Math.PI);
+            for (const c of w.companies) {
+                if (c.battalion >= 0 || c.line === 5) continue;
+                stationComp(c, c.faction === 0 ? 1500 : 14500, 7000, c.faction === 0 ? 0 : Math.PI);
+            }
             stationBat(w, batX, 5600, 4000, Math.PI);
+            batX.holdPosition = true;
+            w.controller[1] = 'player';
             stationBat(w, batA, 5050, 4000, 0);
             batA.firingSince = w.tick;
-            stationBat(w, batB, 4550, 4420, 0);
+            stationBat(w, batB, 4680, 4520, 0);
             batB.line = 1; batB.order = 'hold';
             rebuildSpatial(w);
 

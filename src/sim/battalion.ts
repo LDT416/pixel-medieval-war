@@ -511,7 +511,8 @@ export function updateBattalions(w: SimWorld) {
             if (!isAi || anySquare || anyEngaged) {
                 b.closing = false;
             }
-            const stopDist = b.closing ? 340 : (guardBat && b.firstVolleyCount === 0 ? 560 : 855);
+            const isPinBat = isAi && w.director.battalionAI.getAction(b.id) === 'pin';
+            const stopDist = b.closing ? 340 : isPinBat ? 940 : (guardBat && b.firstVolleyCount === 0 ? 560 : 855);
 
             // 6. 机动与停步整队坐标（AI & 玩家共享）
             if (playerCoordOrder) {
@@ -646,7 +647,8 @@ export function updateBattalions(w: SimWorld) {
                 const sheltered = inRect(layout.farm, c.x, c.y, 20) || inWoods(c.x, c.y);
                 const nearMoveGoal = !isAi && bIntent?.movement === 'move' && Math.hypot(b.gx - b.x, b.gy - b.y) <= 220;
                 const batUnderHit = readyComps.some(rc => rc.hitLog.length >= 2);
-                const wantCol = !sheltered && !nearMoveGoal && !batUnderHit && ((b.order === 'advance' && d > 2100 && Math.hypot(b.gx - b.x, b.gy - b.y) > 200) || (enveloping && Math.hypot(b.gx - b.x, b.gy - b.y) > 700));
+                const goalDist = Math.hypot(b.gx - b.x, b.gy - b.y);
+                const wantCol = !sheltered && !nearMoveGoal && !batUnderHit && ((b.order === 'advance' && d > 2100 && goalDist > 200) || (enveloping && (c.formation === 'column' ? goalDist > 420 : goalDist > 980)));
                 const wantForm = wantCol ? 'column' : 'line';
                 if (c.formation !== wantForm) setFormation(w, c, wantForm);
             }

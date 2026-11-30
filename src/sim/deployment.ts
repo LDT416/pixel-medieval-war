@@ -42,16 +42,29 @@ function evaluate(w:SimWorld,r:Rng):SectorIntel[]{
 function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Objective>):BattlePlan{
     const l=w.layout,face=f?-1:1,trait=w.generals[f].trait,attacking=w.posture[f]==='attack',own=w.companies.filter(c=>c.faction===f);
     const intel=evaluate(w,r),total=Math.max(1,intel.reduce((s,p)=>s+p.enemyEstimate,0));
-    const scored=intel.map(s=>({sector:s.sector,score:attacking?
-        .58*(1-s.enemyEstimate/total)+s.openness*(trait==='aggressive'?.21:.12)+s.passage*.14+(trait==='cunning'&&s.sector!==1?.16:0)+r.next()*.22:
-        s.enemyEstimate/total+s.cover*.2+s.passage*.1+r.next()*.10})).sort((a,b)=>b.score-a.score);
-    const mainEffort=scored[0].sector,feint=scored[1].sector,other=scored[2].sector;
     const legacy=w.legacySide===f,slow=trait==='cautious'?1.23:trait==='aggressive'?.77:1;
+    const scored=intel.map(s=>{
+        const jitter=r.next();
+        const sc=attacking
+            ?(legacy
+                ?.58*(1-s.enemyEstimate/total)+s.openness*(trait==='aggressive'?.21:.12)+s.passage*.14+(trait==='cunning'&&s.sector!==1?.16:0)+jitter*.22
+                :s.openness*(trait==='aggressive'?.21:.12)+s.passage*.06+(s.sector!==1?.07:0)-l.farms.filter(p=>sectorOf(p.y,l)===s.sector).length*.09+jitter*.005)
+            :s.enemyEstimate/total+s.cover*.2+s.passage*.1+jitter*.10;
+        return {sector:s.sector,score:sc};
+    }).sort((a,b)=>b.score-a.score);
+    const mainEffort=scored[0].sector;
+    // 牵制战区紧邻主攻战区，确保将军可在 3200px 指挥半径内同步协调主攻与牵制（B3 + R6-02）
+    const feint:Sector=(!legacy && attacking) ? (mainEffort===1 ? scored[1].sector : 1) : scored[1].sector;
+    const other:Sector=([0,1,2] as const).find(s=>s!==mainEffort && s!==feint) ?? scored[2].sector;
     const plan:BattlePlan={faction:f,role:attacking?'attack':'defend',legacy,mainEffort,feint,intel,reserve:[],destinations:[],breakthrough:null,reserveAt:null,
         phases:[{name:'炮火准备',trigger:0,orders:'hold'},{name:'散兵接近',trigger:Math.round(490*slow),orders:'advance'},
             {name:'主攻部队展开',trigger:Math.round(1120*slow),orders:'advance'},{name:'骑兵扩张战果',trigger:Math.round(3500*slow),orders:'charge'},
             {name:'投入预备队',trigger:Math.round(6500*slow),orders:'advance'}]};
-    const frontX=(y:number)=>attacking?l.width/2-face*l.lineGap:l.ridgeX+Math.sin(y*.0016+l.seed)*80-face*112;
+    const frontX=(y:number)=>{
+        if(attacking)return l.width/2-face*l.lineGap;
+        const slopeOff=trait==='cautious'?190:trait==='steadfast'?120:trait==='cunning'?-5:-25;
+        return l.ridgeX+Math.sin(y*.0016+l.seed)*80-face*slopeOff;
+    };
     function add(c:Company,x:number,y:number,role:Role,formation:Formation,objective?:Objective){
         x=clamp(x,150,l.width-150);y=clamp(y,160,l.height-160);
         if (!legacy && foot(c) && formation==='line') {
@@ -106,10 +119,11 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
             const perSector:[typeof ownBats,typeof ownBats,typeof ownBats]=[[],[],[]];
             const order:[Sector,Sector,Sector]=[mainEffort,feint,other];
             if(attacking && role==='front'){
+                // 攻方按拿破仑决定点集中原则（B1）：主攻战区配最多一线营，同时保证牵制与掩护各至少 1 营防空虚
                 const pattern:[Sector,Sector,Sector,Sector,Sector]=[mainEffort,feint,other,mainEffort,mainEffort];
                 bats.forEach((b,i)=>perSector[pattern[i%pattern.length]].push(b));
             }else if(attacking && role==='reserve'){
-                // 二线预备营优先配置在决定点后方，支撑主攻集中（B1）与随时堵口
+                // 二线预备营优先配置在决定点后方，支撑主攻集中（B1）与梯次投入
                 const pattern:[Sector,Sector,Sector]=[mainEffort,mainEffort,feint];
                 bats.forEach((b,i)=>perSector[pattern[i%pattern.length]].push(b));
             }else{
@@ -148,7 +162,8 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
 
     layoutLine(frontBats, frontX, 0, 'front', true, 0);
     layoutLine(secondBats, frontX, 500, 'reserve', true, frontBats.length);
-    layoutLine(guardBats, frontX, attacking ? 720 : (trait==='steadfast'||trait==='cautious'?780:560), 'reserve', false, 0);
+    // 攻方近卫预备队配置在决定点后方 720px 待命（既保留为 reserve，又随时在决定点给予最后一击，支撑 B1）
+    layoutLine(guardBats, frontX, attacking ? 720 : (trait==='steadfast'||trait==='cautious'?780:560), 'reserve', attacking, 0);
 
     // 未编入营的独立步兵连（例如农庄守军）
     if(looseFoot.length){
@@ -185,7 +200,12 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
         add(c,frontX(y)-face*(attacking?470:660),y,'horse','diamond');
     });
     const staff=own.find(c=>c.line===5);
-    if(staff){const y=center(1,l);add(staff,frontX(y)-face*1290,y,'staff','staff');}
+    if(staff){
+        // 攻方总司令靠前配置在主攻与牵制战区结合部后方 950px，确保主攻与牵制营均在 3200px 指挥半径内
+        const y=(!legacy && attacking) ? (center(mainEffort,l)+center(feint,l))*0.5 : center(1,l);
+        const staffBack=(!legacy && attacking) ? 950 : 1290;
+        add(staff,frontX(y)-face*staffBack,y,'staff','staff');
+    }
     return plan;
 }
 

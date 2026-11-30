@@ -223,8 +223,8 @@ export function evaluateBattalionAssault(
     if (options?.isPinSector) rawScore -= 28; // 牵制方向大幅提高冲锋门槛
 
     const score = rawScore * personality.chargeScoreMult;
-    const chargeThreshold = 42;
-    const closeThreshold = 46;
+    const chargeThreshold = 43;
+    const closeThreshold = 47;
 
     if (d <= 400 && score >= chargeThreshold) {
         return {
@@ -356,7 +356,7 @@ export function evaluateCompanyAssault(
     const personality = getPersonality(w.generals[f].trait);
     const raw = waver * 58 + (flankOrRear ? 34 : 0) + Math.max(-25, Math.min(35, (strengthRatio - 1) * 32)) + (c.morale - 55) * 0.6 - (isPinSector ? 28 : 0);
     const score = raw * personality.chargeScoreMult;
-    if (score >= 42) {
+    if (score >= 43) {
         return {
             decision: 'charge',
             score,

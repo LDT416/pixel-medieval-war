@@ -119,6 +119,7 @@ export function enterCavalryRally(w: SimWorld, c: Company, countAsCharge = true)
     const pt = computeRallyPoint(w, c);
     applyIntent(c, {homeX: pt.x, homeY: pt.y});
     c.chargePhase = 'rally';
+    c.cavTask = 'none';
     c.rallyStartAt = w.tick;
     applyIntent(c, {order: 'rally', forced: -1});
     c.chargeOpponent = -1;

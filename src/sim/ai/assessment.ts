@@ -194,15 +194,21 @@ export function assessBattlefield(w: SimWorld, faction: Faction, snap: Perceptio
     let topFlankPt: {x: number; y: number} | null = null;
     let botFlankPt: {x: number; y: number} | null = null;
 
-    // 用于估计敌方在后方可见预备兵力（相对敌前沿更靠后的步兵）
+    // 用于估计敌方在后方可见预备兵力（相对敌主力营前沿更靠后的步兵；排除散兵避免前出散兵把一线主力误判为预备队）
     let enemyFrontX = face > 0 ? Infinity : -Infinity;
-    for (const pc of snap.companies) {
-        if (pc.routing || pc.approxAlive <= 0) continue;
-        if (pc.isInfantry) {
+    for (const pb of snap.battalions) {
+        if (pb.activeCompanyIds.length === 0) continue;
+        if (face > 0 ? pb.x < enemyFrontX : pb.x > enemyFrontX) enemyFrontX = pb.x;
+    }
+    if (!Number.isFinite(enemyFrontX)) {
+        for (const pc of snap.companies) {
+            if (pc.routing || pc.approxAlive <= 0 || !pc.isInfantry || pc.formation === 'skirmish') continue;
             if (face > 0 ? pc.x < enemyFrontX : pc.x > enemyFrontX) enemyFrontX = pc.x;
         }
     }
     let perceivedEnemyReserveStrength = 0;
+    const frontEnemyStr = [0, 0, 0];
+    let rearReserveEnemyStr = 0;
 
     for (const pc of snap.companies) {
         const sec = pc.sector;
@@ -211,12 +217,17 @@ export function assessBattlefield(w: SimWorld, faction: Faction, snap: Perceptio
         const st = enemyCompanyStrength(pc);
         enemyStr[sec] += st;
         if (pc.isArtillery && !pc.routing) enemyArt[sec] += Math.max(1, Math.round(pc.approxAlive / 5) * 5);
+        const isRearInf = pc.isInfantry && pc.formation !== 'skirmish' && !pc.routing &&
+            Number.isFinite(enemyFrontX) && (pc.x - enemyFrontX) * face > 450;
+        if (isRearInf) {
+            rearReserveEnemyStr += st;
+            perceivedEnemyReserveStrength += st;
+        } else {
+            frontEnemyStr[sec] += st;
+        }
         if (pc.isInfantry && !pc.routing) {
             if (pc.y < minEnemyY) { minEnemyY = pc.y; topFlankPt = {x: pc.x, y: pc.y}; }
             if (pc.y > maxEnemyY) { maxEnemyY = pc.y; botFlankPt = {x: pc.x, y: pc.y}; }
-            if (Number.isFinite(enemyFrontX) && (pc.x - enemyFrontX) * face > 380) {
-                perceivedEnemyReserveStrength += st;
-            }
         }
     }
 
@@ -273,20 +284,22 @@ export function assessBattlefield(w: SimWorld, faction: Faction, snap: Perceptio
             unanchored = Math.max(seamScores[0], seamScores[1]) * 0.65;
         }
 
-        const enemyShare = hasPerceivedEnemy ? enemyStr[sector] / totalEnemyStr : 1 / 3;
+        // 敌后方总预备队可驰援任意战区，按 1/3 均摊，避免敌中央近卫预备队掩盖中央前沿实际薄弱（A2）
+        const sectorFrontEnemy = frontEnemyStr[sector] + rearReserveEnemyStr / 3;
+        const enemyShare = hasPerceivedEnemy ? sectorFrontEnemy / totalEnemyStr : 1 / 3;
         const weaknessScore = 1 - enemyShare;
         const avgWaver = enemyWaverCnt[sector] > 0 ? enemyWaverSum[sector] / enemyWaverCnt[sector] : 0;
         const avgVisLoss = enemyWaverCnt[sector] > 0 ? enemyLossFracSum[sector] / enemyWaverCnt[sector] : 0;
 
-        // 若该战区已经失守或完全没有敌军存在，主攻优先选仍有敌军可击破的薄弱战区
-        const enemyPresentFactor = hasPerceivedEnemy && enemyStr[sector] <= 0 ? 0.35 : 1.0;
-        const attackScore = (
-            weaknessScore * personality.weaknessWeight +
-            openness * personality.opennessWeight +
-            passage * 0.12 +
-            unanchored * personality.flankWeaknessWeight +
-            avgWaver * 0.30
-        ) * enemyPresentFactor;
+        const totalOwnArt = Math.max(1, ownArt[0] + ownArt[1] + ownArt[2]);
+        const ownDeployAffinity = (ownArt[sector] / totalOwnArt) * 0.045 + (ownStr[sector] / Math.max(1, ownStr[0] + ownStr[1] + ownStr[2])) * 0.025;
+        const attackScore =
+            weaknessScore * (2.2 + personality.weaknessWeight * 0.5) +
+            openness * (personality.opennessWeight * 0.22) +
+            passage * 0.03 +
+            unanchored * (personality.flankWeaknessWeight * 0.16) +
+            avgWaver * 0.30 +
+            ownDeployAffinity;
 
         return {
             sector,

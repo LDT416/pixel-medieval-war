@@ -749,8 +749,10 @@ export function updateCompany(w: SimWorld, c: Company) {
             const gRange = gunRange(w);
             const visibleEnemies = w.companies.filter(o => o.faction !== c.faction && o.alive > 0 && o.status !== 'gone' && o.line !== 5 && w.sight.canSee(w, c, o));
             const activeEnemies = visibleEnemies.filter(o => o.status !== 'rout');
-            const directed = (intent?.movement === 'attack' || intent?.movement === 'charge') && t?.id === c.forced;
-            const pool = directed && t ? [t] : activeEnemies.length ? activeEnemies : visibleEnemies;
+            const directedPlayer = (intent?.movement === 'attack' || intent?.movement === 'charge') && t?.id === c.forced;
+            const aiForcedTarget = !player && c.forced >= 0 ? activeEnemies.find(o => o.id === c.forced && dist(c, o) < gRange) : undefined;
+            const hasCloseCanisterThreat = activeEnemies.some(o => dist(c, o) <= CANISTER);
+            const pool = directedPlayer && t ? [t] : (aiForcedTarget && !hasCloseCanisterThreat ? [aiForcedTarget] : (activeEnemies.length ? activeEnemies : visibleEnemies));
             for (const gun of c.members) {
                 if (gun.hp <= 0 || gun.crew <= 0 || gun.captured || gun.moving || gun.ammo <= 0) continue;
                 // 完成正在进行的撬炮尾/挂车转向
