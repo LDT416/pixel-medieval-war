@@ -40,11 +40,11 @@ export class ModeMenu {
     _terrain: (s: Scenario, seed: number) => Layout,
     private enterSandbox?: (draft: Draft) => void,
     private loadLastReplay?: () => void,
+    private onBackToMap?: () => void,
   ) {
     this.screen.className = 'mode-screen';
     this.screen.hidden = true;
     this.screen.setAttribute('aria-label', '主菜单与战役配置');
-    this.screen.style.setProperty('--menu-cover-url', `url("${artPath('px_cover_1815')}")`);
     document.body.append(this.screen);
   }
 
@@ -263,7 +263,10 @@ export class ModeMenu {
 
     const finish = () => {
       if (inBattle) this.close();
-      else this.open('menu', draft);
+      else if (this.onBackToMap) {
+        this.close();
+        this.onBackToMap();
+      } else this.open('menu', draft);
     };
     this.get('settings-close').onclick = finish;
     this.get('settings-done').onclick = finish;
@@ -382,7 +385,14 @@ export class ModeMenu {
       </section>
     `;
 
-    this.get('cmd-back').onclick = () => this.open('menu', draft);
+    this.get('cmd-back').onclick = () => {
+      if (this.onBackToMap) {
+        this.close();
+        this.onBackToMap();
+      } else {
+        this.open('menu', draft);
+      }
+    };
 
     this.screen.querySelectorAll<HTMLButtonElement>('[data-side]').forEach(btn => {
       btn.onclick = () => {

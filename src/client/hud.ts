@@ -60,6 +60,7 @@ export interface HudControls {
   openSettings: () => void;
   skipDeploy: () => void;
   sandboxReset: () => void;
+  returnCampaign?: () => void;
 }
 
 export interface HudControlState {
@@ -192,6 +193,7 @@ export class Hud {
 
       <div id="victory" class="overlay" hidden>
         <section class="victory-card napoleon-panel" role="dialog" aria-labelledby="victor">
+          <img id="victory-wax-seal" class="victory-wax-seal" src="./campaign/art/seal_fr.webp" alt="" hidden>
           <div class="victory-mark">${LAUREL_CREST_SVG}</div>
           <h2 id="victor"></h2>
           <p id="reason" class="reason"></p>
@@ -204,6 +206,7 @@ export class Hud {
           <p id="mvp" class="mvp"></p>
           <p id="betresult" class="betresult"></p>
           <div class="actions">
+            <button type="button" id="return-campaign" class="campaign-return-btn" hidden>返回战略地图</button>
             <button type="button" id="again">${svgIcon('restart')}新战局</button>
             <button type="button" id="replay" class="ghost">${svgIcon('replay')}重演本局</button>
           </div>
@@ -218,6 +221,9 @@ export class Hud {
     this.get('btn-settings').onclick = cb.openSettings;
     this.get('skip-deploy').onclick = cb.skipDeploy;
     this.get('sandbox-reset').onclick = cb.sandboxReset;
+    if (cb.returnCampaign) {
+      this.get('return-campaign').onclick = cb.returnCampaign;
+    }
 
     const newsToggle = this.get('news-toggle');
     const newsDrawer = this.get('news-drawer');
@@ -467,11 +473,26 @@ export class Hud {
     if (now > this.headlineUntil) this.get('headline').hidden = true;
   }
 
-  victory(w: SimWorld, bet: Bet | null, delta: number, purse: Purse) {
+  victory(
+    w: SimWorld,
+    bet: Bet | null,
+    delta: number,
+    purse: Purse,
+    campaignInfo?: { nodeName: string; playerWon: boolean },
+  ) {
     const f = w.winner as Faction;
     const sides=w.hasEldritch && w.scenario.mode==='command'?['人类联军','旧日入侵军']:['法军','联军'];
     for(const side of [0,1])this.get('loss'+side).previousElementSibling!.textContent=sides[side]+'阵亡 / 溃逃';
-    this.get('victor').textContent = w.armyName(f) + '胜利';
+    const prefix = campaignInfo ? `${campaignInfo.nodeName} · ` : '';
+    this.get('victor').textContent = prefix + w.armyName(f) + '胜利';
+    const sealEl = this.get<HTMLImageElement>('victory-wax-seal');
+    if (sealEl) {
+      sealEl.hidden = !(campaignInfo ? campaignInfo.playerWon : f === 0);
+    }
+    const returnBtn = this.get<HTMLButtonElement>('return-campaign');
+    if (returnBtn) {
+      returnBtn.hidden = false;
+    }
     this.get('reason').textContent = w.reason;
     this.get('duration').textContent = formatTime(w.endTick);
     this.get('loss0').textContent = `${w.dead[0]} / ${w.fled[0] + w.routing(0)}`;

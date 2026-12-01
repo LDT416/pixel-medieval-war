@@ -1,0 +1,307 @@
+/* ==========================================================================
+   ART-01 P4 · 帝政风格界面换皮 (Empire Neoclassical Reskin)
+   - 战斗内 HUD：保持深色墨底 #172325，细金线 + 希腊回纹，去除一切高光圆角塑料感
+   - 指挥会战自定义页 (renderCommandBriefing) & 设置页：简报纸质感 #EFE4CC + 新授权字体
+   - 结算画面：增加“返回战略地图”主按钮；胜利时盖法军帝国火漆印
+   ========================================================================== */
+
+/* ── 1. 战斗内 HUD：深墨底 #172325 + 细黄铜线 + 希腊回纹 + 零塑料高光 ── */
+.napoleon-panel {
+  background: rgba(23, 35, 37, 0.94) !important;
+  border: 1px solid #B99A60 !important;
+  border-radius: 1px !important;
+  box-shadow:
+    0 4px 14px rgba(10, 14, 14, 0.55),
+    inset 0 0 0 2px rgba(23, 35, 37, 0.92),
+    inset 0 0 0 3px rgba(185, 154, 96, 0.34) !important;
+  backdrop-filter: none !important;
+}
+
+/* 帝政希腊回纹顶边微饰（纯色细纹，无荧光） */
+.napoleon-panel::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 2px;
+  height: 2px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(185, 154, 96, 0.55) 0 8px,
+    transparent 8px 11px,
+    rgba(185, 154, 96, 0.30) 11px 13px,
+    transparent 13px 16px
+  );
+}
+
+#hud {
+  font-family: var(--font-ui);
+}
+
+#hud button,
+.controls button,
+.zoom-panel button,
+.btn-secondary,
+.btn-primary-brass {
+  border-radius: 1px !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+.hud-strength strong,
+.army strong,
+.odds span,
+.purse b,
+.victory-card dd {
+  font-family: var(--font-latin-display) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-mast h1,
+.mast h1,
+.headline,
+.intel-card h2,
+.victory-card h2 {
+  font-family: var(--font-display) !important;
+}
+
+.controls button[aria-pressed="true"],
+.segments button[aria-pressed="true"],
+.speeds button[aria-pressed="true"] {
+  background: #B99A60 !important;
+  color: #172325 !important;
+  box-shadow: none !important;
+}
+
+/* ── 2. 结算画面：返回战略地图 + 胜利火漆印 ── */
+.victory-card {
+  position: relative;
+  background: #EFE4CC !important;
+  background-image: url('./campaign/art/paper_laid_tile.webp') !important;
+  background-size: 360px 360px !important;
+  color: #3B2A1E !important;
+  border: 1.5px solid #3B2A1E !important;
+  box-shadow:
+    0 12px 38px rgba(18, 12, 8, 0.62),
+    inset 0 0 0 4px #EFE4CC,
+    inset 0 0 0 5px #B99A60 !important;
+}
+
+.victory-card::before {
+  display: none !important;
+}
+
+.victory-card h2 {
+  color: #3B2A1E !important;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.victory-card .reason,
+.victory-card dt,
+.victory-card .mvp,
+.victory-card .betresult,
+.victory-card .battle-analysis,
+.victory-card .battle-analysis th,
+.victory-card .battle-analysis td {
+  color: #3B2A1E !important;
+  font-family: var(--font-text);
+}
+
+.victory-card .reason {
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.victory-card dl {
+  border-block-color: rgba(59, 42, 30, 0.35) !important;
+}
+
+.victory-card dd {
+  color: #7E1F1B !important;
+}
+
+.victory-card .battle-analysis h3 {
+  font-family: var(--font-display) !important;
+  color: #3B2A1E !important;
+}
+
+.victory-card .battle-analysis svg {
+  background: rgba(217, 201, 166, 0.65) !important;
+  border: 1px solid rgba(59, 42, 30, 0.35);
+}
+
+.victory-card .victory-mark {
+  color: #B99A60;
+}
+
+.victory-wax-seal {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  width: 78px;
+  height: 78px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(59, 42, 30, 0.4));
+}
+
+.victory-card .actions {
+  flex-wrap: wrap;
+}
+
+.victory-card .actions button {
+  border-radius: 1px !important;
+  font-family: var(--font-display) !important;
+  font-weight: 600;
+  border: 1px solid #3B2A1E !important;
+  background: #D9C9A6 !important;
+  color: #3B2A1E !important;
+}
+
+.victory-card .actions button.campaign-return-btn {
+  background: #7E1F1B !important;
+  color: #EFE4CC !important;
+  border-color: #3B2A1E !important;
+}
+
+.victory-card .actions button.campaign-return-btn:hover {
+  background: #631613 !important;
+}
+
+.victory-card .actions button.ghost {
+  background: transparent !important;
+  color: #3B2A1E !important;
+}
+
+/* ── 3. 指挥会战自定义页 (renderCommandBriefing) & 战场设置：1815 简报纸质感 ── */
+.mode-screen {
+  background: rgba(24, 18, 13, 0.84) !important;
+  background-image: none !important;
+}
+
+.mode-screen::before,
+.mode-screen::after {
+  display: none !important;
+}
+
+.briefing-card,
+.settings-card {
+  background: #EFE4CC !important;
+  background-image: url('./campaign/art/paper_laid_tile.webp') !important;
+  background-size: 360px 360px !important;
+  color: #3B2A1E !important;
+  border: 1.5px solid #3B2A1E !important;
+  border-radius: 1px !important;
+  box-shadow:
+    0 14px 40px rgba(18, 12, 8, 0.58),
+    inset 0 0 0 4px #EFE4CC,
+    inset 0 0 0 5px #B99A60 !important;
+}
+
+.briefing-card::before,
+.settings-card::before {
+  display: none !important;
+}
+
+.briefing-head {
+  border-bottom: 1.5px solid #3B2A1E !important;
+  color: #3B2A1E !important;
+}
+
+.briefing-head h2 {
+  font-family: var(--font-display) !important;
+  font-weight: 600;
+  font-size: 22px;
+  color: #3B2A1E !important;
+  letter-spacing: 0.06em;
+}
+
+.briefing-field-label,
+.settings-row span {
+  font-family: var(--font-display) !important;
+  color: #3B2A1E !important;
+}
+
+.briefing-card .faction-pick-card {
+  background: rgba(217, 201, 166, 0.55) !important;
+  border: 1px solid rgba(59, 42, 30, 0.5) !important;
+  border-radius: 1px !important;
+  color: #3B2A1E !important;
+}
+
+.briefing-card .faction-pick-card[aria-pressed="true"] {
+  background: rgba(239, 228, 204, 0.96) !important;
+  border: 2px solid #4A709C !important;
+}
+
+.briefing-card .faction-pick-card[data-side="1"][aria-pressed="true"] {
+  border-color: #A74D44 !important;
+}
+
+.briefing-card .faction-pick-card strong {
+  font-family: var(--font-display) !important;
+  color: #3B2A1E !important;
+}
+
+.briefing-card .faction-pick-card p,
+.briefing-check small,
+.briefing-preview-details summary {
+  font-family: var(--font-text) !important;
+  color: #6B5640 !important;
+}
+
+.briefing-card .seg-pill {
+  background: rgba(217, 201, 166, 0.55) !important;
+  border: 1px solid rgba(59, 42, 30, 0.45) !important;
+  border-radius: 1px !important;
+  color: #3B2A1E !important;
+  font-family: var(--font-ui) !important;
+}
+
+.briefing-card .seg-pill[aria-pressed="true"] {
+  background: #3B2A1E !important;
+  color: #EFE4CC !important;
+  border-color: #3B2A1E !important;
+}
+
+.briefing-card .btn-secondary,
+.settings-card .btn-secondary {
+  background: transparent !important;
+  border: 1px solid #6B5640 !important;
+  color: #3B2A1E !important;
+  font-family: var(--font-display) !important;
+}
+
+.briefing-card .btn-primary-brass,
+.settings-card .btn-primary-brass {
+  background: #7E1F1B !important;
+  border: 1.5px solid #3B2A1E !important;
+  color: #EFE4CC !important;
+  font-family: var(--font-display) !important;
+  letter-spacing: 0.08em;
+}
+
+.briefing-card .btn-primary-brass:hover,
+.settings-card .btn-primary-brass:hover {
+  background: #611512 !important;
+}
+
+.settings-card select,
+.briefing-card input[type="number"] {
+  background: #EFE4CC !important;
+  color: #3B2A1E !important;
+  border: 1px solid #6B5640 !important;
+  border-radius: 1px !important;
+  font-family: var(--font-ui) !important;
+}
+
+.briefing-foot {
+  border-top: 1px solid rgba(59, 42, 30, 0.35) !important;
+}
+
+.briefing-foot span {
+  color: #6B5640 !important;
+  font-family: var(--font-ui) !important;
+}

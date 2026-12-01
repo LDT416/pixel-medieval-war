@@ -1,6 +1,11 @@
 import './client/ui/fonts.css';
 import './client/ui/napoleon-ui.css';
+import './client/campaign/campaign.css';
+import './client/ui/empire-skin.css';
 import { waitForFonts } from './client/ui/fonts';
+import { CampaignMapScreen } from './client/campaign/campaignMap';
+import { nodeToScenario, type CampaignNode } from './client/campaign/campaignState';
+import { createEldritchInvasionScenario, freshScenario, type Scenario } from './sim/scenario';
 
 import { CommandController, type UnitOrder } from './client/command/commandController';
 import { UnitDock } from './client/command/unitDock';
@@ -15,7 +20,6 @@ import { BattleSound } from './client/battleSound';
 import { simulationScales, TICKS, type Faction, type News, type Scale } from './sim/arenaTypes';
 import type { UnitView } from './sim/formationSnapshot';
 import { setLayout } from './sim/maps';
-import { freshScenario, type Scenario } from './sim/scenario';
 import { SimWorld } from './sim/world';
 
 const PURSE_KEY = 'napoleon-1815-purse';
@@ -75,6 +79,8 @@ async function start() {
   const arena = await ArenaRenderer3d.create(canvas);
 
   let scenario: Scenario = freshScenario();
+  let activeCampaignNode: CampaignNode | null = null;
+  let lastCampaignWon = false;
   let lastSandboxDraft: Draft | null = null;
   let replaying = false;
   let skipEntry = false;
@@ -151,6 +157,18 @@ async function start() {
       } else {
         openSandbox({ scenario: structuredClone(scenario), seed: world.seed });
       }
+    },
+    returnCampaign: () => {
+      hud.hideVictory();
+      paused = true;
+      if (activeCampaignNode) {
+        const node = activeCampaignNode;
+        activeCampaignNode = null;
+        void campaignMap.returnFromBattle(node.id, lastCampaignWon);
+      } else {
+        void campaignMap.open({ showMenu: false, playIntro: false });
+      }
+      controls();
     },
   });
 
@@ -244,6 +262,7 @@ async function start() {
       try {
         const data = JSON.parse(localStorage.getItem('1815-last-replay') || 'null');
         if (!data) return;
+        activeCampaignNode = null;
         scenario = data.scenario;
         reset(data.scale, data.seed);
         world.replay(data.seed, data.scale, data.log);
@@ -254,7 +273,59 @@ async function start() {
         /* ignore corrupted replay */
       }
     },
+    () => {
+      void campaignMap.open({ showMenu: true, playIntro: false });
+      controls();
+    },
   );
+
+  const campaignMap = new CampaignMapScreen({
+    onStartCampaignBattle: node => {
+      activeCampaignNode = node;
+      lastCampaignWon = false;
+      scenario = nodeToScenario(node);
+      reset(resolveSimScale(node.scenario.scale), node.scenario.seed);
+      placeBet(-1, 0);
+    },
+    onOpenCustomCommand: () => {
+      activeCampaignNode = null;
+      openMode('command');
+    },
+    onOpenSandbox: () => {
+      activeCampaignNode = null;
+      openMode('sandbox');
+    },
+    onOpenSpectator: () => {
+      activeCampaignNode = null;
+      openMode('spectator');
+    },
+    onStartEldritch: () => {
+      activeCampaignNode = null;
+      scenario = createEldritchInvasionScenario();
+      reset(resolveSimScale(scenario.scale ?? 2400), world.seed);
+      placeBet(-1, 0);
+    },
+    onOpenSettings: () => openMode('settings'),
+    onResumeBattle: () => {
+      campaignMap.close();
+      controls();
+    },
+    onReplayLast: () => {
+      try {
+        const data = JSON.parse(localStorage.getItem('1815-last-replay') || 'null');
+        if (!data) return;
+        activeCampaignNode = null;
+        scenario = data.scenario;
+        reset(data.scale, data.seed);
+        world.replay(data.seed, data.scale, data.log);
+        replaying = true;
+        commands.reset([], false);
+        placeBet(-1, 0);
+      } catch {
+        /* ignore corrupted replay */
+      }
+    },
+  });
 
   function openSandbox(draft: Draft) {
     paused = true;
@@ -270,6 +341,14 @@ async function start() {
 
   function openMode(mode: Scenario['mode'] | 'menu' | 'settings') {
     sandboxEditor.close();
+    if (mode === 'menu') {
+      menu.close();
+      paused = true;
+      void campaignMap.open({ showMenu: true, playIntro: false });
+      controls();
+      return;
+    }
+    campaignMap.close();
     menu.open(mode, { scenario, seed: world.seed });
   }
 
@@ -296,7 +375,7 @@ async function start() {
   const hasEntering = () => world.tick < world.deployEnd || world.companies.some(c => c.entering);
 
   function controls() {
-    const inBattle = !hud.intelOpen && !sandboxEditor.isOpen && !menu.isOpen;
+    const inBattle = !hud.intelOpen && !sandboxEditor.isOpen && !menu.isOpen && !campaignMap.isOpen;
     document.body.classList.toggle('game-paused', paused);
     document.body.classList.toggle('in-battle', inBattle);
     document.body.dataset.mode = scenario.mode;
@@ -431,12 +510,20 @@ async function start() {
         /* 浏览器存储空间满时跳过存档 */
       }
     }
-    hud.victory(world, bet, delta, purse);
+    if (activeCampaignNode) {
+      lastCampaignWon = world.winner === activeCampaignNode.scenario.playerSide;
+      hud.victory(world, bet, delta, purse, {
+        nodeName: activeCampaignNode.name,
+        playerWon: lastCampaignWon,
+      });
+    } else {
+      hud.victory(world, bet, delta, purse);
+    }
     controls();
   }
 
   function toggle() {
-    if (hud.intelOpen || sandboxEditor.isOpen || menu.isOpen) return;
+    if (hud.intelOpen || sandboxEditor.isOpen || menu.isOpen || campaignMap.isOpen) return;
     paused = !paused;
     controls();
   }
@@ -470,7 +557,7 @@ async function start() {
     }
     if ([0.5, 1, 2, 4].includes(n)) {
       speed = n;
-      if (!hud.intelOpen && !sandboxEditor.isOpen && !menu.isOpen) paused = false;
+      if (!hud.intelOpen && !sandboxEditor.isOpen && !menu.isOpen && !campaignMap.isOpen) paused = false;
       controls();
     }
   }
@@ -620,7 +707,7 @@ async function start() {
 
   reset(arena.mobileMode ? 1200 : 2400, world.seed);
   document.getElementById('notice')!.hidden = true;
-  openMode('menu');
+  await campaignMap.openFromStartup();
 
   let last = performance.now();
   function frame(now: number) {
@@ -680,7 +767,7 @@ async function start() {
 
     if (world.ended) settle();
     director(now);
-    sound.update(real, paused || hud.intelOpen || sandboxEditor.isOpen || menu.isOpen || (world.ended && world.winner === null), world);
+    sound.update(real, paused || hud.intelOpen || sandboxEditor.isOpen || menu.isOpen || campaignMap.isOpen || (world.ended && world.winner === null), world);
     commands.edgePan(real);
 
     const cmdState = commands.getState();
@@ -688,7 +775,7 @@ async function start() {
     if (sandboxEditor.isOpen) {
       sandboxEditor.updateBadges();
       commands.syncOverlay(now);
-    } else if (!hud.intelOpen && !menu.isOpen && !world.ended) {
+    } else if (!hud.intelOpen && !menu.isOpen && !campaignMap.isOpen && !world.ended) {
       commands.syncOverlay(now);
     } else {
       arena.overlay3d.reset();
@@ -696,7 +783,7 @@ async function start() {
 
     arena.render(world, real, world.ended ? real : dt, accumulator);
 
-    const hideBanners = world.ended || hud.intelOpen || sandboxEditor.isOpen || menu.isOpen || isBattleInputBlocked();
+    const hideBanners = world.ended || hud.intelOpen || sandboxEditor.isOpen || menu.isOpen || campaignMap.isOpen || isBattleInputBlocked();
     arena.strategy.syncUnitBanners(
       labelsHost,
       commands.getUnits(),
@@ -723,7 +810,7 @@ async function start() {
       miniMap.update(world);
       controls();
 
-      if (!replaying && !hud.intelOpen && !sandboxEditor.isOpen && !menu.isOpen) {
+      if (!replaying && !hud.intelOpen && !sandboxEditor.isOpen && !menu.isOpen && !campaignMap.isOpen) {
         const snap = world.formations;
         commands.update(snap, world);
         unitDock.updateUnits(snap);

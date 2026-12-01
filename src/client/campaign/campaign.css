@@ -1,0 +1,1357 @@
+/* ==========================================================================
+   ART-01 · 1815 法兰西第一帝国统帅部战略作战地图与简报卷宗样式
+   严格遵守调色板：纸色 #EFE4CC/#D9C9A6、墨色 #3B2A1E/#6B5640、
+   法军 #4A709C、联军 #A74D44、中立 #B89B5E、黄铜 #B99A60、火漆 #7E1F1B
+   零圆角塑料按钮 · 零荧光色 · 零塑料渐变高光
+   ========================================================================== */
+
+:root {
+  --paper: #EFE4CC;
+  --paper-dark: #D9C9A6;
+  --ink: #3B2A1E;
+  --ink-faded: #6B5640;
+  --empire-blue: #4A709C;
+  --coalition-red: #A74D44;
+  --neutral-ochre: #B89B5E;
+  --empire-brass: #B99A60;
+  --wax-red: #7E1F1B;
+  --sea-wash: #C5CCBE;
+  --hud-ink-bg: #172325;
+}
+
+.campaign-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  background: #231912;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  overflow: hidden;
+  user-select: none;
+}
+
+.campaign-screen[hidden] {
+  display: none;
+}
+
+.campaign-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.campaign-viewport.dragging {
+  cursor: grabbing;
+}
+
+.campaign-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 胡桃木作战桌边框（四角黄铜分规、鹅毛笔、火漆、烛台） */
+.campaign-desk-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background-image: url('./campaign/art/desk_frame_9slice.webp');
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 2px rgba(185, 154, 96, 0.35);
+}
+
+/* ── 地图叠加文字与节点层 ── */
+.campaign-overlay-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.map-geo-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.map-geo-label.country .geo-cn {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: 0.28em;
+  color: rgba(59, 42, 30, 0.78);
+  text-shadow: 0 1px 0 rgba(239, 228, 204, 0.85);
+}
+
+.map-geo-label.country .geo-lat {
+  font-family: var(--font-latin-display);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: rgba(107, 86, 64, 0.72);
+  margin-top: 1px;
+}
+
+.map-geo-label.country.faction-france .geo-cn {
+  color: #2B4563;
+}
+
+.map-geo-label.country.faction-coalition .geo-cn {
+  color: #6E2F2A;
+}
+
+.map-geo-label.sea .geo-cn {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: rgba(59, 68, 66, 0.72);
+}
+
+.map-geo-label.sea .geo-lat {
+  font-family: var(--font-latin-display);
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: rgba(59, 68, 66, 0.76);
+}
+
+.map-geo-label.river .geo-cn {
+  font-family: var(--font-text);
+  font-size: 11px;
+  color: rgba(59, 42, 30, 0.65);
+}
+
+.map-geo-label.river .geo-lat {
+  font-family: var(--font-latin-display);
+  font-style: italic;
+  font-size: 11px;
+  color: rgba(74, 112, 156, 0.78);
+}
+
+.map-geo-label.future-chapter {
+  opacity: 0.52;
+}
+
+.map-geo-label.future-chapter .geo-cn {
+  font-family: var(--font-text);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--ink-faded);
+  border-bottom: 1px dashed rgba(107, 86, 64, 0.45);
+  padding-bottom: 1px;
+}
+
+.map-geo-label.future-chapter .geo-lat {
+  font-family: var(--font-latin-text);
+  font-style: italic;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--ink-faded);
+}
+
+/* ── 战役节点（热区 ≥ 48px，纯代码着色） ── */
+.campaign-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  will-change: transform;
+  outline: none;
+}
+
+.campaign-node:focus-visible {
+  outline: 2px solid var(--wax-red);
+  outline-offset: 2px;
+}
+
+.campaign-node[data-status="locked"] {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.node-icon-mask {
+  width: 34px;
+  height: 34px;
+  display: block;
+  background-color: var(--ink);
+  -webkit-mask-image: var(--node-mask);
+  mask-image: var(--node-mask);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  transition: transform 0.18s ease, background-color 0.25s ease;
+}
+
+.campaign-node[data-status="locked"] .node-icon-mask {
+  background-color: #7D7264;
+}
+
+.campaign-node[data-status="conquered"] .node-icon-mask {
+  background-color: var(--empire-blue);
+  opacity: 0.85;
+}
+
+.campaign-node[data-status="available"]:hover .node-icon-mask,
+.campaign-node[data-status="failed"]:hover .node-icon-mask {
+  transform: scale(1.16);
+  background-color: var(--wax-red);
+}
+
+/* 可进攻节点：缓慢呼吸的深墨圈 */
+.node-pulse-ring {
+  position: absolute;
+  inset: 3px;
+  border: 1.8px solid var(--ink);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.campaign-node[data-status="available"] .node-pulse-ring,
+.campaign-node[data-status="failed"] .node-pulse-ring {
+  opacity: 0.85;
+  animation: inkBreathe 2.6s ease-in-out infinite;
+}
+
+@keyframes inkBreathe {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.26;
+  }
+}
+
+/* 已攻占：我方火漆印 */
+.node-wax-seal {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  right: -6px;
+  bottom: -4px;
+  display: none;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(59, 42, 30, 0.45));
+}
+
+.campaign-node[data-status="conquered"] .node-wax-seal {
+  display: block;
+}
+
+.campaign-node.just-conquered .node-wax-seal {
+  animation: waxStampSlam 0.48s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+@keyframes waxStampSlam {
+  0% {
+    transform: scale(2.4) rotate(-18deg);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(0.92) rotate(3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.campaign-node.just-unlocked {
+  animation: nodeFadeIn 0.85s ease-out;
+}
+
+@keyframes nodeFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 出征盖章动画 */
+.node-start-seal {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  display: none;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.campaign-node.stamping-launch .node-start-seal {
+  display: block;
+  animation: waxStampSlam 0.35s ease-out forwards;
+}
+
+/* 失败可重试：墨迹划痕 */
+.node-scratch {
+  position: absolute;
+  inset: 4px;
+  display: none;
+  pointer-events: none;
+}
+
+.campaign-node[data-status="failed"] .node-scratch {
+  display: block;
+}
+
+/* 敌方锡兵棋子微缩摆放 */
+.node-token-mini {
+  position: absolute;
+  width: 38px;
+  height: 38px;
+  left: -24px;
+  top: -16px;
+  display: none;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 3px rgba(59, 42, 30, 0.45));
+}
+
+.campaign-node[data-status="available"]:not(.compact-node) .node-token-mini,
+.campaign-node[data-status="failed"]:not(.compact-node) .node-token-mini {
+  display: block;
+}
+
+/* 节点中法双语地名标签 */
+.node-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(calc(-50% + var(--lbl-ox, 0px)), calc(-50% + var(--lbl-oy, 26px)));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(239, 228, 204, 0.90);
+  border: 1px solid rgba(107, 86, 64, 0.55);
+  padding: 2px 7px 3px;
+  pointer-events: none;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(59, 42, 30, 0.22);
+}
+
+.node-label b {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+}
+
+.node-label small {
+  font-family: var(--font-latin-text);
+  font-style: italic;
+  font-size: 11px;
+  line-height: 1.1;
+  color: var(--ink-faded);
+}
+
+.campaign-node[data-status="conquered"] .node-label {
+  border-color: rgba(74, 112, 156, 0.65);
+}
+
+.campaign-node.compact-node .node-label {
+  display: none;
+}
+
+/* ── 节点悬停羊皮纸小卡 ── */
+.campaign-hover-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  width: 248px;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  box-shadow: 0 6px 20px rgba(34, 24, 16, 0.42), inset 0 0 0 3px var(--paper), inset 0 0 0 4px var(--empire-brass);
+  pointer-events: none;
+  color: var(--ink);
+}
+
+.campaign-hover-card[hidden] {
+  display: none;
+}
+
+.hover-thumb {
+  position: relative;
+  height: 116px;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(59, 42, 30, 0.35);
+  background: var(--paper-dark);
+}
+
+.hover-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hover-kind {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  background: rgba(59, 42, 30, 0.88);
+  color: var(--paper);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  padding: 2px 6px;
+  letter-spacing: 0.06em;
+}
+
+.hover-body {
+  padding: 9px 11px 10px;
+}
+
+.hover-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hover-title-row strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.hover-date {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--ink-faded);
+}
+
+.hover-fr {
+  font-family: var(--font-latin-text);
+  font-style: italic;
+  font-size: 13px;
+  color: var(--ink-faded);
+  margin-bottom: 5px;
+}
+
+.hover-meta {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.hover-status {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(107, 86, 64, 0.4);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.hover-status.status-available { color: var(--wax-red); }
+.hover-status.status-conquered { color: var(--empire-blue); }
+.hover-status.status-failed { color: var(--coalition-red); }
+.hover-status.status-locked { color: var(--ink-faded); }
+
+/* ── 叠在地图左上角的主菜单（标题框 + 压桌纸条） ── */
+.campaign-menu-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 34px 44px;
+}
+
+.campaign-menu-layer[hidden] {
+  display: none;
+}
+
+.empire-menu-stack {
+  pointer-events: auto;
+  width: min(410px, calc(100vw - 56px));
+  max-height: calc(100dvh - 68px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.empire-title-cartouche {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1200 / 700;
+  display: grid;
+  place-items: center;
+  background: rgba(239, 228, 204, 0.90);
+  border: 1px solid rgba(107, 86, 64, 0.45);
+  box-shadow: 0 8px 24px rgba(32, 22, 14, 0.36);
+}
+
+.cartouche-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cartouche-text {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  padding: 18px 26px 8px;
+}
+
+.cartouche-latin {
+  display: block;
+  font-family: var(--font-latin-display);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.34em;
+  color: var(--ink);
+}
+
+.cartouche-year {
+  margin: 0;
+  font-family: var(--font-latin-display);
+  font-weight: 700;
+  font-size: 48px;
+  line-height: 1.02;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.cartouche-cn {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  color: var(--wax-red);
+}
+
+.empire-menu-slips {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.menu-slip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px 14px;
+  text-align: left;
+  background: var(--paper);
+  border: 1px solid var(--ink-faded);
+  border-left: 4px solid var(--empire-brass);
+  border-radius: 1px;
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(32, 22, 14, 0.28);
+  transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.menu-slip:hover {
+  background: #F6EEDB;
+  border-left-color: var(--wax-red);
+  transform: translateX(4px);
+}
+
+.menu-slip.primary {
+  background: #F4EAD3;
+  border-color: var(--ink);
+  border-left: 5px solid var(--empire-blue);
+}
+
+.menu-slip.primary:hover {
+  border-left-color: var(--wax-red);
+}
+
+.menu-slip.eldritch {
+  background: #272226;
+  color: var(--paper);
+  border-color: #6B5640;
+  border-left: 4px solid var(--wax-red);
+}
+
+.menu-slip.eldritch small {
+  color: #C7B99D;
+}
+
+.slip-pin {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  background: var(--empire-brass);
+  border: 1px solid var(--ink);
+  transform: rotate(45deg);
+}
+
+.menu-slip.primary .slip-pin {
+  background: var(--wax-red);
+}
+
+.slip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.slip-body strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+}
+
+.slip-body small {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--ink-faded);
+  line-height: 1.3;
+}
+
+.slip-tag {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 7px;
+  background: var(--wax-red);
+  color: var(--paper);
+  letter-spacing: 0.08em;
+}
+
+.menu-slip-row {
+  display: flex;
+  gap: 7px;
+}
+
+.menu-slip.compact {
+  flex: 1;
+  justify-content: center;
+  padding: 8px 10px;
+  border-left-width: 2px;
+}
+
+.menu-slip.compact strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.menu-slip.compact.resume {
+  border-color: var(--empire-blue);
+  color: var(--empire-blue);
+}
+
+/* ── 战略地图顶栏、罗盘、比例尺、图例 ── */
+.campaign-chrome-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.campaign-topbar {
+  position: absolute;
+  top: 24px;
+  left: 34px;
+  right: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.campaign-topbar[hidden] {
+  display: none;
+}
+
+.campaign-chapter-plaque {
+  pointer-events: auto;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 16px;
+  background: rgba(239, 228, 204, 0.94);
+  border: 1.5px solid var(--ink);
+  box-shadow: 0 4px 14px rgba(32, 22, 14, 0.30), inset 0 0 0 2px var(--paper), inset 0 0 0 3px var(--empire-brass);
+}
+
+.plaque-fr {
+  font-family: var(--font-latin-display);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--ink-faded);
+}
+
+.campaign-chapter-plaque strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 20px;
+  color: var(--ink);
+  letter-spacing: 0.05em;
+}
+
+.plaque-progress {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--empire-blue);
+  border-left: 1px solid rgba(107, 86, 64, 0.45);
+  padding-left: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.campaign-top-actions {
+  pointer-events: auto;
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.chrome-slip-btn {
+  padding: 7px 13px;
+  background: rgba(239, 228, 204, 0.94);
+  border: 1px solid var(--ink);
+  border-radius: 1px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 3px 9px rgba(32, 22, 14, 0.25);
+}
+
+.chrome-slip-btn:hover {
+  background: #F7F0DF;
+  border-color: var(--wax-red);
+}
+
+.chrome-slip-btn.primary {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--empire-brass);
+}
+
+.chrome-slip-btn.primary:hover {
+  background: var(--wax-red);
+}
+
+.campaign-bottom-right {
+  position: absolute;
+  right: 36px;
+  bottom: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.campaign-compass {
+  width: 118px;
+  height: 118px;
+  opacity: 0.9;
+  filter: drop-shadow(0 3px 6px rgba(59, 42, 30, 0.35));
+}
+
+.campaign-scale-bar {
+  position: relative;
+  width: 186px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  background: rgba(239, 228, 204, 0.85);
+  border: 1px solid rgba(107, 86, 64, 0.45);
+  padding: 2px 6px;
+}
+
+.campaign-scale-bar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.campaign-scale-bar span {
+  position: absolute;
+  top: -17px;
+  right: 4px;
+  font-family: var(--font-latin-text);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--ink);
+  background: rgba(239, 228, 204, 0.88);
+  padding: 0 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.campaign-zoom-controls {
+  position: absolute;
+  right: 36px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  border: 1px solid var(--ink);
+  background: rgba(239, 228, 204, 0.94);
+  box-shadow: 0 3px 10px rgba(32, 22, 14, 0.25);
+}
+
+.campaign-zoom-controls button {
+  width: 38px;
+  height: 38px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-latin-display);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.campaign-zoom-controls button + button {
+  border-top: 1px solid rgba(107, 86, 64, 0.5);
+}
+
+.campaign-zoom-controls button:hover {
+  background: var(--paper-dark);
+}
+
+.campaign-legend {
+  position: absolute;
+  left: 36px;
+  bottom: 30px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 14px;
+  background: rgba(239, 228, 204, 0.92);
+  border: 1px solid var(--ink-faded);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--ink);
+  pointer-events: auto;
+}
+
+.campaign-legend[hidden] {
+  display: none;
+}
+
+.campaign-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.leg-dot {
+  width: 11px;
+  height: 11px;
+  display: inline-block;
+  border: 1px solid var(--ink);
+}
+
+.leg-dot.fr { background: var(--empire-blue); }
+.leg-dot.gb { background: var(--coalition-red); }
+.leg-dot.neu { background: var(--neutral-ochre); }
+
+.leg-hint {
+  border-left: 1px solid rgba(107, 86, 64, 0.45);
+  padding-left: 12px;
+  color: var(--ink-faded);
+}
+
+/* ── 右侧滑出简报卷宗 (Briefing Dossier) ── */
+.campaign-dossier {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  bottom: 22px;
+  z-index: 15;
+  width: min(468px, calc(100vw - 32px));
+  transform: translateX(112%);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: auto;
+}
+
+.campaign-dossier.open {
+  transform: translateX(0);
+}
+
+.campaign-dossier[hidden] {
+  display: none;
+}
+
+.dossier-folder-shell {
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  background: #B89A67;
+  background-image: url('./campaign/art/dossier_folder_9slice.webp');
+  background-size: 100% 100%;
+  border: 1.5px solid var(--ink);
+  box-shadow: -8px 10px 30px rgba(24, 16, 10, 0.52);
+  display: flex;
+}
+
+.dossier-sheet {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  padding: 18px 20px 16px;
+  background: var(--paper);
+  background-image: url('./campaign/art/paper_laid_tile.webp');
+  background-size: 360px 360px;
+  border: 1px solid rgba(59, 42, 30, 0.55);
+  box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px rgba(185, 154, 96, 0.7);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dossier-head-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.dossier-chapter-tag {
+  font-family: var(--font-latin-display);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--ink-faded);
+}
+
+.dossier-stamp {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  letter-spacing: 0.06em;
+}
+
+.dossier-stamp.ready { color: var(--wax-red); }
+.dossier-stamp.conquered { color: var(--empire-blue); }
+.dossier-stamp.failed { color: var(--coalition-red); }
+
+.dossier-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 3px;
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.dossier-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.15;
+  color: var(--ink);
+  letter-spacing: 0.06em;
+}
+
+.dossier-subtitle {
+  margin-top: 3px;
+  font-family: var(--font-latin-text);
+  font-size: 13px;
+  color: var(--ink-faded);
+}
+
+.dossier-close-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--ink-faded);
+  background: transparent;
+  color: var(--ink);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.dossier-close-btn:hover {
+  background: var(--paper-dark);
+}
+
+.dossier-vignette {
+  margin: 0;
+  border: 1px solid rgba(59, 42, 30, 0.55);
+  background: var(--paper-dark);
+  padding: 4px;
+}
+
+.dossier-vignette img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  display: block;
+}
+
+.dossier-vignette figcaption {
+  margin-top: 4px;
+  text-align: right;
+  font-family: var(--font-latin-text);
+  font-style: italic;
+  font-size: 11px;
+  color: var(--ink-faded);
+}
+
+/* 敌我半身立绘对比 */
+.dossier-commanders {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: rgba(217, 201, 166, 0.52);
+  border: 1px solid rgba(107, 86, 64, 0.45);
+}
+
+.dossier-commander {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dossier-commander.gb {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.dossier-portrait-frame {
+  width: 58px;
+  height: 76px;
+  flex-shrink: 0;
+  background: var(--paper);
+  border: 1px solid var(--ink-faded);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.dossier-commander.fr .dossier-portrait-frame {
+  border-color: var(--empire-blue);
+}
+
+.dossier-commander.gb .dossier-portrait-frame {
+  border-color: var(--coalition-red);
+}
+
+.dossier-portrait-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.dossier-cmd-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dossier-cmd-meta small {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--ink-faded);
+}
+
+.dossier-cmd-meta strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dossier-cmd-meta span {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--ink-faded);
+}
+
+.dossier-vs {
+  font-family: var(--font-latin-display);
+  font-style: italic;
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--wax-red);
+}
+
+/* 锁定作战参数（Bodoni 等宽数字） */
+.dossier-specs {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  border-block: 1px solid rgba(59, 42, 30, 0.35);
+  padding: 8px 0;
+}
+
+.dossier-specs > div {
+  text-align: center;
+}
+
+.dossier-specs dt {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--ink-faded);
+}
+
+.dossier-specs dd {
+  margin: 3px 0 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.dossier-specs dd.dossier-num {
+  font-family: var(--font-latin-display);
+  font-size: 20px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--wax-red);
+}
+
+/* 军令简报正文（严格使用朱雀仿宋 15.5px / 1.7 行高） */
+.dossier-brief-box {
+  padding: 10px 12px;
+  background: rgba(239, 228, 204, 0.72);
+  border-left: 3px solid var(--empire-brass);
+}
+
+.dossier-brief-label {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--ink-faded);
+  margin-bottom: 5px;
+}
+
+.dossier-brief-text {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: 15.5px;
+  line-height: 1.72;
+  color: var(--ink);
+  text-align: justify;
+}
+
+.dossier-tactic-note {
+  margin: 6px 0 0;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--ink-faded);
+}
+
+.dossier-foot {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(59, 42, 30, 0.3);
+}
+
+.dossier-btn-cancel {
+  padding: 9px 16px;
+  background: transparent;
+  border: 1px solid var(--ink-faded);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.dossier-btn-cancel:hover {
+  background: var(--paper-dark);
+}
+
+.dossier-btn-launch {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 9px 18px;
+  background: var(--wax-red);
+  color: var(--paper);
+  border: 1.5px solid var(--ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(59, 42, 30, 0.35);
+}
+
+.dossier-btn-launch:hover {
+  background: #671714;
+}
+
+.dossier-btn-launch img {
+  width: 24px;
+  height: 24px;
+}
+
+/* ── 响应式：1366×768 与 844×390 横屏移动端 ── */
+@media (max-width: 1380px) {
+  .campaign-menu-layer {
+    padding: 20px 28px;
+  }
+  .empire-menu-stack {
+    width: 356px;
+  }
+  .cartouche-year {
+    font-size: 42px;
+  }
+  .campaign-compass {
+    width: 92px;
+    height: 92px;
+  }
+}
+
+@media (max-width: 900px), (max-height: 460px) {
+  .campaign-desk-frame {
+    opacity: 0.65;
+  }
+  .campaign-menu-layer {
+    padding: 10px 14px;
+  }
+  .empire-menu-stack {
+    width: min(320px, calc(100vw - 28px));
+    max-height: calc(100dvh - 20px);
+    gap: 6px;
+  }
+  .empire-title-cartouche {
+    aspect-ratio: 1200 / 520;
+  }
+  .cartouche-year {
+    font-size: 32px;
+  }
+  .cartouche-cn {
+    font-size: 12px;
+  }
+  .menu-slip {
+    padding: 6px 10px;
+  }
+  .slip-body strong {
+    font-size: 13px;
+  }
+  .slip-body small {
+    font-size: 11px;
+  }
+  .campaign-topbar {
+    top: 8px;
+    left: 10px;
+    right: 10px;
+  }
+  .campaign-chapter-plaque {
+    padding: 5px 10px;
+    gap: 8px;
+  }
+  .plaque-fr {
+    display: none;
+  }
+  .campaign-chapter-plaque strong {
+    font-size: 14px;
+  }
+  .chrome-slip-btn {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  .campaign-bottom-right {
+    right: 12px;
+    bottom: 10px;
+  }
+  .campaign-compass {
+    width: 58px;
+    height: 58px;
+  }
+  .campaign-scale-bar {
+    width: 120px;
+    height: 20px;
+  }
+  .campaign-legend {
+    left: 10px;
+    bottom: 10px;
+    padding: 4px 8px;
+    font-size: 11px;
+    gap: 8px;
+  }
+  .leg-hint {
+    display: none;
+  }
+  .campaign-dossier {
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: min(390px, calc(100vw - 16px));
+  }
+  .dossier-folder-shell {
+    padding: 6px;
+  }
+  .dossier-sheet {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .dossier-title {
+    font-size: 18px;
+  }
+  .dossier-specs dd.dossier-num {
+    font-size: 16px;
+  }
+  .dossier-brief-text {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+}
