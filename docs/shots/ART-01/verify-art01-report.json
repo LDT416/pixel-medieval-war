@@ -1,0 +1,257 @@
+{
+  "networkFirstScreen": {
+    "totalMB": 3.884,
+    "fontMB": 0.52,
+    "mapMB": 1.468,
+    "fontSliceCount": 16,
+    "maxFontSliceKB": 89.3,
+    "totalResources": 68
+  },
+  "renderedFonts": {
+    "menuTitleCN": {
+      "selector": ".cartouche-cn",
+      "fonts": [
+        {
+          "familyName": "Noto Serif SC ExtraLight",
+          "postScriptName": "NotoSerifSC-ExtraLight",
+          "isCustomFont": true,
+          "glyphCount": 15
+        }
+      ]
+    },
+    "menuTitleLatin": {
+      "selector": ".cartouche-year",
+      "fonts": [
+        {
+          "familyName": "Bodoni Moda 11pt",
+          "postScriptName": "BodoniModa11pt-Bold",
+          "isCustomFont": true,
+          "glyphCount": 4
+        }
+      ]
+    },
+    "menuSlip": {
+      "selector": ".menu-slip.primary .slip-body strong",
+      "fonts": [
+        {
+          "familyName": "Noto Serif SC ExtraLight",
+          "postScriptName": "NotoSerifSC-ExtraLight",
+          "isCustomFont": true,
+          "glyphCount": 13
+        }
+      ]
+    },
+    "briefText": {
+      "selector": ".dossier-brief-text",
+      "fonts": [
+        {
+          "familyName": "Zhuque Fangsong (technical preview)",
+          "postScriptName": "ZhuqueFangsong-Regular",
+          "isCustomFont": true,
+          "glyphCount": 77
+        }
+      ]
+    },
+    "briefNumber": {
+      "selector": ".dossier-specs dd.dossier-num",
+      "fonts": [
+        {
+          "familyName": "Bodoni Moda 11pt SemiBold",
+          "postScriptName": "BodoniModa11pt-SemiBold",
+          "isCustomFont": true,
+          "glyphCount": 5
+        }
+      ]
+    },
+    "hudSmall": {
+      "selector": "#hud .army small",
+      "fonts": [
+        {
+          "familyName": "Noto Sans SC Thin",
+          "postScriptName": "NotoSansSC-Thin",
+          "isCustomFont": true,
+          "glyphCount": 5
+        }
+      ]
+    },
+    "hudBtn": {
+      "selector": "#hud .controls button",
+      "error": "node not found",
+      "fonts": []
+    },
+    "hudNum": {
+      "selector": "#hud .army strong",
+      "fonts": [
+        {
+          "familyName": "Bodoni Moda 11pt",
+          "postScriptName": "BodoniModa11pt-Bold",
+          "isCustomFont": true,
+          "glyphCount": 3
+        }
+      ]
+    }
+  },
+  "panPerf1920": {
+    "frames": 586,
+    "avgFrameMs": 16.75,
+    "p95FrameMs": 16.8,
+    "p99FrameMs": 16.9,
+    "estFps": 59.7
+  },
+  "playtestCharleroi": {
+    "battleOutcome": {
+      "ended": true,
+      "winner": 0,
+      "tick": 11565,
+      "alive": [
+        448,
+        312
+      ],
+      "dead": [
+        151,
+        269
+      ]
+    },
+    "postWinState": {
+      "progress": {
+        "chapterId": "ch1_belgium_1815",
+        "conquered": [
+          "charleroi"
+        ],
+        "failed": [],
+        "lastPlayedNode": "charleroi"
+      },
+      "nodes": [
+        {
+          "id": "charleroi",
+          "status": "conquered"
+        },
+        {
+          "id": "gilly",
+          "status": "available"
+        },
+        {
+          "id": "quatre-bras",
+          "status": "available"
+        },
+        {
+          "id": "ligny",
+          "status": "locked"
+        },
+        {
+          "id": "namur",
+          "status": "locked"
+        },
+        {
+          "id": "hougoumont",
+          "status": "locked"
+        },
+        {
+          "id": "mont-saint-jean",
+          "status": "locked"
+        },
+        {
+          "id": "bruxelles",
+          "status": "locked"
+        }
+      ],
+      "storage": "{\"chapterId\":\"ch1_belgium_1815\",\"conquered\":[\"charleroi\"],\"failed\":[],\"lastPlayedNode\":\"charleroi\"}"
+    },
+    "afterReloadState": {
+      "progress": {
+        "chapterId": "ch1_belgium_1815",
+        "conquered": [
+          "charleroi"
+        ],
+        "failed": [],
+        "lastPlayedNode": "charleroi"
+      },
+      "nodes": [
+        {
+          "id": "charleroi",
+          "status": "conquered"
+        },
+        {
+          "id": "gilly",
+          "status": "available"
+        },
+        {
+          "id": "quatre-bras",
+          "status": "available"
+        },
+        {
+          "id": "ligny",
+          "status": "locked"
+        },
+        {
+          "id": "namur",
+          "status": "locked"
+        },
+        {
+          "id": "hougoumont",
+          "status": "locked"
+        },
+        {
+          "id": "mont-saint-jean",
+          "status": "locked"
+        },
+        {
+          "id": "bruxelles",
+          "status": "locked"
+        }
+      ],
+      "storage": "{\"chapterId\":\"ch1_belgium_1815\",\"conquered\":[\"charleroi\"],\"failed\":[],\"lastPlayedNode\":\"charleroi\"}"
+    },
+    "gillyUnlockedAfterWin": "available",
+    "quatreBrasUnlockedAfterWin": "available",
+    "persistedAfterReload": true
+  },
+  "mobileCheck": {
+    "nodeCount": 8,
+    "minHitTargetPx": 48,
+    "rects": [
+      {
+        "id": "charleroi",
+        "w": 48,
+        "h": 48
+      },
+      {
+        "id": "gilly",
+        "w": 48,
+        "h": 48
+      },
+      {
+        "id": "quatre-bras",
+        "w": 48,
+        "h": 48
+      },
+      {
+        "id": "ligny",
+        "w": 48,
+        "h": 48
+      },
+      {
+        "id": "namur",
+        "w": 48,
+        "h": 48
+      },
+      {
+        "id": "hougoumont",
+        "w": 48,
+        "h": 48
+      },
+      {
+        "id": "mont-saint-jean",
+        "w": 48,
+        "h": 48
+      },
+      {
+        "id": "bruxelles",
+        "w": 48,
+        "h": 48
+      }
+    ]
+  },
+  "consoleErrors": [],
+  "failedRequests": []
+}

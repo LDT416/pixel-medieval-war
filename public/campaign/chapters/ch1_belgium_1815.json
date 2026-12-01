@@ -5,7 +5,7 @@
   "titleFr": "CAMPAGNE DE BELGIQUE · 1815",
   "subtitle": "一八一五年六月 · 百日王朝北伐战区",
   "coordinateSource": "WGS84 权威坐标源自 GeoNames / 比利时国家地理研究所 (IGN-NGI) 历史战场与城镇基准点",
-  "defaultFocus": { "lon": 4.52, "lat": 50.61, "zoom": 3.4 },
+  "defaultFocus": { "lon": 4.55, "lat": 50.61, "zoom": 3.55 },
   "playerCommander": {
     "id": "commander_fr_01",
     "name": "克洛蒂尔德 · 德 · 瓦卢瓦",

@@ -109,10 +109,12 @@ export class CampaignMapScreen {
   private ch1DetailLoading = false;
   private washCanvas: HTMLCanvasElement;
   private washCtx: CanvasRenderingContext2D;
+  private compositeCanvas: HTMLCanvasElement;
+  private compositeCtx: CanvasRenderingContext2D;
   private revealTempCanvas: HTMLCanvasElement;
   private revealTempCtx: CanvasRenderingContext2D;
-  private paperPattern: CanvasPattern | null = null;
   private washDirty = true;
+  private compositeDirty = true;
 
   private cam: CameraState = { cx: 2048, cy: 1280, zoom: 1.0 };
   private tween: CameraTween | null = null;
@@ -160,7 +162,7 @@ export class CampaignMapScreen {
 
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'campaign-canvas';
-    this.ctx = this.canvas.getContext('2d', { alpha: false })!;
+    this.ctx = this.canvas.getContext('2d')!;
 
     this.overlayLayer = document.createElement('div');
     this.overlayLayer.className = 'campaign-overlay-layer';
@@ -193,11 +195,16 @@ export class CampaignMapScreen {
 
     document.body.append(this.root);
 
-    // Offscreen wash layer at 1/2 map resolution (2048x1280) for ultra-fast smooth watercolor rendering
+    // Offscreen wash & pre-composited static Europe map at 2048x1280 for <=8ms 60fps panning
     this.washCanvas = document.createElement('canvas');
     this.washCanvas.width = 2048;
     this.washCanvas.height = 1280;
     this.washCtx = this.washCanvas.getContext('2d')!;
+
+    this.compositeCanvas = document.createElement('canvas');
+    this.compositeCanvas.width = 2048;
+    this.compositeCanvas.height = 1280;
+    this.compositeCtx = this.compositeCanvas.getContext('2d')!;
 
     this.revealTempCanvas = document.createElement('canvas');
     this.revealTempCanvas.width = 1024;
@@ -265,10 +272,6 @@ export class CampaignMapScreen {
       }
     }
 
-    if (this.imgs.paper_laid) {
-      this.paperPattern = this.ctx.createPattern(this.imgs.paper_laid, 'repeat');
-    }
-
     // Pre-project nodes and roads
     this.nodePx.clear();
     for (const n of this.chapter.nodes) {
@@ -289,6 +292,7 @@ export class CampaignMapScreen {
     this.buildChromeDom();
     this.buildMenuDom();
     this.washDirty = true;
+    this.compositeDirty = true;
     this.ready = true;
     this.handleResize();
   }
@@ -862,8 +866,16 @@ export class CampaignMapScreen {
     return Math.max(this.viewW / this.spec.width, this.viewH / this.spec.height);
   }
 
+  private effectiveZoomScale(zoom: number): number {
+    // 1x..2x: pan-European overview (1.0x..2.6x); 2x..4x: smooth push into high-res Chapter 1 Belgium detail (2.6x..22x)
+    const z = Math.max(1.0, Math.min(4.0, zoom));
+    if (z <= 2.0) return 1.0 + (z - 1.0) * 1.6;
+    const u = (z - 2.0) / 2.0; // 0..1
+    return 2.6 + 19.4 * Math.pow(u, 1.55);
+  }
+
   private worldScale(): number {
-    return this.baseFitScale() * this.cam.zoom;
+    return this.baseFitScale() * this.effectiveZoomScale(this.cam.zoom);
   }
 
   private worldToScreen(wx: number, wy: number): [number, number] {
@@ -1113,6 +1125,126 @@ export class CampaignMapScreen {
     ctx.restore();
 
     this.washDirty = false;
+    this.compositeDirty = true;
+  }
+
+  private rebuildCompositeLayer(): void {
+    const ctx = this.compositeCtx;
+    const W = this.compositeCanvas.width;
+    const H = this.compositeCanvas.height;
+    const sc = W / this.spec.width;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#C5CCBE';
+    ctx.fillRect(0, 0, W, H);
+
+    if (this.imgs.L1_sea) ctx.drawImage(this.imgs.L1_sea, 0, 0, W, H);
+    if (this.imgs.L2_land) ctx.drawImage(this.imgs.L2_land, 0, 0, W, H);
+    ctx.drawImage(this.washCanvas, 0, 0, W, H);
+    if (this.imgs.L3_water) ctx.drawImage(this.imgs.L3_water, 0, 0, W, H);
+
+    // Sea vignette sailing ships
+    if (this.imgs.ship1) {
+      const sp1 = this.project(-4.8, 45.8);
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(this.imgs.ship1, (sp1[0] - 88) * sc, (sp1[1] - 66) * sc, 176 * sc, 132 * sc);
+      ctx.restore();
+    }
+    if (this.imgs.ship2) {
+      const sp2 = this.project(3.6, 56.2);
+      ctx.save();
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(this.imgs.ship2, (sp2[0] - 86) * sc, (sp2[1] - 64) * sc, 172 * sc, 128 * sc);
+      ctx.restore();
+    }
+
+    // Subtle runtime paper laid grain & edge aging (baked only into offscreen cache, never into source layers)
+    if (this.imgs.paper_laid) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = 0.16;
+      const pat = ctx.createPattern(this.imgs.paper_laid, 'repeat');
+      if (pat) {
+        ctx.fillStyle = pat;
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.restore();
+    }
+    if (this.imgs.paper_foxing) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = 0.18;
+      ctx.drawImage(this.imgs.paper_foxing, 0, 0, W, H);
+      ctx.restore();
+    }
+
+    if (this.imgs.L4_grat) ctx.drawImage(this.imgs.L4_grat, 0, 0, W, H);
+    this.compositeDirty = false;
+  }
+
+  private drawDetailVectorPoliticalLayer(ctx: CanvasRenderingContext2D, excludeRegionId?: string): void {
+    const inv = Math.max(0.14, 2.2 / this.effectiveZoomScale(this.cam.zoom));
+    // Soft hand-tinted border wash for France & Netherlands-Belgium at crisp vector resolution
+    const relevant = ['france', 'netherlands-belgium', 'prussia-west'];
+    for (const f of this.borders.features) {
+      if (!relevant.includes(f.properties.id)) continue;
+      const col = f.properties.faction === 'france' ? '#4A709C' : '#A74D44';
+      const rings = f.geometry.type === 'Polygon'
+        ? (f.geometry.coordinates as number[][][])
+        : (f.geometry.coordinates as number[][][][])[0];
+      ctx.save();
+      ctx.beginPath();
+      for (const r of rings) this.traceGeoRing(ctx, r, 1);
+      ctx.clip();
+      ctx.globalAlpha = 0.08;
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.globalAlpha = 0.24;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 10 * inv;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Conquered Chapter 1 Belgian regions in crisp translucent Imperial blue watercolor
+    const conqueredSet = new Set(this.progress.conquered);
+    for (const node of this.chapter.nodes) {
+      if (!conqueredSet.has(node.id)) continue;
+      if (excludeRegionId && node.region === excludeRegionId) continue;
+      const reg = this.chapter.regions[node.region];
+      if (!reg) continue;
+      ctx.save();
+      ctx.beginPath();
+      this.traceGeoRing(ctx, reg.polygon, 1);
+      ctx.clip();
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = '#4A709C';
+      ctx.fill();
+      ctx.globalAlpha = 0.42;
+      ctx.strokeStyle = '#4A709C';
+      ctx.lineWidth = 6.5 * inv;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crisp 1815 dash-dot ink border lines
+    ctx.save();
+    ctx.strokeStyle = 'rgba(59, 42, 30, 0.72)';
+    ctx.lineWidth = 1.6 * inv;
+    ctx.setLineDash([7 * inv, 3.5 * inv, 1.5 * inv, 3.5 * inv]);
+    for (const f of this.borders.features) {
+      if (!relevant.includes(f.properties.id)) continue;
+      const rings = f.geometry.type === 'Polygon'
+        ? (f.geometry.coordinates as number[][][])
+        : (f.geometry.coordinates as number[][][][])[0];
+      ctx.beginPath();
+      for (const r of rings) this.traceGeoRing(ctx, r, 1);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   private drawVictoryWashBloom(ctx: CanvasRenderingContext2D, anim: VictoryAnimState, elapsedMs: number): void {
@@ -1153,7 +1285,7 @@ export class CampaignMapScreen {
 
   // --- Roads & brush marching arrows (Section 4.4) ---
 
-  private drawDoubleRoad(ctx: CanvasRenderingContext2D, pts: [number, number][], frac: number, active: boolean): void {
+  private drawDoubleRoad(ctx: CanvasRenderingContext2D, pts: [number, number][], frac: number, active: boolean, wScale = 1): void {
     if (pts.length < 2 || frac <= 0.005) return;
     const totalLen = pts.reduce(
       (acc, p, i) => (i === 0 ? 0 : acc + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1])),
@@ -1183,54 +1315,51 @@ export class CampaignMapScreen {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    // Outer ink double rails (classic 19th-century military chaussée double thin lines)
     traceSubPath();
-    ctx.strokeStyle = active ? 'rgba(59, 42, 30, 0.88)' : 'rgba(107, 86, 64, 0.34)';
-    ctx.lineWidth = active ? 3.8 : 2.6;
+    ctx.strokeStyle = active ? 'rgba(59, 42, 30, 0.90)' : 'rgba(107, 86, 64, 0.42)';
+    ctx.lineWidth = (active ? 3.2 : 2.1) * wScale;
     ctx.stroke();
 
     traceSubPath();
-    ctx.strokeStyle = active ? '#EFE4CC' : 'rgba(239, 228, 204, 0.65)';
-    ctx.lineWidth = active ? 1.8 : 1.2;
+    ctx.strokeStyle = active ? '#EFE4CC' : 'rgba(239, 228, 204, 0.72)';
+    ctx.lineWidth = (active ? 1.5 : 1.0) * wScale;
     ctx.stroke();
     ctx.restore();
   }
 
-  private drawMarchArrow(ctx: CanvasRenderingContext2D, from: [number, number], to: [number, number], faction: 'fr' | 'gb', now: number): void {
+  private drawMarchArrow(ctx: CanvasRenderingContext2D, from: [number, number], to: [number, number], faction: 'fr' | 'gb', now: number, wScale = 1): void {
     const dx = to[0] - from[0];
     const dy = to[1] - from[1];
     const dist = Math.hypot(dx, dy);
-    if (dist < 10) return;
+    if (dist < 2) return;
 
     const angle = Math.atan2(dy, dx);
     const pulse = 0.82 + 0.18 * Math.sin(now * 0.003);
-    const len = Math.min(dist * 0.62, 46);
-    const startOff = dist * 0.16;
+    const len = Math.min(dist * 0.56, 36 * wScale);
+    const startOff = dist * 0.2;
     const mx = from[0] + (dx / dist) * (startOff + len * 0.5);
     const my = from[1] + (dy / dist) * (startOff + len * 0.5);
 
     ctx.save();
     ctx.translate(mx, my);
     ctx.rotate(angle);
-    ctx.globalAlpha = 0.78 * pulse;
+    ctx.globalAlpha = 0.82 * pulse;
 
-    // Brush-stroke marching arrow
     ctx.strokeStyle = faction === 'fr' ? '#4A709C' : '#A74D44';
     ctx.fillStyle = faction === 'fr' ? '#4A709C' : '#A74D44';
-    ctx.lineWidth = 4.2;
+    ctx.lineWidth = 3.2 * wScale;
     ctx.lineCap = 'round';
 
     ctx.beginPath();
     ctx.moveTo(-len * 0.5, 0);
-    ctx.quadraticCurveTo(0, -3.2, len * 0.34, 0);
+    ctx.quadraticCurveTo(0, -2.2 * wScale, len * 0.34, 0);
     ctx.stroke();
 
-    // Painterly arrowhead
     ctx.beginPath();
     ctx.moveTo(len * 0.5, 0);
-    ctx.lineTo(len * 0.2, -5.5);
-    ctx.lineTo(len * 0.28, 0);
-    ctx.lineTo(len * 0.2, 5.5);
+    ctx.lineTo(len * 0.16, -4.4 * wScale);
+    ctx.lineTo(len * 0.26, 0);
+    ctx.lineTo(len * 0.16, 4.4 * wScale);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -1287,8 +1416,11 @@ export class CampaignMapScreen {
     if (this.washDirty) {
       this.rebuildWashLayer(animatingRegionId);
     }
+    if (this.compositeDirty) {
+      this.rebuildCompositeLayer();
+    }
 
-    // 3. Draw map world on canvas
+    // 3. Draw map world on canvas (single GPU blit of pre-composited Europe + clipped ch1_detail when zoom > 2x)
     const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1302,62 +1434,58 @@ export class CampaignMapScreen {
     const W = this.spec.width;
     const H = this.spec.height;
 
-    if (this.imgs.L1_sea) ctx.drawImage(this.imgs.L1_sea, 0, 0, W, H);
-    if (this.imgs.L2_land) ctx.drawImage(this.imgs.L2_land, 0, 0, W, H);
-
-    // Seamless switch to high-res ch1_detail.webp when zoom > 2.0
-    if (this.cam.zoom > 2.0 && this.imgs.ch1_detail) {
-      const detailAlpha = Math.min(1, (this.cam.zoom - 2.0) / 0.35);
-      const r = this.spec.ch1Detail.rect;
-      ctx.save();
-      ctx.globalAlpha = detailAlpha;
-      ctx.drawImage(this.imgs.ch1_detail, r.x, r.y, r.width, r.height);
-      ctx.restore();
+    // Seamless switch to high-res ch1_detail.webp when zoom > 2.0 (viewport-clipped for 60fps)
+    const showingDetail = this.cam.zoom > 2.0 && !!this.imgs.ch1_detail;
+    if (!showingDetail || this.cam.zoom < 2.35) {
+      ctx.drawImage(this.compositeCanvas, 0, 0, W, H);
     }
 
-    // Dynamic hand-tinted political wash + 1815 borders
-    ctx.drawImage(this.washCanvas, 0, 0, W, H);
+    if (showingDetail && this.imgs.ch1_detail) {
+      const detailAlpha = Math.min(1, (this.cam.zoom - 2.0) / 0.35);
+      const r = this.spec.ch1Detail.rect;
+      const [vx0, vy0] = this.screenToWorld(0, 0);
+      const [vx1, vy1] = this.screenToWorld(this.viewW, this.viewH);
+      const ix0 = Math.max(r.x, vx0);
+      const iy0 = Math.max(r.y, vy0);
+      const ix1 = Math.min(r.x + r.width, vx1);
+      const iy1 = Math.min(r.y + r.height, vy1);
+      if (ix1 > ix0 && iy1 > iy0) {
+        const iw = this.imgs.ch1_detail.naturalWidth;
+        const ih = this.imgs.ch1_detail.naturalHeight;
+        const sx = ((ix0 - r.x) / r.width) * iw;
+        const sy = ((iy0 - r.y) / r.height) * ih;
+        const sw = ((ix1 - ix0) / r.width) * iw;
+        const sh = ((iy1 - iy0) / r.height) * ih;
+        ctx.save();
+        ctx.globalAlpha = detailAlpha;
+        ctx.drawImage(this.imgs.ch1_detail, sx, sy, sw, sh, ix0, iy0, ix1 - ix0, iy1 - iy0);
+        // Draw crisp vector watercolor washes & 1815 borders at native high-zoom sharpness (zero upscale blur!)
+        this.drawDetailVectorPoliticalLayer(ctx, animatingRegionId);
+        ctx.restore();
+      }
+    }
 
     // Active 1.5s watercolor reveal bloom on newly conquered region
     if (this.victoryAnim && victoryElapsed < 1550) {
       this.drawVictoryWashBloom(ctx, this.victoryAnim, victoryElapsed);
     }
 
-    // Rivers & lakes
-    if (this.imgs.L3_water) ctx.drawImage(this.imgs.L3_water, 0, 0, W, H);
-
-    // Sea vignette sailing ships
-    if (this.imgs.ship1) {
-      const sp1 = this.project(-4.8, 45.8);
-      ctx.save();
-      ctx.globalAlpha = 0.85;
-      ctx.drawImage(this.imgs.ship1, sp1[0] - 88, sp1[1] - 66, 176, 132);
-      ctx.restore();
-    }
-    if (this.imgs.ship2) {
-      const sp2 = this.project(3.6, 56.2);
-      ctx.save();
-      ctx.globalAlpha = 0.85;
-      ctx.drawImage(this.imgs.ship2, sp2[0] - 86, sp2[1] - 64, 172, 128);
-      ctx.restore();
-    }
-
-    // Roads (double-line 19th-century military chaussées)
+    // Roads (double-line 19th-century military chaussées) — width scales smoothly inversely with zoom
     const conqueredSet = new Set(this.progress.conquered);
     const animRoadKeys = new Set(
       this.victoryAnim ? this.victoryAnim.roads.map(r => `${r.from}->${r.to}`) : [],
     );
 
+    const roadInvScale = Math.max(0.18, Math.min(1.0, 2.6 / this.effectiveZoomScale(this.cam.zoom)));
     for (const item of this.roadPx) {
       const key = `${item.road.from}->${item.road.to}`;
       const fromConq = conqueredSet.has(item.road.from);
       const isAnimatingRoad = animRoadKeys.has(key) && this.victoryAnim;
       if (isAnimatingRoad) {
-        // Draw road in a single ink stroke after watercolor wash finishes (1200ms..2200ms)
         const roadT = Math.max(0, Math.min(1, (victoryElapsed - 1100) / 950));
-        this.drawDoubleRoad(ctx, item.pts, roadT, true);
+        this.drawDoubleRoad(ctx, item.pts, roadT, true, roadInvScale);
       } else {
-        this.drawDoubleRoad(ctx, item.pts, 1, fromConq);
+        this.drawDoubleRoad(ctx, item.pts, 1, fromConq, roadInvScale);
       }
     }
 
@@ -1367,35 +1495,14 @@ export class CampaignMapScreen {
       if (!toNode) continue;
       const toStatus = getNodeStatus(toNode, this.progress);
       if (conqueredSet.has(item.road.from) && (toStatus === 'available' || toStatus === 'failed')) {
-        this.drawMarchArrow(ctx, item.pts[0], item.pts[item.pts.length - 1], 'fr', now);
+        this.drawMarchArrow(ctx, item.pts[0], item.pts[item.pts.length - 1], 'fr', now, roadInvScale);
       }
     }
-    // Initial arrow from French border towards Charleroi if not conquered yet
     if (!conqueredSet.has('charleroi')) {
       const startBorder = this.project(4.25, 50.22);
       const charleroiPx = this.nodePx.get('charleroi');
-      if (charleroiPx) this.drawMarchArrow(ctx, startBorder, charleroiPx, 'fr', now);
+      if (charleroiPx) this.drawMarchArrow(ctx, startBorder, charleroiPx, 'fr', now, roadInvScale);
     }
-
-    // Runtime paper grain & foxing aging overlays (never baked into base layers!)
-    if (this.paperPattern) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.22;
-      ctx.fillStyle = this.paperPattern;
-      ctx.fillRect(0, 0, W, H);
-      ctx.restore();
-    }
-    if (this.imgs.paper_foxing) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.24;
-      ctx.drawImage(this.imgs.paper_foxing, 0, 0, W, H);
-      ctx.restore();
-    }
-
-    // Graticule & neatline degree frame on top
-    if (this.imgs.L4_grat) ctx.drawImage(this.imgs.L4_grat, 0, 0, W, H);
 
     ctx.restore();
 

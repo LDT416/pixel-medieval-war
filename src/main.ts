@@ -74,9 +74,65 @@ async function start() {
   installViewportInputShield();
   await waitForFonts();
   const params = new URLSearchParams(location.search);
-  const world = new SimWorld(1200, Number(params.get('seed')) || newSeed());
   const canvas = document.querySelector<HTMLCanvasElement>('#battlefield')!;
-  const arena = await ArenaRenderer3d.create(canvas);
+
+  let battleReadyPromise: Promise<BattleRuntime> | null = null;
+  let battleRt: BattleRuntime | null = null;
+
+  interface BattleRuntime {
+    startCampaignBattle: (node: CampaignNode) => void;
+    openMode: (mode: Scenario['mode'] | 'menu' | 'settings') => void;
+    startEldritch: () => void;
+    resumeBattle: () => void;
+    replayLast: () => void;
+    controls: () => void;
+  }
+
+  const campaignMap = new CampaignMapScreen({
+    onStartCampaignBattle: node => {
+      void ensureBattle().then(rt => rt.startCampaignBattle(node));
+    },
+    onOpenCustomCommand: () => {
+      void ensureBattle().then(rt => rt.openMode('command'));
+    },
+    onOpenSandbox: () => {
+      void ensureBattle().then(rt => rt.openMode('sandbox'));
+    },
+    onOpenSpectator: () => {
+      void ensureBattle().then(rt => rt.openMode('spectator'));
+    },
+    onStartEldritch: () => {
+      void ensureBattle().then(rt => rt.startEldritch());
+    },
+    onOpenSettings: () => {
+      void ensureBattle().then(rt => rt.openMode('settings'));
+    },
+    onResumeBattle: () => {
+      campaignMap.close();
+      battleRt?.resumeBattle();
+    },
+    onReplayLast: () => {
+      void ensureBattle().then(rt => rt.replayLast());
+    },
+  });
+
+  // Immediately open 1815 Europe strategic campaign map on startup (zero 3D battlefield assets loaded on first screen!)
+  await campaignMap.openFromStartup();
+  document.getElementById('notice')!.hidden = true;
+
+  function ensureBattle(): Promise<BattleRuntime> {
+    if (battleReadyPromise) return battleReadyPromise;
+    battleReadyPromise = initBattleSubsystem();
+    return battleReadyPromise;
+  }
+
+  async function initBattleSubsystem(): Promise<BattleRuntime> {
+    const notice = document.getElementById('notice')!;
+    notice.textContent = '正在展开三维会战沙盘…';
+    notice.hidden = false;
+    const world = new SimWorld(1200, Number(params.get('seed')) || newSeed());
+    const arena = await ArenaRenderer3d.create(canvas);
+    notice.hidden = true;
 
   let scenario: Scenario = freshScenario();
   let activeCampaignNode: CampaignNode | null = null;
@@ -278,54 +334,6 @@ async function start() {
       controls();
     },
   );
-
-  const campaignMap = new CampaignMapScreen({
-    onStartCampaignBattle: node => {
-      activeCampaignNode = node;
-      lastCampaignWon = false;
-      scenario = nodeToScenario(node);
-      reset(resolveSimScale(node.scenario.scale), node.scenario.seed);
-      placeBet(-1, 0);
-    },
-    onOpenCustomCommand: () => {
-      activeCampaignNode = null;
-      openMode('command');
-    },
-    onOpenSandbox: () => {
-      activeCampaignNode = null;
-      openMode('sandbox');
-    },
-    onOpenSpectator: () => {
-      activeCampaignNode = null;
-      openMode('spectator');
-    },
-    onStartEldritch: () => {
-      activeCampaignNode = null;
-      scenario = createEldritchInvasionScenario();
-      reset(resolveSimScale(scenario.scale ?? 2400), world.seed);
-      placeBet(-1, 0);
-    },
-    onOpenSettings: () => openMode('settings'),
-    onResumeBattle: () => {
-      campaignMap.close();
-      controls();
-    },
-    onReplayLast: () => {
-      try {
-        const data = JSON.parse(localStorage.getItem('1815-last-replay') || 'null');
-        if (!data) return;
-        activeCampaignNode = null;
-        scenario = data.scenario;
-        reset(data.scale, data.seed);
-        world.replay(data.seed, data.scale, data.log);
-        replaying = true;
-        commands.reset([], false);
-        placeBet(-1, 0);
-      } catch {
-        /* ignore corrupted replay */
-      }
-    },
-  });
 
   function openSandbox(draft: Draft) {
     paused = true;
@@ -706,13 +714,16 @@ async function start() {
   Object.assign(window, { __arenaDebug: debug });
 
   reset(arena.mobileMode ? 1200 : 2400, world.seed);
-  document.getElementById('notice')!.hidden = true;
-  await campaignMap.openFromStartup();
 
   let last = performance.now();
   function frame(now: number) {
     const elapsed = Math.max(0, (now - last) / 1000);
     last = now;
+    if (campaignMap.isOpen) {
+      sound.update(Math.min(0.2, elapsed), true, world);
+      requestAnimationFrame(frame);
+      return;
+    }
     const real = Math.min(0.2, elapsed);
     let dt = paused ? 0 : real * speed;
     if (world.winner !== null && !world.ended && !paused) {
@@ -825,6 +836,47 @@ async function start() {
     last = performance.now();
   });
   requestAnimationFrame(frame);
+
+  battleRt = {
+    startCampaignBattle: node => {
+      activeCampaignNode = node;
+      lastCampaignWon = false;
+      scenario = nodeToScenario(node);
+      reset(resolveSimScale(node.scenario.scale), node.scenario.seed);
+      placeBet(-1, 0);
+    },
+    openMode: mode => {
+      activeCampaignNode = null;
+      openMode(mode);
+    },
+    startEldritch: () => {
+      activeCampaignNode = null;
+      scenario = createEldritchInvasionScenario();
+      reset(resolveSimScale(scenario.scale ?? 2400), world.seed);
+      placeBet(-1, 0);
+    },
+    resumeBattle: () => {
+      controls();
+    },
+    replayLast: () => {
+      try {
+        const data = JSON.parse(localStorage.getItem('1815-last-replay') || 'null');
+        if (!data) return;
+        activeCampaignNode = null;
+        scenario = data.scenario;
+        reset(data.scale, data.seed);
+        world.replay(data.seed, data.scale, data.log);
+        replaying = true;
+        commands.reset([], false);
+        placeBet(-1, 0);
+      } catch {
+        /* ignore corrupted replay */
+      }
+    },
+    controls,
+  };
+  return battleRt;
+  }
 }
 
 start().catch((error: unknown) => {
