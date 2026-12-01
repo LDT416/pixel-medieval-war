@@ -1,8 +1,8 @@
 {
   "networkFirstScreen": {
-    "totalMB": 3.884,
+    "totalMB": 3.872,
     "fontMB": 0.52,
-    "mapMB": 1.468,
+    "mapMB": 1.455,
     "fontSliceCount": 16,
     "maxFontSliceKB": 89.3,
     "totalResources": 68
@@ -92,11 +92,11 @@
     }
   },
   "panPerf1920": {
-    "frames": 586,
-    "avgFrameMs": 16.75,
+    "frames": 587,
+    "avgFrameMs": 16.72,
     "p95FrameMs": 16.8,
     "p99FrameMs": 16.9,
-    "estFps": 59.7
+    "estFps": 59.8
   },
   "playtestCharleroi": {
     "battleOutcome": {

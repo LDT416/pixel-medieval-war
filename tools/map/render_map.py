@@ -209,10 +209,12 @@ def render_graticule_layer(w: int, h: int, pad: int, graticule: list[list], tick
 
     def draw_h_segments(y0, y1, ts):
         xs = sorted(set([pad] + [t for t in ts if pad < t < w - pad] + [w - pad]))
+        tick_y0 = outer_pad if y0 < h // 2 else h - pad
+        tick_y1 = pad if y0 < h // 2 else h - outer_pad
         for i in range(len(xs) - 1):
             if i % 2 == 0:
                 cv2.rectangle(rgba, (xs[i], y0), (xs[i + 1], y1), sepia, -1)
-            cv2.line(rgba, (xs[i], outer_pad), (xs[i], pad if y0 < h // 2 else h - outer_pad), sepia, 2)
+            cv2.line(rgba, (xs[i], tick_y0), (xs[i], tick_y1), sepia, 2)
 
     def draw_v_segments(x0, x1, ts):
         ys = sorted(set([pad] + [t for t in ts if pad < t < h - pad] + [h - pad]))

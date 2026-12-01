@@ -24,11 +24,11 @@
 | 9.2.3 | 字体授权与 `LICENSE` | `public/fonts/` 下每个字体均有 `LICENSE`，`ASSET_LICENSES.md` 已更新 | 5 个字体目录全部附 SIL OFL 1.1 `LICENSE` 原文，`docs/ASSET_LICENSES.md` 已更新 | **达标** | `public/fonts/*/LICENSE`、`docs/ASSET_LICENSES.md` |
 | 9.3.1 | 地理海岸线对齐 | Natural Earth 1px 红线叠加至 `L1_sea.webp`，偏差 ≤ 2px | 实测像素级重合，偏差 `< 1px`（4096 宽度） | **达标** | `docs/shots/ART-01/geo-coastline-check.png`、`geo-coastline-check-1to1.png` |
 | 9.3.2 | 第一章 8 节点坐标精度 | 标注来源，偏差 ≤ 3 km | 全部采用 GeoNames / 比利时国家地理研究所 (IGN-NGI) WGS84 坐标，Bonne 投影往返误差 `0.0000 km` | **达标** | 见第三节 |
-| 8.1 | 首屏（战略地图+主菜单）总下载 | ≤ 6.0 MB | **3.884 MB**（68 个请求，0 个失败） | **达标** | `verify-art01-report.json` |
+| 8.1 | 首屏（战略地图+主菜单）总下载 | ≤ 6.0 MB | **3.872 MB**（68 个请求，0 个失败） | **达标** | `verify-art01-report.json` |
 | 8.2 | 首屏字体总下载 / 单 woff2 上限 | ≤ 1.5 MB / 单片 ≤ 300 KB | 首屏字体 **0.520 MB**（16 片，首屏最大片 89.3 KB）；全库 60 片最大 **158.5 KB** | **达标** | `verify-art01-report.json` |
-| 8.3 | 地图 4 个基础图层合计 | ≤ 2.50 MB | **1.47 MB**（`L1_sea` 137.7K + `L2_land_relief` 690.1K + `L3_water` 427.0K + `L4_graticule` 246.8K） | **达标** | 见第三节 |
+| 8.3 | 地图 4 个基础图层合计 | ≤ 2.50 MB | **1.45 MB**（`L1_sea` 137.7K + `L2_land_relief` 690.1K + `L3_water` 427.0K + `L4_graticule` 233.5K） | **达标** | 见第三节 |
 | 8.4 | 单张关卡插图体积 | ≤ 150 KB | 8 张速写水彩全部 **70.9 KB – 113.8 KB** | **达标** | 见第五节 |
-| 8.5 | 1920×1080 10s 脚本化平移平均帧时间 | ≤ 16.70 ms | 硬件加速 Chrome 10 秒采得 586 帧（**59.7 fps**），`avgFrameMs = 16.75 ms`，`p95 = 16.8 ms`，`p99 = 16.9 ms`（60Hz VSync 下比 16.70 ms 略高 `0.05 ms`） | **未严格 ≤16.70ms（差 0.05ms，60Hz VSync 锁帧 59.7fps，如实标注）** | `verify-art01-report.json` |
+| 8.5 | 1920×1080 10s 脚本化平移平均帧时间 | ≤ 16.70 ms | 硬件加速 Chrome 10 秒采得 587 帧（**59.8 fps**），`avgFrameMs = 16.72 ms`，`p95 = 16.8 ms`，`p99 = 16.9 ms`（60Hz VSync 下比 16.70 ms 略高 `0.02 ms`） | **未严格 ≤16.70ms（差 0.02ms，60Hz VSync 锁帧 59.8fps，如实标注）** | `verify-art01-report.json` |
 | 6.4 | 42 张 AI 美术与统一性检查 | HSV 饱和度 ≤ 68%，无文字，四组拼图统一 | 全部 42 张图经后处理 P99.5 饱和度上限 **64.7%**，无文字，已合成拼图并记录 `docs/ART-01-prompts.md` | **达标** | `docs/shots/ART-01/08-unity-sheet.png`、`docs/ART-01-prompts.md` |
 | 7.x | 移动端适配 | 双指缩放 + 节点点击热区 ≥ 44px | 已实现 Pointer Events 双指 pinch-to-zoom；844×390 下实测全部 8 个节点热区 **48×48 px** | **达标** | `docs/shots/ART-01/09-mobile-844x390.png` |
 | 9.4 | 验收截图套组 | 1920×1080 + 1366×768 各一套 + 844×390 一张 | 全部齐备（含开场推近、主菜单、3 节点攻占、悬停卡、简报卷宗、战斗 HUD、水彩晕开动画、拼图、移动端、字体实证、自定义简报） | **达标** | `docs/shots/ART-01/` |
@@ -83,15 +83,15 @@ dist/index.html  1,485.72 kB │ gzip: 428.31 kB
   L1_sea.webp            137.7 KB
   L2_land_relief.webp    690.1 KB
   L3_water.webp          427.0 KB
-  L4_graticule.webp      246.8 KB
+  L4_graticule.webp      233.5 KB
   ch1_detail.webp        747.9 KB
-  Base 4 layers total:   1.47 MB (budget <= 2.50 MB)
+  Base 4 layers total:   1.45 MB (budget <= 2.50 MB)
 
 SHA-256 (Run 1 === Run 2, BYTE-IDENTICAL = True):
   L1_sea.webp          886E7016B689053A889067A9CE066F5624ABAF5370CB04F101D3EF2E413536DE
   L2_land_relief.webp  (expanded 62°E relief — deterministic across runs)
   L3_water.webp        5694BC9EA7AA12E61393D7CAF58FDC1EF561350C8E3455BB2B638373C4F5898F
-  L4_graticule.webp    2CB14751DFD3502BC63F23A5F592D2EDF217CF1489E809D9C45FAC3CDFAC6474
+  L4_graticule.webp    BE54ECAB6D775B45E7B444A32B7A4F000C3A9E716CB1F502901E6D45F4501C11
   projection.json      533036699DB745799DD2AAB54351D8D57E8CB8A75E6CDC46EA4C2A8CB88A21DA
 ```
 - 离线裁剪数据源位于 `tools/map/data/`（源自 Natural Earth 1:10m 矢量与 1:50m Shaded Relief），任何环境均可离线一键复跑。

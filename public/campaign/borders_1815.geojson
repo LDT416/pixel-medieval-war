@@ -1,67 +1,67 @@
 {
   "type": "FeatureCollection",
-  "name": "Europe_1815_Congress_of_Vienna",
-  "source": "Simplified 1815 European political borders digitized from public domain Library of Congress historical reference maps (Europe in 1815, Congress of Vienna); accuracy ~20km, <=40 polygons.",
+  "name": "Europe_1815_Congress_of_Vienna_Seamless",
+  "source": "Seamless 1815 European political borders digitized from public domain Library of Congress historical reference maps (Europe in 1815, Congress of Vienna). Coastal edges intentionally extend offshore and are pixel-clipped at runtime against Natural Earth 1:10m land alpha (L2_land_relief) for zero coastal gaps and zero sea bleed; shared inland borders use identical vertex chains for zero seams.",
   "features": [
     {
       "type": "Feature",
       "properties": { "id": "france", "name": "法兰西帝国", "nameFr": "EMPIRE FRANÇAIS", "faction": "france", "labelLon": 2.3, "labelLat": 46.8 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [-4.8,48.4],[-1.9,48.6],[-1.6,49.7],[1.6,51.0],[2.6,50.8],[3.6,50.3],[4.8,50.0],[5.9,49.5],[7.1,49.1],[8.2,48.9],[7.6,47.6],[6.9,47.4],[6.0,46.2],[6.9,45.8],[6.7,44.8],[7.5,43.8],[5.4,43.3],[3.1,42.5],[-1.8,43.3],[-1.2,45.6],[-2.4,47.3],[-4.8,48.4]
+        [-7.0,49.5],[-2.5,50.1],[1.6,51.4],[2.6,50.8],[3.6,50.3],[4.8,50.0],[5.9,49.5],[7.1,49.1],[8.2,48.9],[7.6,47.6],[6.9,47.4],[6.0,46.2],[6.9,45.8],[6.7,44.8],[7.5,43.8],[9.8,43.1],[9.8,41.2],[7.5,41.2],[5.4,42.3],[3.1,42.5],[-1.8,43.3],[-7.0,45.2],[-7.0,49.5]
       ]]}
     },
     {
       "type": "Feature",
-      "properties": { "id": "netherlands-belgium", "name": "荷兰联合王国", "nameFr": "PAYS-BAS", "faction": "coalition", "chapter": "ch1", "labelLon": 4.9, "labelLat": 51.6 },
+      "properties": { "id": "netherlands-belgium", "name": "荷兰联合王国", "nameFr": "PAYS-BAS", "faction": "coalition", "chapter": "ch1", "labelLon": 4.9, "labelLat": 51.9 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [2.6,50.8],[3.4,51.4],[4.2,52.1],[4.8,53.0],[6.8,53.4],[7.2,52.6],[6.7,51.9],[6.1,51.2],[6.2,50.1],[5.9,49.5],[4.8,50.0],[3.6,50.3],[2.6,50.8]
+        [1.6,51.4],[3.2,53.6],[6.8,54.4],[7.2,52.6],[6.7,51.9],[6.1,51.2],[6.2,50.1],[5.9,49.5],[4.8,50.0],[3.6,50.3],[2.6,50.8],[1.6,51.4]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "britain", "name": "大不列颠王国", "nameFr": "ROYAUME-UNI", "faction": "coalition", "labelLon": -1.8, "labelLat": 53.2 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [-5.7,50.1],[-3.0,50.6],[1.4,51.2],[1.7,52.6],[-0.1,53.6],[-1.6,55.5],[-2.1,57.7],[-5.0,58.6],[-5.8,56.5],[-4.8,54.8],[-3.1,53.4],[-5.3,51.8],[-5.7,50.1]
+        [-7.5,49.2],[-2.5,50.1],[1.6,51.4],[2.8,53.6],[0.5,61.8],[-9.5,61.8],[-6.0,55.2],[-5.2,52.2],[-7.5,49.2]
       ]]}
     },
     {
       "type": "Feature",
-      "properties": { "id": "ireland", "name": "爱尔兰", "nameFr": "IRLANDE", "faction": "coalition", "labelLon": -7.8, "labelLat": 53.3 },
+      "properties": { "id": "ireland", "name": "爱尔兰", "nameFr": "IRLANDE", "faction": "coalition", "labelLon": -7.9, "labelLat": 53.3 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [-10.2,51.7],[-8.2,51.9],[-6.2,52.3],[-6.1,53.8],[-5.6,55.1],[-7.8,55.3],[-10.0,54.1],[-9.8,52.6],[-10.2,51.7]
+        [-13.0,50.5],[-7.5,49.2],[-5.2,52.2],[-6.0,55.2],[-9.5,57.0],[-13.0,55.5],[-13.0,50.5]
       ]]}
     },
     {
       "type": "Feature",
-      "properties": { "id": "prussia-west", "name": "普鲁士莱茵省", "nameFr": "PRUSSE RHÉNANE", "faction": "coalition", "labelLon": 7.1, "labelLat": 51.0 },
+      "properties": { "id": "prussia-west", "name": "普鲁士莱茵省", "nameFr": "PRUSSE RHÉNANE", "faction": "coalition", "labelLon": 7.3, "labelLat": 51.0 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [6.1,51.2],[6.7,51.9],[7.6,52.3],[9.1,52.1],[8.9,51.1],[7.9,50.3],[7.4,49.3],[6.4,49.5],[6.2,50.1],[6.1,51.2]
-      ]]}
-    },
-    {
-      "type": "Feature",
-      "properties": { "id": "prussia-east", "name": "普鲁士王国", "nameFr": "ROYAUME DE PRUSSE", "faction": "coalition", "labelLon": 15.2, "labelLat": 52.8 },
-      "geometry": { "type": "Polygon", "coordinates": [[
-        [10.8,52.6],[12.8,53.4],[14.2,54.0],[16.8,54.5],[19.0,54.4],[21.2,55.5],[22.8,54.4],[21.0,53.4],[18.6,53.0],[17.8,52.0],[18.2,51.1],[18.9,50.2],[17.5,50.1],[15.5,50.8],[14.6,51.4],[12.5,51.5],[10.9,51.6],[10.8,52.6]
+        [6.1,51.2],[6.7,51.9],[7.2,52.6],[7.6,52.3],[8.9,52.1],[8.9,51.1],[7.9,50.3],[7.4,49.3],[7.1,49.1],[5.9,49.5],[6.2,50.1],[6.1,51.2]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "hanover", "name": "汉诺威王国", "nameFr": "HANOVRE", "faction": "coalition", "labelLon": 9.5, "labelLat": 52.8 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [7.2,52.6],[7.4,53.6],[8.8,53.9],[10.5,53.4],[10.8,52.6],[10.9,51.6],[9.6,51.5],[8.9,52.1],[7.6,52.3],[7.2,52.6]
+        [6.8,54.4],[8.6,54.4],[10.5,53.9],[10.8,52.6],[10.9,51.6],[9.6,51.5],[8.9,52.1],[7.6,52.3],[7.2,52.6],[6.8,54.4]
       ]]}
     },
     {
       "type": "Feature",
-      "properties": { "id": "german-confed", "name": "德意志诸邦", "nameFr": "CONFÉDÉRATION GERMANIQUE", "faction": "neutral", "labelLon": 10.6, "labelLat": 50.6 },
+      "properties": { "id": "prussia-east", "name": "普鲁士王国", "nameFr": "ROYAUME DE PRUSSE", "faction": "coalition", "labelLon": 15.6, "labelLat": 52.8 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [7.4,49.3],[7.9,50.3],[8.9,51.1],[9.6,51.5],[10.9,51.6],[12.5,51.5],[14.6,51.4],[13.5,50.4],[12.2,50.2],[10.0,49.8],[9.3,49.2],[8.2,48.9],[7.1,49.1],[7.4,49.3]
+        [10.5,53.9],[12.5,54.8],[17.0,55.6],[21.2,56.0],[22.8,54.4],[21.0,53.4],[18.6,53.0],[17.8,52.0],[18.2,51.1],[18.9,50.2],[17.5,50.1],[15.5,50.8],[14.6,51.4],[12.5,51.5],[10.9,51.6],[10.8,52.6],[10.5,53.9]
       ]]}
     },
     {
       "type": "Feature",
-      "properties": { "id": "bavaria", "name": "巴伐利亚与符腾堡", "nameFr": "BAVIÈRE", "faction": "neutral", "labelLon": 11.1, "labelLat": 48.7 },
+      "properties": { "id": "german-confed", "name": "德意志诸邦", "nameFr": "CONFÉDÉRATION GERMANIQUE", "faction": "neutral", "labelLon": 10.7, "labelLat": 50.6 },
+      "geometry": { "type": "Polygon", "coordinates": [[
+        [7.1,49.1],[7.4,49.3],[7.9,50.3],[8.9,51.1],[8.9,52.1],[9.6,51.5],[10.9,51.6],[12.5,51.5],[14.6,51.4],[13.5,50.4],[12.2,50.2],[10.0,49.8],[9.3,49.2],[8.2,48.9],[7.1,49.1]
+      ]]}
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "bavaria", "name": "巴伐利亚与符腾堡", "nameFr": "BAVIÈRE", "faction": "neutral", "labelLon": 10.9, "labelLat": 48.6 },
       "geometry": { "type": "Polygon", "coordinates": [[
         [7.6,47.6],[8.2,48.9],[9.3,49.2],[10.0,49.8],[12.2,50.2],[13.5,48.8],[12.8,47.7],[10.4,47.5],[9.5,47.5],[7.6,47.6]
       ]]}
@@ -70,77 +70,84 @@
       "type": "Feature",
       "properties": { "id": "switzerland", "name": "瑞士邦联", "nameFr": "SUISSE", "faction": "neutral", "labelLon": 8.2, "labelLat": 46.8 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [6.0,46.2],[6.9,47.4],[7.6,47.6],[9.5,47.5],[10.4,46.7],[9.0,46.0],[7.1,45.9],[6.0,46.2]
+        [6.0,46.2],[6.9,47.4],[7.6,47.6],[9.5,47.5],[10.4,46.7],[9.0,46.0],[8.8,45.4],[7.1,45.9],[6.0,46.2]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "austria", "name": "奥地利帝国", "nameFr": "EMPIRE D'AUTRICHE", "faction": "coalition", "labelLon": 16.5, "labelLat": 47.7 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [9.5,47.5],[10.4,47.5],[12.8,47.7],[13.5,48.8],[12.2,50.2],[13.5,50.4],[15.5,50.8],[17.5,50.1],[18.9,50.2],[20.8,50.1],[23.8,50.1],[26.1,48.6],[25.6,45.8],[22.6,44.7],[19.5,44.9],[17.8,45.1],[15.4,44.9],[13.6,45.6],[12.4,45.4],[10.5,45.1],[8.8,45.4],[9.0,46.0],[10.4,46.7],[9.5,47.5]
+        [9.5,47.5],[10.4,47.5],[12.8,47.7],[13.5,48.8],[12.2,50.2],[13.5,50.4],[14.6,51.4],[15.5,50.8],[17.5,50.1],[18.9,50.2],[20.8,50.1],[23.8,50.1],[26.1,48.6],[25.6,45.8],[22.6,44.7],[19.5,44.9],[17.8,44.0],[15.4,43.0],[13.0,44.2],[12.4,45.4],[10.5,45.1],[8.8,45.4],[9.0,46.0],[10.4,46.7],[9.5,47.5]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "russia-poland", "name": "俄罗斯帝国", "nameFr": "EMPIRE DE RUSSIE", "faction": "coalition", "labelLon": 30.5, "labelLat": 54.0 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [21.2,55.5],[21.0,57.5],[24.5,59.5],[28.0,60.5],[42.0,60.8],[42.0,45.0],[34.0,45.0],[30.5,46.4],[28.5,45.6],[26.1,48.6],[23.8,50.1],[20.8,50.1],[18.9,50.2],[18.2,51.1],[17.8,52.0],[18.6,53.0],[21.0,53.4],[22.8,54.4],[21.2,55.5]
+        [21.2,56.0],[19.5,60.5],[21.0,66.0],[60.0,66.0],[60.0,39.5],[40.5,41.2],[34.0,44.0],[30.5,45.8],[28.5,45.6],[26.1,48.6],[23.8,50.1],[20.8,50.1],[18.9,50.2],[18.2,51.1],[17.8,52.0],[18.6,53.0],[21.0,53.4],[22.8,54.4],[21.2,56.0]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "spain", "name": "西班牙王国", "nameFr": "ESPAGNE", "faction": "neutral", "labelLon": -3.8, "labelLat": 40.3 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [-9.2,43.0],[-1.8,43.3],[3.1,42.5],[1.8,41.2],[0.0,38.8],[-2.2,36.8],[-5.6,36.0],[-7.4,37.2],[-6.9,39.6],[-6.5,41.8],[-8.8,42.0],[-9.2,43.0]
+        [-11.0,44.8],[-7.0,45.2],[-1.8,43.3],[3.1,42.5],[5.4,42.3],[5.4,38.0],[0.0,36.2],[-5.8,35.8],[-7.4,36.8],[-7.4,37.2],[-6.9,39.6],[-6.5,41.8],[-8.8,42.0],[-11.0,42.0],[-11.0,44.8]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "portugal", "name": "葡萄牙王国", "nameFr": "PORTUGAL", "faction": "neutral", "labelLon": -8.1, "labelLat": 39.6 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [-8.8,42.0],[-6.5,41.8],[-6.9,39.6],[-7.4,37.2],[-8.9,37.0],[-9.4,38.8],[-8.8,41.2],[-8.8,42.0]
+        [-11.0,42.0],[-8.8,42.0],[-6.5,41.8],[-6.9,39.6],[-7.4,37.2],[-7.4,36.8],[-11.0,36.2],[-11.0,42.0]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "sardinia", "name": "撒丁王国", "nameFr": "SARDAIGNE", "faction": "neutral", "labelLon": 8.0, "labelLat": 44.9 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [6.0,46.2],[7.1,45.9],[8.8,45.4],[9.5,44.2],[7.5,43.8],[6.7,44.8],[6.9,45.8],[6.0,46.2]
+        [6.0,46.2],[7.1,45.9],[8.8,45.4],[9.5,44.2],[10.4,41.0],[10.4,38.2],[7.5,38.2],[7.5,41.2],[9.8,41.2],[9.8,43.1],[7.5,43.8],[6.7,44.8],[6.9,45.8],[6.0,46.2]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "papal-states", "name": "教皇国与中意", "nameFr": "ÉTATS PONTIFICAUX", "faction": "neutral", "labelLon": 12.2, "labelLat": 43.2 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [8.8,45.4],[10.5,45.1],[12.4,45.4],[13.8,43.6],[14.0,42.5],[13.1,41.4],[11.5,42.0],[10.3,43.6],[9.5,44.2],[8.8,45.4]
+        [8.8,45.4],[10.5,45.1],[12.4,45.4],[13.0,44.2],[15.2,42.8],[14.0,42.5],[13.1,41.4],[11.5,40.8],[10.4,41.0],[9.5,44.2],[8.8,45.4]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "naples", "name": "两西西里王国", "nameFr": "DEUX-SICILES", "faction": "neutral", "labelLon": 15.3, "labelLat": 40.6 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [13.1,41.4],[14.0,42.5],[16.1,41.9],[18.4,40.1],[16.5,38.9],[15.7,37.9],[14.5,39.6],[13.1,41.4]
+        [11.5,40.8],[13.1,41.4],[14.0,42.5],[15.2,42.8],[19.2,40.6],[18.5,36.2],[11.5,36.2],[11.5,40.8]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "denmark", "name": "丹麦王国", "nameFr": "DANEMARK", "faction": "neutral", "labelLon": 9.8, "labelLat": 55.8 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [8.4,54.0],[8.2,56.5],[10.6,57.7],[12.6,55.7],[10.5,54.2],[8.8,53.9],[8.4,54.0]
+        [6.8,54.4],[7.0,57.8],[11.5,58.2],[15.6,55.2],[12.5,54.8],[10.5,53.9],[8.6,54.4],[6.8,54.4]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "sweden-norway", "name": "瑞典-挪威", "nameFr": "SUÈDE ET NORVÈGE", "faction": "neutral", "labelLon": 14.5, "labelLat": 59.0 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [5.0,59.0],[5.2,61.0],[20.0,61.0],[18.5,59.0],[16.0,56.2],[13.0,55.4],[11.5,58.5],[9.5,58.9],[7.0,58.0],[5.0,59.0]
+        [2.0,58.0],[2.0,66.0],[21.0,66.0],[19.5,60.5],[19.5,56.0],[15.6,55.2],[11.5,58.2],[7.0,57.8],[2.0,58.0]
       ]]}
     },
     {
       "type": "Feature",
       "properties": { "id": "ottoman", "name": "奥斯曼帝国", "nameFr": "EMPIRE OTTOMAN", "faction": "neutral", "labelLon": 24.5, "labelLat": 42.3 },
       "geometry": { "type": "Polygon", "coordinates": [[
-        [15.4,44.9],[17.8,45.1],[19.5,44.9],[22.6,44.7],[25.6,45.8],[28.5,45.6],[29.5,44.5],[28.0,42.0],[29.5,41.0],[26.5,39.5],[24.0,37.5],[21.5,37.2],[19.8,39.5],[18.5,42.4],[15.4,44.9]
+        [15.4,43.0],[17.8,44.0],[19.5,44.9],[22.6,44.7],[25.6,45.8],[28.5,45.6],[30.5,45.8],[34.0,44.0],[40.5,41.2],[52.0,39.5],[52.0,31.0],[18.5,31.0],[19.2,40.6],[15.2,42.8],[15.4,43.0]
+      ]]}
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "north-africa", "name": "巴巴里诸邦", "nameFr": "ÉTATS BARBARESQUES", "faction": "neutral", "labelLon": 3.0, "labelLat": 35.6 },
+      "geometry": { "type": "Polygon", "coordinates": [[
+        [-15.0,35.8],[-5.8,35.8],[0.0,36.2],[7.5,38.2],[11.5,38.2],[11.5,36.2],[18.5,36.2],[18.5,30.0],[-15.0,30.0],[-15.0,35.8]
       ]]}
     }
   ]

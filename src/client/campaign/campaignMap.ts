@@ -1040,14 +1040,14 @@ export class CampaignMapScreen {
     for (const r of rings) this.traceGeoRing(ctx, r, scale);
     ctx.clip();
 
-    // Very subtle interior tint
-    ctx.globalAlpha = alpha * 0.22;
+    // Even, complete antique watercolor base fill so zero interior gaps appear, while terrain hachures stay legible
+    ctx.globalAlpha = alpha * 0.50;
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Classic 19th-century hand-tinted inner border band (20-30px at full map scale, feathered inward)
+    // Classic 19th-century hand-tinted inner border wash (22-28px feathered band deeper along borders)
     ctx.filter = `blur(${Math.max(2, Math.round(bandWidthPx * scale * 0.28))}px)`;
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = alpha * 0.85;
     ctx.strokeStyle = color;
     ctx.lineWidth = bandWidthPx * 2 * scale;
     ctx.lineJoin = 'round';
@@ -1071,14 +1071,14 @@ export class CampaignMapScreen {
       neutral: '#B89B5E',
     } as const;
 
-    // 1. 1815 Europe political borders watercolor wash
+    // 1. 1815 Europe political borders watercolor wash (coastal polygons extend offshore & get clipped cleanly below)
     for (const f of this.borders.features) {
       const col = factionColor[f.properties.faction] ?? '#B89B5E';
       if (f.geometry.type === 'Polygon') {
-        this.paintPolygonInnerWash(ctx, f.geometry.coordinates as number[][][], col, 26, scale, 0.56);
+        this.paintPolygonInnerWash(ctx, f.geometry.coordinates as number[][][], col, 26, scale, 0.58);
       } else {
         for (const poly of f.geometry.coordinates as number[][][][]) {
-          this.paintPolygonInnerWash(ctx, poly, col, 26, scale, 0.56);
+          this.paintPolygonInnerWash(ctx, poly, col, 26, scale, 0.58);
         }
       }
     }
@@ -1090,14 +1090,14 @@ export class CampaignMapScreen {
       if (excludeRegionId && node.region === excludeRegionId) continue;
       const reg = this.chapter.regions[node.region];
       if (!reg) continue;
-      this.paintPolygonInnerWash(ctx, [reg.polygon], '#4A709C', 18, scale, 0.72);
+      this.paintPolygonInnerWash(ctx, [reg.polygon], '#4A709C', 18, scale, 0.78);
     }
 
     // 3. Multiply subtle laid paper grain over watercolor wash so it feels painted into the cotton paper
     if (this.imgs.paper_laid) {
       ctx.save();
       ctx.globalCompositeOperation = 'source-atop';
-      ctx.globalAlpha = 0.28;
+      ctx.globalAlpha = 0.20;
       const pat = ctx.createPattern(this.imgs.paper_laid, 'repeat');
       if (pat) {
         ctx.fillStyle = pat;
@@ -1106,9 +1106,9 @@ export class CampaignMapScreen {
       ctx.restore();
     }
 
-    // 4. Crisp antique dash-dot 1815 ink borders
+    // 4. Crisp antique dash-dot 1815 ink inland borders
     ctx.save();
-    ctx.strokeStyle = 'rgba(59, 42, 30, 0.62)';
+    ctx.strokeStyle = 'rgba(59, 42, 30, 0.65)';
     ctx.lineWidth = 1.4;
     ctx.setLineDash([7, 3.5, 1.5, 3.5]);
     for (const f of this.borders.features) {
@@ -1123,6 +1123,14 @@ export class CampaignMapScreen {
       ctx.stroke();
     }
     ctx.restore();
+
+    // 5. Pixel-exact clip against Natural Earth 1:10m land alpha (L2_land_relief) -> 0 sea bleed, 0 coastal gaps!
+    if (this.imgs.L2_land) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.drawImage(this.imgs.L2_land, 0, 0, W, H);
+      ctx.restore();
+    }
 
     this.washDirty = false;
     this.compositeDirty = true;
@@ -1185,7 +1193,7 @@ export class CampaignMapScreen {
 
   private drawDetailVectorPoliticalLayer(ctx: CanvasRenderingContext2D, excludeRegionId?: string): void {
     const inv = Math.max(0.14, 2.2 / this.effectiveZoomScale(this.cam.zoom));
-    // Soft hand-tinted border wash for France & Netherlands-Belgium at crisp vector resolution
+    // Soft complete watercolor tint for France, Netherlands-Belgium, Prussia Rhineland at crisp vector resolution
     const relevant = ['france', 'netherlands-belgium', 'prussia-west'];
     for (const f of this.borders.features) {
       if (!relevant.includes(f.properties.id)) continue;
@@ -1197,18 +1205,18 @@ export class CampaignMapScreen {
       ctx.beginPath();
       for (const r of rings) this.traceGeoRing(ctx, r, 1);
       ctx.clip();
-      ctx.globalAlpha = 0.08;
+      ctx.globalAlpha = 0.16;
       ctx.fillStyle = col;
       ctx.fill();
-      ctx.globalAlpha = 0.24;
+      ctx.globalAlpha = 0.34;
       ctx.strokeStyle = col;
-      ctx.lineWidth = 10 * inv;
+      ctx.lineWidth = 11 * inv;
       ctx.lineJoin = 'round';
       ctx.stroke();
       ctx.restore();
     }
 
-    // Conquered Chapter 1 Belgian regions in crisp translucent Imperial blue watercolor
+    // Conquered Chapter 1 Belgian regions painted seamlessly in Imperial blue (replacing red tint cleanly)
     const conqueredSet = new Set(this.progress.conquered);
     for (const node of this.chapter.nodes) {
       if (!conqueredSet.has(node.id)) continue;
@@ -1219,10 +1227,14 @@ export class CampaignMapScreen {
       ctx.beginPath();
       this.traceGeoRing(ctx, reg.polygon, 1);
       ctx.clip();
-      ctx.globalAlpha = 0.22;
+      // First gently lift underlying coalition tint back toward ivory paper, then paint clean Imperial blue watercolor
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = '#EFE4CC';
+      ctx.fill();
+      ctx.globalAlpha = 0.30;
       ctx.fillStyle = '#4A709C';
       ctx.fill();
-      ctx.globalAlpha = 0.42;
+      ctx.globalAlpha = 0.52;
       ctx.strokeStyle = '#4A709C';
       ctx.lineWidth = 6.5 * inv;
       ctx.lineJoin = 'round';
