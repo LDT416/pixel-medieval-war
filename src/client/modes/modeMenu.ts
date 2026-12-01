@@ -3,6 +3,7 @@ import type { Layout } from '../../sim/maps';
 import { createEldritchInvasionScenario, freshScenario, type Scenario } from '../../sim/scenario';
 import { artPath } from '../artLoader';
 import { flagBadge, LAUREL_CREST_SVG, svgIcon, type IconName } from '../ui/icons';
+import { triggerEldritchAwakenTease } from '../campaign/eldritchTease';
 
 type Station = { company: number; faction: Faction; name: string; x: number; y: number; facing?: number; width?: number };
 export type Draft = { scenario: Scenario; seed: number };
@@ -161,9 +162,8 @@ export class ModeMenu {
       btn.onclick = () => this.open(btn.dataset.mode as Scenario['mode'] | 'settings', draft);
     });
 
-    this.get('eldritch-invasion').onclick=()=>{
-      this.close();
-      this.launch({scenario:createEldritchInvasionScenario(),seed:this.seed});
+    this.get('eldritch-invasion').onclick = () => {
+      triggerEldritchAwakenTease();
     };
     const replayBtn = this.screen.querySelector<HTMLButtonElement>('#menu-replay');
     if (replayBtn && this.loadLastReplay) {

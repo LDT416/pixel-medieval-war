@@ -2,6 +2,7 @@
 import { geoBonne } from 'd3-geo-projection';
 import type { GeoProjection } from 'd3-geo';
 import { BriefingDossier } from './briefingDossier';
+import { triggerEldritchAwakenTease } from './eldritchTease';
 import {
   getNodeStatus,
   KIND_LABEL,
@@ -584,8 +585,7 @@ export class CampaignMapScreen {
       this.cb.onOpenSpectator();
     };
     this.menuLayer.querySelector<HTMLButtonElement>('#cm-eldritch')!.onclick = () => {
-      this.close();
-      this.cb.onStartEldritch();
+      triggerEldritchAwakenTease();
     };
     this.menuLayer.querySelector<HTMLButtonElement>('#cm-settings')!.onclick = () => {
       this.close();
