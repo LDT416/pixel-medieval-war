@@ -245,11 +245,24 @@
   color: #3B2A1E !important;
 }
 
+.briefing-check,
+.briefing-preview-details,
+.settings-row {
+  background: rgba(217, 201, 166, 0.52) !important;
+  border: 1px solid rgba(59, 42, 30, 0.38) !important;
+  color: #3B2A1E !important;
+}
+
+.briefing-check span {
+  color: #3B2A1E !important;
+  font-weight: 600;
+}
+
 .briefing-card .faction-pick-card p,
 .briefing-check small,
 .briefing-preview-details summary {
   font-family: var(--font-text) !important;
-  color: #6B5640 !important;
+  color: #543E2B !important;
 }
 
 .briefing-card .seg-pill {

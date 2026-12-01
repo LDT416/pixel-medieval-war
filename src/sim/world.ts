@@ -441,10 +441,10 @@ export class SimWorld {
             garrison.line = 6; garrison.x = garrison.homeX = farm.x; garrison.y = garrison.homeY = farm.y;
             garrison.name += '（农庄守军）'; garrison.base += 8; garrison.morale += 8;
         }
-        // 把普通战列连划为若干个 4～6 连的营
+        // 把普通战列连划为若干个 3～4 连的精干营（约 96～128 人/营，避免 200+ 人臃肿巨营）
         const groupIntoBattalions = (list: Company[], minSize: number, maxSize: number): Company[][] => {
             if (!list.length) return [];
-            const targetSize = Math.min(maxSize, Math.max(minSize, 5));
+            const targetSize = Math.min(maxSize, Math.max(minSize, 3.5));
             let k = Math.max(1, Math.round(list.length / targetSize));
             while (k > 1 && Math.floor(list.length / k) < minSize) k--;
             while (Math.ceil(list.length / k) > maxSize && list.length >= (k + 1) * minSize) k++;
@@ -455,7 +455,7 @@ export class SimWorld {
             }
             return groups;
         };
-        const lineBatGroups = groupIntoBattalions(lineCompanies, 4, 6);
+        const lineBatGroups = groupIntoBattalions(lineCompanies, 3, 4);
         const firstBatN = Math.max(1, Math.ceil(lineBatGroups.length * 0.65));
         const secondBatN = lineBatGroups.length - firstBatN;
         const lineBattalions: Battalion[] = [];
@@ -466,39 +466,45 @@ export class SimWorld {
             const b = this.createBat(f,'line_infantry', f ? `第${bi + 1}步兵营` : `第${bi + 1}战列步兵营`, first ? 0 : 1, group, x, y, 'hold');
             lineBattalions.push(b);
         });
-        // 将轻步兵/来复枪连配属给一线战列步兵营（若无一线营则配给第一个营）
-        const frontBats = lineBattalions.filter(b => b.line === 0);
-        const hostBats = frontBats.length ? frontBats : lineBattalions;
+        // 轻步兵/来复枪散兵连保持独立成建制（不再强行焊死在战列营兵牌下，既防大营膨胀又支持独立前出游击）
         skirmishCompanies.forEach((sc, i) => {
-            const host = hostBats[i % Math.max(1, hostBats.length)];
-            if (host) {
-                host.skirmishers.push(sc.id);
-                sc.battalion = host.id;
-                sc.battalionSlot = -1;
-                sc.line = 0;
-                sc.sector = host.sector;
-            }
+            const sy = CY + (i - (skirmishCompanies.length - 1) * 0.5) * (band / Math.max(1, skirmishCompanies.length));
+            sc.battalion = -1;
+            sc.battalionSlot = -1;
+            sc.line = 0;
+            sc.formation = 'skirmish';
+            sc.x = sc.homeX = sc.gx = frontX(sy) + face * 180;
+            sc.y = sc.homeY = sc.gy = sy;
+            sc.sector = Math.max(0, Math.min(2, Math.floor(sy * 3 / HEIGHT))) as 0 | 1 | 2;
         });
-        // 近卫预备队：编成近卫营（3～5 连）
+        // 近卫预备队：编成近卫营（3～4 连，约 90～120 人）
         const guardComps: Company[] = [];
         split(guard, unitTypes.guard_grenadier.capacity).forEach((n, i) => {
             const c = this.company(f, 'guard_grenadier', f ? `第${i + 1}近卫步兵连` : `老近卫军第${i + 1}掷弹兵连`, 2, n, frontX(CY) - face * 720, CY, 'line', 'reserve', ranks);
             infantry.push(c);
             guardComps.push(c);
         });
-        const guardBatGroups = groupIntoBattalions(guardComps, 3, 5);
+        const guardBatGroups = groupIntoBattalions(guardComps, 3, 4);
         guardBatGroups.forEach((group, bi) => {
             const y = CY + (bi - (guardBatGroups.length - 1) / 2) * 900;
             const x = frontX(y) - face * 720;
             this.createBat(f,'guard_grenadier', f ? `第${bi + 1}近卫步兵营` : `老近卫军第${bi + 1}掷弹兵营`, 2, group, x, y, 'reserve');
         });
-        // 骑兵分列两翼（默认菱形队形准备冲锋）
+        // 骑兵按总兵力整编为合适规模的中队（24~48 骑/队），避免高规模裂成 19 张小牌；番号与兵种变体严格匹配
         let cavNum = this.rng.int(1, 9);
-        split(cav, unitTypes.cuirassier.capacity).forEach((n, i) => {
+        const cavSquadronCap = total >= 1800 ? 48 : total >= 1000 ? 36 : Math.max(24, unitTypes.cuirassier.capacity);
+        split(cav, cavSquadronCap).forEach((n, i) => {
             const wing = i % 2 ? 1 : -1, row = Math.floor(i / 2);
             const y = CY + wing * (band / 2 + 160 + (row % 2) * 120);
             const x = frontX(CY) - face * (560 + row * 140);
-            this.company(f, 'cuirassier', f ? `第${cavNum += this.rng.int(1, 4)}龙骑兵团` : `第${cavNum += this.rng.int(1, 3)}胸甲骑兵团`, 3, n, x, y, 'diamond', 'hold', 2);
+            const cavVariant = selectVariant('cuirassier', f, 3, i);
+            const regNo = (cavNum += this.rng.int(1, f ? 4 : 3));
+            const cavTitle = cavVariant === 'hussar'
+                ? (f ? `第${regNo}轻骑兵中队` : `第${regNo}骠骑兵中队`)
+                : cavVariant === 'lancer'
+                    ? (f ? `第${regNo}枪骑兵中队` : `第${regNo}波兰枪骑兵中队`)
+                    : (f ? `第${regNo}皇家龙骑兵中队` : `第${regNo}帝国胸甲骑兵中队`);
+            this.company(f, 'cuirassier', cavTitle, 3, n, x, y, 'diamond', 'hold', 2, cavVariant);
         });
         // 炮兵部署在阵前或山脊顶（F2：每连 4～6 门炮）
         const letters = 'ABCDEFGHIJKLMN';
@@ -541,23 +547,31 @@ export class SimWorld {
             born.push(c); infBorn.push(c);
         }
         if (infBorn.length >= 2) {
-            const bid = this.battalions.length;
-            const bx = CX - face * 450, by = y0 + ys * 60;
-            const b: Battalion = {
-                id: bid, faction: f, kind: 'line_infantry', name: f ? '普鲁士援军营' : '格鲁希军援军营',
-                sector: Math.max(0, Math.min(2, Math.floor(by * 3 / HEIGHT))) as 0 | 1 | 2, line: 7,
-                companies: infBorn.map(c => c.id), skirmishers: [],
-                x: bx, y: by, hx: face, hy: 0, gx: bx, gy: by, homeX: bx, homeY: by,
-                order: 'advance', fireMode: f === 1 ? 'platoon' : 'rank',
-                target: -1, targetCompany: -1, fireSeq: 0, nextFireAt: 0, firingSince: -1, firstVolleyCount: 0,
-                stoppedAt: -1, aligned: false, closing: false, smoke: 0,
-                initialAmmo: infBorn.reduce((s, c) => s + c.ammo, 0),
-                refusedLeft: false, refusedRight: false, firstChargeAt: -1,
-                lastOrderTick: this.tick, terrainSeekAt: -9999
-            };
-            this.battalions.push(b);
-            infBorn.forEach((c, idx) => { c.battalion = bid; c.battalionSlot = idx; });
-            alignBattalionCompanies(this, b, true);
+            const batN = Math.max(1, Math.ceil(infBorn.length / 4));
+            for (let bi = 0; bi < batN; bi++) {
+                const start = Math.floor(bi * infBorn.length / batN);
+                const end = Math.floor((bi + 1) * infBorn.length / batN);
+                const chunk = infBorn.slice(start, end);
+                if (chunk.length < 2) continue;
+                const bid = this.battalions.length;
+                const bx = CX - face * (420 + bi * 260), by = y0 + ys * 60;
+                const b: Battalion = {
+                    id: bid, faction: f, kind: 'line_infantry',
+                    name: f ? `普鲁士第${bi + 1}援军营` : `格鲁希军第${bi + 1}援军营`,
+                    sector: Math.max(0, Math.min(2, Math.floor(by * 3 / HEIGHT))) as 0 | 1 | 2, line: 7,
+                    companies: chunk.map(c => c.id), skirmishers: [],
+                    x: bx, y: by, hx: face, hy: 0, gx: bx, gy: by, homeX: bx, homeY: by,
+                    order: 'advance', fireMode: f === 1 ? 'platoon' : 'rank',
+                    target: -1, targetCompany: -1, fireSeq: 0, nextFireAt: 0, firingSince: -1, firstVolleyCount: 0,
+                    stoppedAt: -1, aligned: false, closing: false, smoke: 0,
+                    initialAmmo: chunk.reduce((s, c) => s + c.ammo, 0),
+                    refusedLeft: false, refusedRight: false, firstChargeAt: -1,
+                    lastOrderTick: this.tick, terrainSeekAt: -9999
+                };
+                this.battalions.push(b);
+                chunk.forEach((c, idx) => { c.battalion = bid; c.battalionSlot = idx; });
+                alignBattalionCompanies(this, b, true);
+            }
         }
         if (cav) born.push(this.company(f, 'cuirassier', f ? '普鲁士枪骑兵团' : '格鲁希军龙骑兵团', 3, cav, CX - face * (250 + k * 170), y0, 'diamond', 'hold', 2));
         if (guns) born.push(this.company(f, 'field_cannon', f ? '普鲁士炮兵连' : '格鲁希军炮兵连', 4, guns, CX - face * 650, y0 + ys * 80, 'battery', 'hold', 1));

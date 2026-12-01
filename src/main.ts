@@ -216,6 +216,7 @@ async function start() {
     },
     returnCampaign: () => {
       hud.hideVictory();
+      hud.closeNews();
       paused = true;
       if (activeCampaignNode) {
         const node = activeCampaignNode;
@@ -339,6 +340,7 @@ async function start() {
     paused = true;
     hud.hideIntel();
     hud.hideVictory();
+    hud.closeNews();
     document.body.classList.remove('in-battle');
     commands.reset([], false);
     sandboxEditor.open(draft);
@@ -349,6 +351,7 @@ async function start() {
 
   function openMode(mode: Scenario['mode'] | 'menu' | 'settings') {
     sandboxEditor.close();
+    hud.closeNews();
     if (mode === 'menu') {
       menu.close();
       paused = true;
@@ -411,6 +414,7 @@ async function start() {
     world.reset(scale, seed, scenario);
     arena.reset();
     hud.hideVictory();
+    hud.closeNews();
 
     const controllable = ([0, 1] as const).filter(f => scenario.controls[f] === 'player');
     commands.reset(controllable, scenario.mode !== 'spectator');
@@ -452,9 +456,9 @@ async function start() {
 
   let openingCompany = -1;
   function entryFocus() {
-    if ((world.hasEldritch || scenario.mode === 'sandbox') && world.deployEnd === 0) {
+    if (world.deployEnd === 0) {
       const fl = world.frontline();
-      arena.entryCamera(fl.x, fl.y, world.hasEldritch ? 108 : 185);
+      arena.entryCamera(fl.x, fl.y, world.hasEldritch ? 108 : 190);
       return;
     }
     const faction: Faction = scenario.controls[1] === 'player' && scenario.controls[0] !== 'player' ? 1 : 0;

@@ -90,6 +90,7 @@ export interface Soldier {
     damageChannel?: DamageChannel;
     /** 动作衔接与撞飞扩展接口（可选，不影响核心确定性数值）。 */
     air?: number;
+    airVz?: number;
     knockVx?: number;
     knockVy?: number;
     downUntil?: number;

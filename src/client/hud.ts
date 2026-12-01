@@ -95,6 +95,11 @@ export class Hud {
   private shownNews = 0;
   private headlineUntil = 0;
   private newsOpened = false;
+  private setNewsOpenFn?: (open: boolean) => void;
+
+  closeNews() {
+    this.setNewsOpenFn?.(false);
+  }
 
   private get<T extends HTMLElement = HTMLElement>(id: string): T {
     return this.root.querySelector<T>('#' + id)!;
@@ -234,6 +239,7 @@ export class Hud {
       if (open) newsToggle.classList.remove('has-fresh');
       document.body.classList.toggle('news-open', open);
     };
+    this.setNewsOpenFn = setNewsOpen;
     newsToggle.onclick = () => setNewsOpen(!this.newsOpened);
     this.get('news-close').onclick = () => setNewsOpen(false);
 

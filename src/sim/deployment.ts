@@ -165,16 +165,22 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
     // 攻方近卫预备队配置在决定点后方 720px 待命（既保留为 reserve，又随时在决定点给予最后一击，支撑 B1）
     layoutLine(guardBats, frontX, attacking ? 720 : (trait==='steadfast'||trait==='cautious'?780:560), 'reserve', attacking, 0);
 
-    // 未编入营的独立步兵连（例如农庄守军）
+    // 未编入营的独立步兵连（农庄守军 + 独立轻步/来复枪散兵连）
     if(looseFoot.length){
         const farmObj=l.objectives.find(p=>p.kind==='farm');
-        looseFoot.forEach((c,i)=>{
+        const looseSkirms=looseFoot.filter(c=>c.variant==='voltigeur'||c.variant==='rifles');
+        const looseOthers=looseFoot.filter(c=>c.variant!=='voltigeur'&&c.variant!=='rifles');
+        looseOthers.forEach((c,i)=>{
             if(!attacking && c.line===6 && farmObj){
                 add(c, farmObj.x, farmObj.y, 'garrison', 'line', farmObj);
             }else{
-                const y=center(feint,l)+(i-(looseFoot.length-1)*0.5)*180;
-                add(c, frontX(y)-face*200, y, 'front', c.variant==='voltigeur'||c.variant==='rifles'?'skirmish':'line');
+                const y=center(feint,l)+(i-(looseOthers.length-1)*0.5)*180;
+                add(c, frontX(y)-face*200, y, 'front', 'line');
             }
+        });
+        looseSkirms.forEach((c,i)=>{
+            const y=l.height*0.16+(i+0.5)*(l.height*0.68/Math.max(1,looseSkirms.length));
+            add(c, frontX(y)+face*240, y, 'front', 'skirmish');
         });
     }
     if(attacking){
@@ -358,7 +364,7 @@ export function finishAllDeployments(w:DeploymentWorld){
 export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
     const bridgeGuns=detachBridgeGuns(w);
     const plans=([0,1] as const).map(f=>planSide(w,f,new Rng(w.seed^(f?0x61726368:0x706c616e)),bridgeGuns)) as [BattlePlan,BattlePlan];
-    const sandboxInstant=(w.scenario.mode==='sandbox'||w.hasEldritch) && !w.scenario.historicalEntry;
+    const sandboxInstant=(w.scenario.mode==='sandbox'||w.scenario.mode==='command'||w.hasEldritch) && !w.scenario.historicalEntry;
     if(sandboxInstant){
         for(const p of plans){
             for(const c of w.companies.filter(c=>c.faction===p.faction)){

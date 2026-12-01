@@ -68,6 +68,18 @@ export interface OverlaySoldierMarker {
     tone: OverlaySoldierTone;
 }
 
+export interface OverlayFireArc {
+    x: number;
+    y: number;
+    heading: number;
+    maxRange: number;
+    canisterRange: number;
+    halfAngleRad: number;
+    style?: 'artillery' | 'musket';
+    preview?: boolean;
+    limbered?: boolean;
+}
+
 export interface TacticalOverlayState {
     units: readonly OverlayUnitBox[];
     soldierMarkers?: readonly OverlaySoldierMarker[];
@@ -75,6 +87,7 @@ export interface TacticalOverlayState {
     attackOrders: readonly OverlayAttackOrder[];
     ghosts: readonly OverlayGhostFormation[];
     sandboxGhost: OverlayGhostFormation | null;
+    fireArcs?: readonly OverlayFireArc[];
 }
 
 const MAX_FILL_VERTS = 18000;
@@ -684,6 +697,116 @@ export class TacticalOverlay3d {
         }
     }
 
+    private drawFireArc(arc: OverlayFireArc, zoomScale: number) {
+        const cx = toX(arc.x);
+        const cz = toZ(arc.y);
+        const maxR = arc.maxRange * SCALE;
+        const canR = Math.min(maxR * 0.65, arc.canisterRange * SCALE);
+        const steps = 18;
+        const startA = arc.heading - arc.halfAngleRad;
+        const endA = arc.heading + arc.halfAngleRad;
+        const preview = !!arc.preview;
+        const limbered = !!arc.limbered;
+        const isMusket = arc.style === 'musket';
+
+        const outerR = isMusket ? (preview ? 0.72 : 0.62) : (preview ? 1.0 : 0.94);
+        const outerG = isMusket ? (preview ? 0.90 : 0.82) : (preview ? 0.84 : 0.78);
+        const outerB = isMusket ? (preview ? 1.0 : 0.96) : (preview ? 0.36 : 0.34);
+        const outerFillA = limbered ? 0.035 : isMusket ? (preview ? 0.11 : 0.065) : (preview ? 0.13 : 0.08);
+        const outerLineA = limbered ? 0.42 : isMusket ? (preview ? 0.85 : 0.58) : (preview ? 0.92 : 0.68);
+
+        const canFillA = limbered ? 0.04 : isMusket ? (preview ? 0.16 : 0.10) : (preview ? 0.20 : 0.13);
+        const canLineA = limbered ? 0.45 : isMusket ? (preview ? 0.88 : 0.68) : (preview ? 0.94 : 0.78);
+
+        const lineW = (preview ? 0.16 : 0.12) * zoomScale;
+
+        // Side radial boundary lines (from battery to maxRange)
+        for (const ang of [startA, endA]) {
+            const ex = cx + Math.cos(ang) * maxR;
+            const ez = cz + Math.sin(ang) * maxR;
+            if (limbered) {
+                this.addDashedRibbon(cx, cz, ex, ez, lineW, 1.8, 1.3, outerR, outerG, outerB, outerLineA, 0.014);
+            } else {
+                this.addGroundRibbon(
+                    this.lines, cx, cz, ex, ez, lineW,
+                    outerR, outerG, outerB, outerLineA * 0.9,
+                    outerR, outerG, outerB, outerLineA * 0.55,
+                    0.014, 3.0,
+                );
+            }
+        }
+
+        // Translucent terrain-hugging sector wedges (canister inner ring + roundshot outer ring)
+        const ringPts = (rad: number) => {
+            const pts: Array<{ x: number; y: number; z: number }> = [];
+            for (let i = 0; i <= steps; i++) {
+                const a = startA + ((endA - startA) * i) / steps;
+                const wx = cx + Math.cos(a) * rad;
+                const wz = cz + Math.sin(a) * rad;
+                pts.push({ x: wx, y: this.sampleY(wx, wz, 0.01), z: wz });
+            }
+            return pts;
+        };
+
+        const cy = this.sampleY(cx, cz, 0.01);
+        const canPts = ringPts(canR);
+        const midPts = ringPts(canR + (maxR - canR) * 0.5);
+        const maxPts = ringPts(maxR);
+
+        for (let i = 0; i < steps; i++) {
+            const c0 = canPts[i], c1 = canPts[i + 1];
+            const m0 = midPts[i], m1 = midPts[i + 1];
+            const o0 = maxPts[i], o1 = maxPts[i + 1];
+
+            // Inner canister kill-zone triangle
+            this.fills.pushTri(
+                cx, cy, cz, 0.98, 0.42, 0.24, canFillA * 1.15,
+                c0.x, c0.y, c0.z, 0.98, 0.42, 0.24, canFillA * 0.72,
+                c1.x, c1.y, c1.z, 0.98, 0.42, 0.24, canFillA * 0.72,
+            );
+
+            // Outer roundshot sector (2 radial bands for smooth terrain hugging)
+            this.fills.pushQuad(
+                c0.x, c0.y, c0.z, outerR, outerG, outerB, outerFillA * 1.1,
+                c1.x, c1.y, c1.z, outerR, outerG, outerB, outerFillA * 1.1,
+                m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA,
+                m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA,
+            );
+            this.fills.pushQuad(
+                m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA,
+                m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA,
+                o1.x, o1.y, o1.z, outerR, outerG, outerB, outerFillA * 0.45,
+                o0.x, o0.y, o0.z, outerR, outerG, outerB, outerFillA * 0.45,
+            );
+
+            // Canister arc rim
+            this.addGroundRibbon(
+                this.lines, c0.x, c0.z, c1.x, c1.z, lineW * 1.05,
+                0.98, 0.46, 0.24, canLineA,
+                0.98, 0.46, 0.24, canLineA,
+                0.018, 2.0,
+            );
+            // Max-range arc rim
+            if (limbered) {
+                if (i % 2 === 0) {
+                    this.addGroundRibbon(
+                        this.lines, o0.x, o0.z, o1.x, o1.z, lineW,
+                        outerR, outerG, outerB, outerLineA,
+                        outerR, outerG, outerB, outerLineA,
+                        0.016, 2.0,
+                    );
+                }
+            } else {
+                this.addGroundRibbon(
+                    this.lines, o0.x, o0.z, o1.x, o1.z, lineW,
+                    outerR, outerG, outerB, outerLineA,
+                    outerR, outerG, outerB, outerLineA,
+                    0.016, 2.0,
+                );
+            }
+        }
+    }
+
     update(state: TacticalOverlayState, clockMs: number, cameraZoom = 180) {
         const clockSec = clockMs * 0.001;
         const zoomScale = Math.max(0.85, Math.min(1.85, cameraZoom / 165));
@@ -796,6 +919,13 @@ export class TacticalOverlay3d {
             const eX = sX + fx * 3.1, eZ = sZ + fz * 3.1;
             this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.15, cr, cg, cb, 0.95, 1.0, 0.95, 0.78, 0.95, 0.03, 1.5);
             this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.65, 1.15, 1.0, 0.94, 0.74, 0.98, 0.035);
+        }
+
+        // 5. Artillery range & firing arc sectors (roundshot max range + canister close-kill zone)
+        if (state.fireArcs?.length) {
+            for (const arc of state.fireArcs) {
+                this.drawFireArc(arc, zoomScale);
+            }
         }
 
         this.soldierRings.count = ringCount.n;

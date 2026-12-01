@@ -1,10 +1,10 @@
 import {applyIntent} from './commands';
 import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted} from './units/abilities';
-import type {CavalryTask, Company, Faction} from './arenaTypes';
+import type {CavalryTask, Company, Faction, Soldier} from './arenaTypes';
 import type {SimWorld} from './world';
 import {WIDTH, HEIGHT, inRect, inWoods, layout} from './maps';
 import {PACE} from './scale';
-import {dist, shake} from './combat';
+import {dist, shake, damage} from './combat';
 import {activeCompanies} from './battalion';
 import {setFormation} from './strategy';
 
@@ -132,6 +132,64 @@ export function enterCavalryRally(w: SimWorld, c: Company, countAsCharge = true)
     if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
 }
 
+/**
+ * 骑兵高速冲锋物理撞飞与阵型破坏：
+ * - 非方阵步兵被战马正面撞击时会沿冲锋方向+侧向被抛飞滞空（联动 3D knocked/down/getup 动画），并打断瞄准与队列整齐度；
+ * - 已成型的刺刀方阵（square）稳如磐石，免疫撞飞。
+ */
+export function applyHorseTrample(w: SimWorld, horse: Soldier, c: Company) {
+    if (c.line === 5 || !isMounted(horse)) return;
+    const speed = Math.max(c.cavSpeed, Math.hypot(horse.vx, horse.vy));
+    if (speed < 115) return;
+    if (c.order !== 'charge' && c.chargePhase !== 'impact' && c.chargePhase !== 'gallop' && c.chargePhase !== 'charge') return;
+
+    const spRatio = Math.min(1.25, Math.max(0.65, speed / 215));
+    const massMult = c.variant === 'hussar' ? 0.95 : c.variant === 'lancer' ? 1.12 : 1.28;
+    const vLen = Math.hypot(horse.vx, horse.vy);
+    const fx = vLen > 12 ? horse.vx / vLen : c.hx;
+    const fy = vLen > 12 ? horse.vy / vLen : c.hy;
+
+    for (const o of w.hash.factionNear(horse.x, horse.y, 26, 1 - horse.faction)) {
+        if (o.hp <= 0 || o.escaped || isArtillery(o) || o.scaleTier === 'titan' || o.scaleTier === 'monster') continue;
+        if ((o.air ?? 0) > 0.01 || (o.downUntil !== undefined && o.downUntil > w.tick - 12)) continue;
+        const oc = w.companies[o.company];
+        if (!oc || oc.status === 'gone') continue;
+        // 已成型的步兵方阵免疫撞飞
+        if (oc.formation === 'square' && oc.formUntil <= w.tick && oc.status !== 'rout') continue;
+
+        const ox = o.x - horse.x, oy = o.y - horse.y;
+        const od = Math.max(1, Math.hypot(ox, oy));
+        // 冲锋前冲方向 + 侧向分开（像保龄球一样把步兵线劈开缺口）
+        let dx = fx * 0.72 + (ox / od) * 0.58;
+        let dy = fy * 0.72 + (oy / od) * 0.58;
+        const dl = Math.max(0.01, Math.hypot(dx, dy));
+        dx /= dl; dy /= dl;
+
+        const targetRes = isMounted(o) ? 0.42 : 1.0;
+        const launchSp = (260 + w.rng.next() * 155) * massMult * spRatio * targetRes;
+        o.air = 0.12;
+        o.airVz = (0.34 + w.rng.next() * 0.16) * massMult * spRatio * targetRes;
+        o.knockVx = dx * launchSp;
+        o.knockVy = dy * launchSp;
+        o.downUntil = w.tick + Math.round((36 + w.rng.int(0, 26)) * targetRes);
+        o.fireAt = -1;
+        o.foe = -1;
+
+        const trampleDmg = Math.round((48 + w.rng.next() * 44) * massMult * spRatio * (isMounted(o) ? 0.55 : 1.0));
+        damage(w, o, trampleDmg, dx, dy, false, c, true);
+
+        // 破坏敌军阵型：延长队列散乱时间并打断整营齐射对齐
+        if (oc.alive > 0) {
+            oc.formUntil = Math.max(oc.formUntil, w.tick + 75);
+            if (oc.battalion >= 0) {
+                const ob = w.battalions[oc.battalion];
+                if (ob) ob.aligned = false;
+            }
+            shake(oc, 1.05 * massMult);
+        }
+    }
+}
+
 /** 骑兵状态机推进：负责阶段转换、B1 平滑加速、B4 绕行方阵、C1 追击、C2 脱离与 C3 重整。 */
 export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefined, d: number): {gx: number; gy: number; speed: number} | null {
     if (!isMounted(c) || c.line === 5) return null;
@@ -146,12 +204,13 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
         return c.cavSpeed;
     };
 
-    // 1. 重整阶段（C3）：回集结点、变成菱形、恢复士气 ≥ 55 后在 300~450 tick 内恢复可用
+    // 1. 重整阶段（C3）：回集结点、恢复士气 ≥ 55 后在 300~450 tick 内恢复可用（尊重玩家手动选择的阵型）
+    const playerControlled = w.controller[c.faction] === 'player';
     if (c.chargePhase === 'rally' || c.order === 'rally') {
         c.chargePhase = 'rally';
         applyIntent(c, {order: 'rally'});
         const rd = Math.hypot(c.homeX - c.x, c.homeY - c.y);
-        if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
+        if (!playerControlled && c.formation !== 'diamond') setFormation(w, c, 'diamond');
         if (rd < 90) {
             // 在集结点快速整队恢复士气
             c.morale = Math.min(c.base, c.morale + 1.1);
@@ -223,8 +282,8 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
             applyIntent(c, {order: 'hold'}); c.chargePhase = 'idle'; c.cavTask = 'none';
             return {gx: c.homeX, gy: c.homeY, speed: smoothToward(PACE.horseWalk * mult)};
         }
-        // A2：发起冲锋前必须变成菱形
-        if (c.formation !== 'diamond') {
+        // A2：发起冲锋前保持菱形或楔形冲锋阵（尊重玩家手动切的楔形阵，不再强行覆盖回菱形）
+        if (c.formation !== 'diamond' && !(playerControlled && c.formation === 'wedge')) {
             setFormation(w, c, 'diamond');
             c.chargePhase = 'form';
         }
@@ -272,12 +331,15 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
                 enterCavalryRally(w, c, true);
                 return {gx: c.homeX, gy: c.homeY, speed: smoothToward(PACE.horseTrot * mult)};
             }
-            // 保持骑兵贴身接敌窗口活跃，避免骑兵冲锋碰撞后失去接敌标记原地来回晃动
+            // 保持骑兵贴身接敌窗口活跃；冲锋破阵前 30 tick 保持动量凿穿前排而非提前刹车
             if (d <= 120) {
                 c.contactId = t.id; c.contactAt = w.tick;
                 t.contactId = c.id; t.contactAt = w.tick;
             }
-            return {gx: t.x - (t.x - c.x) / Math.max(1, d) * 24, gy: t.y - (t.y - c.y) / Math.max(1, d) * 24, speed: smoothToward(PACE.horseTrot * mult)};
+            const plowThrough = !isSquare && (w.tick - c.chargeAt <= 30);
+            const pushX = plowThrough ? t.x + c.hx * 36 : t.x - (t.x - c.x) / Math.max(1, d) * 24;
+            const pushY = plowThrough ? t.y + c.hy * 36 : t.y - (t.y - c.y) / Math.max(1, d) * 24;
+            return {gx: pushX, gy: pushY, speed: smoothToward((plowThrough ? 195 : PACE.horseTrot) * mult)};
         }
 
         // 根据距离转换加速阶段：walk(>1200) -> trot(<=1200) -> gallop(<=500) -> charge(<=200)
@@ -291,12 +353,38 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
             t.contactId = c.id;
             t.contactAt = w.tick;
             c.chargeAt = w.tick;
-            // B2 + B3：接触瞬间结算动量与方向士气冲击
+            // B2 + B3：接触瞬间结算动量与方向士气冲击，并对非方阵目标触发撞飞破阵冲击波
             const speedFactor = (c.impactSpeed / 235) * (c.impactSpeed < 140 ? 0.5 : 1.0);
             const dirInfo = impactDirectionMult(c, t);
             const squareDamp = isSquare ? 0.12 : 1.0;
             const moraleHit = 18 * speedFactor * dirInfo.mult * squareDamp * cavalryImpactMult(c, isMounted(t));
             shake(t, moraleHit);
+            if (!isSquare && !isArtillery(t) && c.impactSpeed >= 130) {
+                t.formUntil = Math.max(t.formUntil, w.tick + 95);
+                if (t.battalion >= 0 && w.battalions[t.battalion]) w.battalions[t.battalion].aligned = false;
+                const fx = c.hx, fy = c.hy;
+                const massMult = c.variant === 'hussar' ? 0.95 : c.variant === 'lancer' ? 1.12 : 1.28;
+                let launched = 0;
+                for (const o of t.members) {
+                    if (launched >= 22) break;
+                    if (o.hp <= 0 || o.escaped || (o.air ?? 0) > 0.01) continue;
+                    const distFromCav = Math.hypot(o.x - c.x, o.y - c.y);
+                    if (distFromCav > 96) continue;
+                    const ox = o.x - c.x, oy = o.y - c.y, od = Math.max(1, distFromCav);
+                    let dx = fx * 0.72 + (ox / od) * 0.58, dy = fy * 0.72 + (oy / od) * 0.58;
+                    const dl = Math.max(0.01, Math.hypot(dx, dy));
+                    dx /= dl; dy /= dl;
+                    const launchSp = (275 + w.rng.next() * 155) * massMult * Math.min(1.25, c.impactSpeed / 205);
+                    o.air = 0.14;
+                    o.airVz = (0.36 + w.rng.next() * 0.16) * massMult;
+                    o.knockVx = dx * launchSp;
+                    o.knockVy = dy * launchSp;
+                    o.downUntil = w.tick + 38 + w.rng.int(0, 26);
+                    o.fireAt = -1; o.foe = -1;
+                    damage(w, o, Math.round((58 + w.rng.next() * 48) * massMult * speedFactor), dx, dy, false, c, true);
+                    launched++;
+                }
+            }
             // 同步冲击目标所在营的邻近连（如果是侧翼或后背重击）
             if (!isSquare && dirInfo.arc !== 'front' && t.battalion >= 0) {
                 const tb = w.battalions[t.battalion];
@@ -353,10 +441,10 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
         };
     }
 
-    // 5. 掩护侧翼巡逻（D6）或常规移动：不在原地罚站
+    // 5. 掩护侧翼巡逻（D6）或常规移动：精准跑到目标点 10px 内再停步，确保朝向切换触发
     c.chargePhase = 'idle';
     const gd = Math.hypot(c.homeX - c.x, c.homeY - c.y);
-    if (gd > 25) {
+    if (gd > 10) {
         return {gx: c.homeX, gy: c.homeY, speed: smoothToward((resting ? PACE.horseWalk : PACE.horseTrot) * mult)};
     }
     return {gx: c.homeX, gy: c.homeY, speed: smoothToward(0)};

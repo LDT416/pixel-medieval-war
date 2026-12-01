@@ -4,7 +4,7 @@ import {commandIntent,deployOrderedFront} from './commands';
 import type { SimWorld } from './world';
 import { WIDTH, HEIGHT, movementAt, behindCrest, inWoods, inRect, layout } from './maps';
 import { MUSKET, CANISTER, gunRange, dist, shake, emit, volley, skirmishFire, shoot, strike, gunFire, angleDiffRad } from './combat';
-import { diamondSlotOffset, stepCavalryCompany, cavalrySpeedMult } from './cavalry';
+import { diamondSlotOffset, stepCavalryCompany, cavalrySpeedMult, applyHorseTrample } from './cavalry';
 import { stepCompanyReflexes } from './ai/reflex';
 import { stepSoldierAI, updateCompanyIntruders } from './ai/soldierAI';
 import { SOLDIER_AI } from './ai/reflexConfig';
@@ -95,7 +95,8 @@ function flee(w: SimWorld, u: Soldier, c: Company) {
     }
 }
 function meleeStep(w: SimWorld, u: Soldier, c: Company, slotX: number, slotY: number) {
-    if (isArtillery(u) || c.order==='rally') return false;
+    const moveIntent = commandIntent(c)?.movement;
+    if (isArtillery(u) || c.order==='rally' || (isMounted(u) && (moveIntent === 'move' || moveIntent === 'retreat'))) return false;
     // B4：骑兵面对已成型方阵时在 60px 外绕行承受射击，不钻进方阵中心肉搏
     if (isMounted(u) && c.chargeOpponent >= 0) {
         const opp = w.companies[c.chargeOpponent];
@@ -170,6 +171,36 @@ export function advance(w: SimWorld, u: Soldier) {
     const c = w.companies[u.company];
     if (c.entering) return;
     if (u.cooldown > 0) u.cooldown--;
+    // 撞飞滞空抛物线与倒地起身状态机（联动 3D knocked / down / getup 表现与破阵效果）
+    if ((u.air ?? 0) > 0.005 || (u.airVz ?? 0) > 0) {
+        u.fireAt = -1; u.foe = -1;
+        const kvx = u.knockVx ?? 0, kvy = u.knockVy ?? 0;
+        u.x = Math.max(8, Math.min(WIDTH - 8, u.x + kvx / 30));
+        u.y = Math.max(8, Math.min(HEIGHT - 8, u.y + kvy / 30));
+        u.vx = kvx; u.vy = kvy;
+        u.knockVx = kvx * 0.90;
+        u.knockVy = kvy * 0.90;
+        const nextAir = (u.air ?? 0) + (u.airVz ?? 0);
+        u.airVz = (u.airVz ?? 0) - 0.036;
+        if (nextAir <= 0) {
+            u.air = 0; u.airVz = 0;
+            u.knockVx = 0; u.knockVy = 0;
+            u.vx = 0; u.vy = 0;
+            if ((u.downUntil ?? 0) <= w.tick) u.downUntil = w.tick + 24;
+        } else {
+            u.air = nextAir;
+        }
+        u.moving = false;
+        return;
+    }
+    if (u.downUntil !== undefined && u.downUntil > w.tick) {
+        u.fireAt = -1; u.foe = -1;
+        u.vx = 0; u.vy = 0; u.moving = false;
+        return;
+    }
+    if (isMounted(u) && c.line !== 5 && (c.order === 'charge' || c.chargePhase === 'impact')) {
+        applyHorseTrample(w, u, c);
+    }
     if (u.fireAt === w.tick) shoot(w, u, c);
     if (c.status === 'rout') { flee(w, u, c); return; }
     let geometry=c.slotGeometry;
@@ -422,7 +453,8 @@ export function updateCompany(w: SimWorld, c: Company) {
     const wooded=inWoods(c.x,c.y);
     if(wooded && !c.wooded && w.tick>30)w.say(c.name+'退入树林',c.faction,c.x,c.y,1);
     c.wooded=wooded;
-    c.engaged=w.tick-c.lastMelee<30;
+    const cavPullOut = isMounted(c) && (commandIntent(c)?.movement === 'move' || commandIntent(c)?.movement === 'retreat');
+    c.engaged = !cavPullOut && (w.tick - c.lastMelee < 30);
     const g = w.generals[c.faction];
     const near = nearestEnemy(w, c);
     // ---- 士气 ----
@@ -640,7 +672,8 @@ export function updateCompany(w: SimWorld, c: Company) {
         if (next) { gx=next.x; gy=next.y; }
     }
     const goalDist = Math.hypot(gx - c.x, gy - c.y);
-    if(c.order!=='charge' && c.assaultStage!=='rush' && c.formation!=='skirmish' && goalDist > (inBatLine ? 140 : (isArtillery(c) && c.limbered ? 55 : 80))){
+    const skipFriendlyShove = player && fixedGoal && goalDist <= 420;
+    if(!skipFriendlyShove && c.order!=='charge' && c.assaultStage!=='rush' && c.formation!=='skirmish' && goalDist > (inBatLine ? 140 : (isArtillery(c) && c.limbered ? 55 : 80))){
         const dx=(gx-c.x)/goalDist,dy=(gy-c.y)/goalDist;
         for(const other of w.companies){
             if(other===c || other.faction!==c.faction || !other.alive || other.status==='rout')continue;
@@ -675,17 +708,17 @@ export function updateCompany(w: SimWorld, c: Company) {
     if(c.limbered && w.tick<c.deployUntil)speed=0;
     if (c.formUntil > w.tick && c.formation !== 'column' && !cavStep) speed *= .3;
     const gd = Math.hypot(gx - c.x, gy - c.y);
-    const maxLagAllowed = isSkirm ? 260 : 95;
+    const maxLagAllowed = (isSkirm || (player && fixedGoal)) ? 260 : 95;
     if (gd > 1 && (cavStep || lag < maxLagAllowed)) {
-        const lagFactor = cavStep || isSkirm ? 1 : Math.min(1, (95 - lag) / 28);
+        const lagFactor = (cavStep || isSkirm || (player && fixedGoal)) ? 1 : Math.min(1, (95 - lag) / 28);
         const step = Math.min(gd, speed * lagFactor * 6 / 30);
         c.vx=(gx-c.x)/gd*step*5; c.vy=(gy-c.y)/gd*step*5;
     }
-    // 朝向：营内连统一遵循营朝向；骑兵朝移动方向或目标方向；其他连转向目标。
+    // 朝向：营内连统一遵循营朝向；玩家显式拖拽朝向优先；骑兵朝移动方向或目标方向；其他连转向目标。
     const face = c.faction ? -1 : 1;
     let ax = t ? t.x - c.x : face, ay = t ? t.y - c.y : 0;
     let turnRate = 0.1;
-    if (reflex.overrideFacing !== undefined && (!inBatLine || c.order === 'assault' || c.order === 'rally')) {
+    if (reflex.overrideFacing !== undefined && !(player && fixedGoal) && (!inBatLine || c.order === 'assault' || c.order === 'rally')) {
         ax = Math.cos(reflex.overrideFacing); ay = Math.sin(reflex.overrideFacing);
         if (reflex.emergencyOverride) turnRate = 0.28;
     } else if (inBatLine && c.order !== 'assault' && c.order !== 'rally') {
@@ -694,10 +727,10 @@ export function updateCompany(w: SimWorld, c: Company) {
             const ang = Math.atan2(b.hy, b.hx) + c.refuseAngle;
             ax = Math.cos(ang); ay = Math.sin(ang);
             if (Math.abs(c.refuseAngle) > 0.1 || !player) turnRate = 0.25;
-            else turnRate = 0.28;
+            else turnRate = 0.34;
         }
-    } else if (intent?.facing !== undefined && (!fixedGoal||gd<=25)) {
-        ax = Math.cos(intent.facing); ay = Math.sin(intent.facing);
+    } else if (intent?.facing !== undefined && (!fixedGoal || gd <= 60)) {
+        ax = Math.cos(intent.facing); ay = Math.sin(intent.facing); turnRate = 0.34;
     } else if ((cavStep||fixedGoal) && gd > 10) {
         ax = gx - c.x; ay = gy - c.y; turnRate = 0.28;
     } else if (c.order === 'rally' || c.order === 'reserve' || (c.order === 'hold' && (!t || d > 1200))) { ax = face; ay = 0; }

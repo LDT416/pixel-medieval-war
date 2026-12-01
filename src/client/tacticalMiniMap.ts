@@ -25,11 +25,17 @@ export class TacticalMiniMap {
     };
     syncLabel(true);
 
-    this.button.onclick = () => {
+    this.button.onclick = e => {
+      e.stopPropagation();
       const collapsed = this.wrap.classList.toggle('collapsed');
       this.button.setAttribute('aria-expanded', String(!collapsed));
       syncLabel(collapsed);
     };
+    const swallow = (e: Event) => e.stopPropagation();
+    this.wrap.addEventListener('pointerdown', swallow);
+    this.wrap.addEventListener('pointerup', swallow);
+    this.wrap.addEventListener('mousedown', swallow);
+    this.wrap.addEventListener('click', swallow);
 
     this.canvas.width = 320;
     this.canvas.height = 160;

@@ -445,12 +445,12 @@ export function updateBattalions(w: SimWorld) {
             let maxTurn = 0.08;
             if (playerCoordOrder) {
                 const distHome = Math.hypot(b.homeX - b.x, b.homeY - b.y);
-                if (bIntent?.facing !== undefined && distHome <= 650) {
-                    ax = Math.cos(bIntent.facing); ay = Math.sin(bIntent.facing); maxTurn = 0.24;
-                } else if (distHome > 60) {
-                    ax = b.homeX - b.x; ay = b.homeY - b.y; maxTurn = 0.16;
+                if (bIntent?.facing !== undefined && distHome <= 950) {
+                    ax = Math.cos(bIntent.facing); ay = Math.sin(bIntent.facing); maxTurn = distHome <= 160 ? 0.45 : 0.32;
+                } else if (distHome > 45) {
+                    ax = b.homeX - b.x; ay = b.homeY - b.y; maxTurn = 0.24;
                 } else if (bIntent?.facing !== undefined) {
-                    ax = Math.cos(bIntent.facing); ay = Math.sin(bIntent.facing); maxTurn = 0.24;
+                    ax = Math.cos(bIntent.facing); ay = Math.sin(bIntent.facing); maxTurn = 0.45;
                 } else if (b.order === 'hold' && tPos && d <= RANGE.effective + 180) {
                     ax = tPos.x - b.x; ay = tPos.y - b.y; maxTurn = 0.12;
                 } else {
@@ -518,7 +518,7 @@ export function updateBattalions(w: SimWorld) {
             if (playerCoordOrder) {
                 b.gx = b.homeX; b.gy = b.homeY;
                 const distHome = Math.hypot(b.homeX - b.x, b.homeY - b.y);
-                if (distHome <= 80 && bIntent?.width !== undefined) {
+                if (distHome <= 220 && bIntent?.width !== undefined) {
                     const finalFacing = bIntent.facing ?? Math.atan2(b.hy, b.hx);
                     const perCompWidth = Math.max(26, (bIntent.width - COMPANY_GAP * Math.max(0, readyComps.length - 1)) / Math.max(1, readyComps.length));
                     for (const c of readyComps) {
@@ -529,7 +529,9 @@ export function updateBattalions(w: SimWorld) {
                     setIntentCoords(b, b.homeX, b.homeY, bIntent.facing, true);
                 }
                 const facingReady = bIntent?.facing === undefined || Math.abs(delta) < 0.14;
-                if (distHome <= 20 && facingReady) {
+                if (distHome <= 22 && facingReady) {
+                    b.x = b.homeX; b.y = b.homeY;
+                    if (b.order === 'advance') applyIntent(b, {order: 'hold', homeX: b.homeX, homeY: b.homeY});
                     if (b.stoppedAt < 0) { b.stoppedAt = w.tick; b.aligned = false; }
                 } else {
                     b.stoppedAt = -1; b.aligned = false;
@@ -648,7 +650,7 @@ export function updateBattalions(w: SimWorld) {
                 const nearMoveGoal = !isAi && bIntent?.movement === 'move' && Math.hypot(b.gx - b.x, b.gy - b.y) <= 220;
                 const batUnderHit = readyComps.some(rc => rc.hitLog.length >= 2);
                 const goalDist = Math.hypot(b.gx - b.x, b.gy - b.y);
-                const wantCol = !sheltered && !nearMoveGoal && !batUnderHit && ((b.order === 'advance' && d > 2100 && goalDist > 200) || (enveloping && (c.formation === 'column' ? goalDist > 420 : goalDist > 980)));
+                const wantCol = !playerCoordOrder && !sheltered && !nearMoveGoal && !batUnderHit && ((b.order === 'advance' && d > 2100 && goalDist > 200) || (enveloping && (c.formation === 'column' ? goalDist > 420 : goalDist > 980)));
                 const wantForm = wantCol ? 'column' : 'line';
                 if (c.formation !== wantForm) setFormation(w, c, wantForm);
             }
@@ -677,7 +679,7 @@ export function updateBattalions(w: SimWorld) {
             const waiting = playerCoordOrder || activeSidestep || enveloping ? false : w.marchCohesion.shouldWait(w,b,readyComps,offsets);
             const transit = b.order === 'hold' || b.order === 'reserve' || b.order === 'rally' || (b.order === 'advance' && (!tPos || playerCoordOrder));
             let stepX = b.gx, stepY = b.gy;
-            if (transit && !anySquare && !anyEngaged && !waiting && Math.hypot(stepX-b.x,stepY-b.y)>24) {
+            if (transit && !anySquare && !anyEngaged && !waiting && Math.hypot(stepX-b.x,stepY-b.y)>(playerCoordOrder?520:24)) {
                 const next=w.marchRoutes.waypoint(b.id,b.x,b.y,stepX,stepY,w.tick,w.companies,b.faction);
                 if (next) { stepX=next.x; stepY=next.y; }
             }

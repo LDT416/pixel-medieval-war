@@ -162,8 +162,8 @@ export function shortUnitName(u: UnitView): string {
   if(u.variant==='deep_one_pack')return '深潜者';
   if (u.variant === 'voltigeur') return num ? `${num}轻步` : '轻步连';
   if (u.variant === 'rifles') return num ? `${num}来复` : '来复连';
-  if (u.variant === 'lancer') return num ? `枪骑${num}` : '枪骑连';
-  if (u.variant === 'hussar') return num ? `骠骑${num}` : '骠骑连';
+  if (u.variant === 'lancer') return num ? `枪骑${num}队` : '枪骑队';
+  if (u.variant === 'hussar') return num ? `骠骑${num}队` : '骠骑队';
   if (u.variant === 'howitzer') return num ? `榴弹${num}` : '榴弹炮';
   if (u.variant === 'horse_battery') return num ? `骑炮${num}` : '骑炮连';
 
@@ -171,7 +171,7 @@ export function shortUnitName(u: UnitView): string {
     case 'guard_grenadier':
       return num ? `近卫${num}营` : '近卫营';
     case 'cuirassier':
-      return num ? `胸甲${num}连` : '胸甲连';
+      return num ? (u.faction ? `龙骑${num}队` : `胸甲${num}队`) : (u.faction ? '龙骑队' : '胸甲队');
     case 'field_cannon':
       return num ? `炮兵${num}连` : '野战炮';
     case 'bannerman':
@@ -272,6 +272,10 @@ export class UnitDock {
     this.buildPalette();
     this.dockWrap.append(this.sideBtn, this.prevBtn, this.cardsViewport, this.nextBtn);
     this.root.append(this.detailCard, this.toast, this.palette, this.dockWrap);
+    const swallow = (e: Event) => e.stopPropagation();
+    this.root.addEventListener('pointerdown', swallow);
+    this.root.addEventListener('pointerup', swallow);
+    this.root.addEventListener('mousedown', swallow);
     host.append(this.root);
 
     bridge.onStateChange(next => {

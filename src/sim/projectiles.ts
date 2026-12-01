@@ -1,6 +1,6 @@
 import type {Soldier, Company} from './arenaTypes';
 import type {SimWorld} from './world';
-import {damage, emit} from './combat';
+import {damage, emit, shake} from './combat';
 import {mounted, artillery} from './units/abilities';
 import {RANGE} from './scale';
 
@@ -133,8 +133,25 @@ export class Ballistics {
         const end = hit ? hit.s : reach;
         if (hit) {
             if (hit.unit.faction === u.faction) { const f = this.friendlyWhy; if (hit.unit.company === u.company) { f.sameCompany++; if (f.sameCompany <= 12) (globalThis as any).__ffLog?.push({sr: Math.floor(u.slot / Math.max(1, c.files)), vr: Math.floor(hit.unit.slot / Math.max(1, c.files)), sk: kneeling, vh: bodyHeight(w, hit.unit), s: Math.round(hit.s), h: +height(hit.s).toFixed(2), d: Math.round(d), form: c.formation, pose: u.pose, mode: c.fireMode, files: c.files}); } else f.otherCompany++; f.nearSum += hit.s; if (bodyHeight(w, hit.unit) < .8) f.victimKneeling++; if (c.engaged) f.shooterInMelee++; }
-            const baseDmg = w.rng.int(85, 145);
+            // 火枪动能随距离衰减：贴脸排枪(<=320px)毁伤飙升，远距流弹衰减，还原“看清敌军眼白再齐射”的拿破仑战术
+            const effRange = c.variant === 'rifles' ? RANGE.effective * 1.3 : RANGE.effective;
+            const distRatio = hit.s / effRange;
+            let rangeDmgMult: number;
+            if (hit.s <= 180) {
+                rangeDmgMult = 1.75;
+            } else if (hit.s <= 320) {
+                rangeDmgMult = 1.75 - ((hit.s - 180) / 140) * 0.40;
+            } else if (distRatio <= 1.0) {
+                rangeDmgMult = 1.35 - ((hit.s - 320) / Math.max(1, effRange - 320)) * 0.50;
+            } else {
+                rangeDmgMult = Math.max(0.48, 0.85 - (distRatio - 1.0) * 0.55);
+            }
+            const baseDmg = Math.round(w.rng.int(85, 145) * rangeDmgMult);
             const killed = damage(w, hit.unit, hit.unit.scaleTier === 'titan' ? Math.round(baseDmg * 0.25) : baseDmg, dx, dy, false, c);
+            if (hit.s <= 300 && hit.unit.faction !== u.faction) {
+                const vc = w.companies[hit.unit.company];
+                if (vc && vc.alive > 0 && vc.status !== 'gone') shake(vc, 0.42);
+            }
             this.record('musket', u, hit.unit, killed);
         }
         return {x: u.x + dx * end, y: u.y + dy * end, struck: !!hit, dx, dy};

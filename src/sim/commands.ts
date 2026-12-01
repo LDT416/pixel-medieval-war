@@ -174,7 +174,7 @@ export function setIntentCoords(unit:Unit,x:number,y:number,facing?:number,clear
 }
 export function deployOrderedFront(c:Company){
     const state=intents.get(c);
-    if(state?.width===undefined||state.x===undefined||state.y===undefined||Math.hypot(c.x-state.x,c.y-state.y)>20)return;
+    if(state?.width===undefined||state.x===undefined||state.y===undefined||Math.hypot(c.x-state.x,c.y-state.y)>85)return;
     setFrontage(c,state.width,state.facing??Math.atan2(c.hy,c.hx));state.width=undefined;
 }
 function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx = 0, dy = 0) {
@@ -189,7 +189,18 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
             unit.gx = x; unit.gy = y;
             if (!isBattalion(unit)) {
                 unit.assaultStage = 'idle';
-                if (mounted(unit)) { unit.chargePhase = 'idle'; unit.cavTask = 'none'; unit.flankWaypoint = null; }
+                if (mounted(unit)) {
+                    unit.chargePhase = 'idle';
+                    unit.cavTask = 'none';
+                    unit.flankWaypoint = null;
+                    unit.chargeOpponent = -1;
+                    unit.contactId = -1;
+                    unit.contactAt = -9999;
+                    unit.engaged = false;
+                    unit.lastMelee = -9999;
+                    unit.threatenTarget = -1;
+                    for (const m of unit.members) m.foe = -1;
+                }
             }
             break;
         case 'attack': case 'charge':
@@ -205,9 +216,19 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
         if (cmd.source !== 'ai' && unit.entering && isInsideEntryBounds(w, unit)) {
             exitDeployment(w, unit, !cmd.formation);
         }
-        if(cmd.width!==undefined && cmd.kind!=='move')setFrontage(unit,cmd.width,cmd.facing??Math.atan2(unit.hy,unit.hx));
+        if(cmd.width!==undefined && (cmd.kind!=='move' || Math.hypot(x-unit.x,y-unit.y)<=140))setFrontage(unit,cmd.width,cmd.facing??Math.atan2(unit.hy,unit.hx));
         if(artillery(unit)&&cmd.kind==='move'&&!unit.limbered){
-            unit.limbered=true;unit.deployUntil=w.tick+setupTicks(unit);
+            const moveDist=Math.hypot(x-unit.x,y-unit.y);
+            if(moveDist<=65 && cmd.facing!==undefined){
+                unit.hx=Math.cos(cmd.facing);unit.hy=Math.sin(cmd.facing);
+                unit.homeX=unit.x;unit.homeY=unit.y;unit.gx=unit.x;unit.gy=unit.y;
+                applyIntent(unit,{order:'hold',homeX:unit.x,homeY:unit.y});
+                const st=intents.get(unit);
+                if(st){st.movement='hold';st.x=unit.x;st.y=unit.y;st.facing=cmd.facing;}
+                for(const g of unit.members)if(g.hp>0){g.aim=cmd.facing;g.reaimTargetAim=cmd.facing;g.reaimKind='none';g.shotsOnTarget=0;}
+            }else{
+                unit.limbered=true;unit.deployUntil=w.tick+setupTicks(unit);
+            }
         }
         if(artillery(unit)&&cmd.kind==='attack'&&target){
             const st=intents.get(unit);if(st)st.limbered=undefined;

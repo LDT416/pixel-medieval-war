@@ -1107,11 +1107,11 @@ body.intel-open .unit-dock-root {
 .ud-cards-viewport {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
+  gap: 5px;
   overflow-x: auto;
   overflow-y: visible;
   padding: 5px 2px 2px;
-  max-width: min(1064px, calc(100vw - 740px));
+  max-width: min(1180px, calc(100vw - 260px));
   scrollbar-width: none;
   scroll-behavior: smooth;
 }
@@ -1367,7 +1367,7 @@ body.intel-open .unit-dock-root {
 .zoom-panel {
   position: absolute;
   right: 14px;
-  bottom: 268px;
+  bottom: 282px;
   display: flex;
   flex-direction: column;
   pointer-events: auto;
@@ -1436,17 +1436,15 @@ body:has(.tactical-map.collapsed) .zoom-panel {
   left: 50%;
   transform: translateX(-50%);
   width: fit-content;
-  min-width: min(1240px, calc(100vw - 24px));
-  max-width: calc(100vw - 24px);
-  height: 48px;
-  max-height: 52px;
-  padding: 0 10px;
+  max-width: calc(100vw - 20px);
+  min-height: 44px;
+  padding: 4px 8px;
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .sandbox-topbar::-webkit-scrollbar {
@@ -2660,7 +2658,7 @@ body.menu-open #hud {
   }
 
   .ud-cards-viewport {
-    max-width: min(392px, calc(100vw - 520px));
+    max-width: min(980px, calc(100vw - 240px));
   }
 
   .ud-card {
@@ -2706,7 +2704,7 @@ body.menu-open #hud {
   }
 
   .zoom-panel {
-    bottom: 238px;
+    bottom: 256px;
   }
 }
 
@@ -2844,7 +2842,7 @@ body.menu-open #hud {
 
   .tactical-map,
   .tactical-map.collapsed {
-    top: calc(max(6px, env(safe-area-inset-top)) + 88px);
+    top: calc(max(6px, env(safe-area-inset-top)) + 116px);
     right: 8px;
     bottom: auto;
     width: 136px;
@@ -2854,10 +2852,15 @@ body.menu-open #hud {
     width: 82px;
   }
 
-  .zoom-panel,
+  .zoom-panel {
+    right: 150px;
+    top: calc(max(6px, env(safe-area-inset-top)) + 116px);
+    bottom: auto;
+  }
+
   body:has(.tactical-map.collapsed) .zoom-panel {
-    right: 8px;
-    top: calc(max(6px, env(safe-area-inset-top)) + 122px);
+    right: 96px;
+    top: calc(max(6px, env(safe-area-inset-top)) + 116px);
     bottom: auto;
   }
 
@@ -3014,6 +3017,10 @@ body.menu-open #hud {
     padding: 3px 6px;
   }
 
+  .ud-cards-viewport {
+    max-width: calc(100vw - 110px);
+  }
+
   .ud-card {
     flex: 0 0 64px;
     width: 64px;
@@ -3060,20 +3067,25 @@ body.menu-open #hud {
 
   .tactical-map,
   .tactical-map.collapsed {
-    top: 46px;
+    top: 80px;
     right: 8px;
     bottom: auto;
-    width: 132px;
+    width: 136px;
   }
 
   .tactical-map.collapsed {
     width: 82px;
   }
 
-  .zoom-panel,
+  .zoom-panel {
+    right: 150px;
+    top: 80px;
+    bottom: auto;
+  }
+
   body:has(.tactical-map.collapsed) .zoom-panel {
-    right: 8px;
-    top: 78px;
+    right: 96px;
+    top: 80px;
     bottom: auto;
   }
 

@@ -2,12 +2,14 @@ import type { ArenaRenderer3d } from '../renderer3d/arenaRenderer3d';
 import { isBattleInputBlocked } from '../renderer3d/arenaRenderer3d';
 import type {
     OverlayAttackOrder,
+    OverlayFireArc,
     OverlayGhostFormation,
     OverlayMoveOrder,
     OverlaySoldierMarker,
     OverlaySoldierTone,
     OverlayUnitBox,
 } from '../renderer3d/tacticalOverlay3d';
+import { CANISTER, MUSKET, gunRange } from '../../sim/combat';
 import type { Footprint, UnitView } from '../../sim/formationSnapshot';
 import type { Command } from '../../sim/commands';
 import type { Company, Faction, Formation } from '../../sim/arenaTypes';
@@ -273,10 +275,30 @@ export class CommandController implements CommandBridge {
     }
 
     focusUnit(key: string): void {
+        const world = this.getWorld?.() ?? this.worldRef;
         const u = this.units.find(v => v.key === key);
-        if (!u) return;
+        let tx = u?.x;
+        let ty = u?.y;
+        if (world && u) {
+            if (u.unitKind === 'battalion') {
+                const bat = world.battalions[u.id];
+                const comps = bat ? bat.companies.map(id => world.companies[id]).filter(c => c && c.alive > 0 && c.status !== 'gone') : [];
+                if (comps.length) {
+                    const tot = comps.reduce((s, c) => s + c.alive, 0) || 1;
+                    tx = comps.reduce((s, c) => s + c.x * c.alive, 0) / tot;
+                    ty = comps.reduce((s, c) => s + c.y * c.alive, 0) / tot;
+                }
+            } else {
+                const comp = world.companies[u.id];
+                if (comp && comp.alive > 0 && comp.status !== 'gone') {
+                    tx = comp.x;
+                    ty = comp.y;
+                }
+            }
+        }
+        if (tx === undefined || ty === undefined) return;
         this.arena.userAt = performance.now();
-        this.arena.focus(u.x, u.y, Math.min(165, Math.max(95, this.arena.zoom)));
+        this.arena.focus(tx, ty, Math.min(155, Math.max(92, this.arena.zoom)));
     }
 
     setActiveSide(side: Faction): void {
@@ -611,12 +633,69 @@ export class CommandController implements CommandBridge {
             return;
         }
         if (this.state.sandboxEditing && this.sandboxTool && this.sandboxTool.mode !== 'select') {
+            const world = this.getWorld?.() ?? this.worldRef;
+            const artMaxRange = world ? gunRange(world) : 2200;
+            const sandboxGhost = this.computeSandboxGhost();
+            const sandboxFireArcs: OverlayFireArc[] = [];
+            const pushArc = (
+                kind: UnitView['kind'],
+                variant: UnitView['variant'],
+                x: number,
+                y: number,
+                heading: number,
+                preview: boolean,
+                limbered: boolean,
+            ) => {
+                if (kind === 'field_cannon') {
+                    sandboxFireArcs.push({
+                        x, y, heading,
+                        maxRange: artMaxRange,
+                        canisterRange: CANISTER,
+                        halfAngleRad: 0.48,
+                        style: 'artillery',
+                        preview,
+                        limbered,
+                    });
+                } else if (kind === 'line_infantry' || kind === 'guard_grenadier') {
+                    sandboxFireArcs.push({
+                        x, y, heading,
+                        maxRange: variant === 'rifles' ? Math.round(MUSKET * 1.4) : MUSKET,
+                        canisterRange: 300,
+                        halfAngleRad: 0.42,
+                        style: 'musket',
+                        preview,
+                        limbered: false,
+                    });
+                }
+            };
+            // 已部署的炮兵常显射界，鼠标附近的已部署步兵也即时显示射界
+            const hoverPt = this.sandboxHoverPoint ? this.arena.ground(this.sandboxHoverPoint.x, this.sandboxHoverPoint.y) : null;
+            for (const u of this.units) {
+                if (u.condition === 'gone' || u.alive <= 0) continue;
+                const nearHover = !!hoverPt && Math.hypot(u.x - hoverPt.x, u.y - hoverPt.y) <= Math.max(130, u.width * 0.65);
+                if (u.kind === 'field_cannon' || nearHover) {
+                    pushArc(u.kind, u.variant, u.x, u.y, u.heading, nearHover, u.limbered);
+                }
+            }
+            // 当前正在摆放的虚影单位实时显示高亮射界（含炮兵霰弹/远射与步兵火枪/贴脸高伤区）
+            if (sandboxGhost && this.sandboxTool.mode === 'place') {
+                pushArc(
+                    this.sandboxTool.kind,
+                    this.sandboxTool.variant ?? null,
+                    sandboxGhost.x,
+                    sandboxGhost.y,
+                    sandboxGhost.facing,
+                    true,
+                    false,
+                );
+            }
             this.arena.overlay3d.update({
                 units: [],
                 moveOrders: [],
                 attackOrders: [],
                 ghosts: [],
-                sandboxGhost: this.computeSandboxGhost(),
+                sandboxGhost,
+                fireArcs: sandboxFireArcs,
             }, nowMs, this.arena.zoom);
             this.updateScreenUI();
             return;
@@ -741,12 +820,77 @@ export class CommandController implements CommandBridge {
         }
 
         const ghosts: OverlayGhostFormation[] = [];
+        const fireArcs: OverlayFireArc[] = [];
+        const artMaxRange = world ? gunRange(world) : 2200;
+        const artHalfAngle = 0.48; // ~27.5° per side artillery sector
+        const musketHalfAngle = 0.42; // ~24° per side musket volley sector
+        const pointBlankMusket = 300; // 贴脸排枪高伤致命区 (~48m)
+
+        const pushFireArcFor = (
+            kind: UnitView['kind'],
+            variant: UnitView['variant'],
+            x: number,
+            y: number,
+            heading: number,
+            preview: boolean,
+            limbered: boolean,
+        ) => {
+            if (kind === 'field_cannon') {
+                fireArcs.push({
+                    x, y, heading,
+                    maxRange: artMaxRange,
+                    canisterRange: CANISTER,
+                    halfAngleRad: artHalfAngle,
+                    style: 'artillery',
+                    preview,
+                    limbered,
+                });
+            } else if (kind === 'line_infantry' || kind === 'guard_grenadier') {
+                const maxR = variant === 'rifles' ? Math.round(MUSKET * 1.4) : MUSKET;
+                fireArcs.push({
+                    x, y, heading,
+                    maxRange: maxR,
+                    canisterRange: pointBlankMusket,
+                    halfAngleRad: musketHalfAngle,
+                    style: 'musket',
+                    preview,
+                    limbered: false,
+                });
+            }
+        };
+
+        if (this.state.sandboxEditing) {
+            // 沙盒编排模式：所有已摆炮兵常显射界，悬停/选中的已摆步兵同样显示火枪射界与贴脸致命区
+            for (const u of this.units) {
+                if (u.condition === 'gone' || u.alive <= 0) continue;
+                const isSelectedOrHovered = this.state.selectedKeys.has(u.key) || u.key === this.state.hoveredKey;
+                if (u.kind === 'field_cannon' || isSelectedOrHovered) {
+                    pushFireArcFor(u.kind, u.variant, u.x, u.y, u.heading, isSelectedOrHovered, u.limbered);
+                }
+            }
+        } else {
+            const selectedOwnedRanged = this.units.filter(
+                u => u.condition !== 'gone' && u.alive > 0 && this.state.selectedKeys.has(u.key) && this.isOwned(u) &&
+                    (u.kind === 'field_cannon' || u.kind === 'line_infantry' || u.kind === 'guard_grenadier'),
+            );
+            const showFootArcs = selectedOwnedRanged.filter(u => u.kind !== 'field_cannon').length <= 5;
+            for (const u of selectedOwnedRanged) {
+                if (u.kind === 'field_cannon' || showFootArcs) {
+                    pushFireArcFor(u.kind, u.variant, u.x, u.y, u.heading, false, u.limbered);
+                }
+            }
+        }
+
         if (this.gesture?.type === 'order') {
             const dests = this.computeDragDestinations(this.gesture.start, this.gesture.end);
+            const showDragFootArcs = dests.filter(d => d.u.kind === 'line_infantry' || d.u.kind === 'guard_grenadier').length <= 5;
             for (const d of dests) {
+                const isArtSwivel = d.u.kind === 'field_cannon' && !d.u.limbered && Math.hypot(d.x - d.u.x, d.y - d.u.y) <= 65;
+                const gx = isArtSwivel ? d.u.x : d.x;
+                const gy = isArtSwivel ? d.u.y : d.y;
                 ghosts.push({
-                    x: d.x,
-                    y: d.y,
+                    x: gx,
+                    y: gy,
                     facing: d.facing,
                     width: d.width,
                     depth: d.depth,
@@ -755,12 +899,26 @@ export class CommandController implements CommandBridge {
                     radius: d.u.kind === 'field_cannon' ? 0.92 : d.u.kind === 'cuirassier' ? 0.56 : 0.34,
                     faction: d.u.faction,
                 });
+                if (d.u.kind === 'field_cannon' || (showDragFootArcs && (d.u.kind === 'line_infantry' || d.u.kind === 'guard_grenadier'))) {
+                    pushFireArcFor(d.u.kind, d.u.variant, gx, gy, d.facing, true, false);
+                }
             }
         }
 
         let sandboxGhost: OverlayGhostFormation | null = null;
         if (this.state.sandboxEditing && this.sandboxTool && this.sandboxTool.mode !== 'select') {
             sandboxGhost = this.computeSandboxGhost();
+            if (sandboxGhost && this.sandboxTool.mode === 'place') {
+                pushFireArcFor(
+                    this.sandboxTool.kind,
+                    this.sandboxTool.variant ?? null,
+                    sandboxGhost.x,
+                    sandboxGhost.y,
+                    sandboxGhost.facing,
+                    true,
+                    false,
+                );
+            }
         }
 
         this.arena.overlay3d.update({
@@ -770,6 +928,7 @@ export class CommandController implements CommandBridge {
             attackOrders,
             ghosts,
             sandboxGhost,
+            fireArcs,
         }, nowMs, this.arena.zoom);
 
         this.updateScreenUI();
@@ -1000,37 +1159,52 @@ export class CommandController implements CommandBridge {
         });
 
         const n = ordered.length;
-        const baseGap = n > 1 ? 60 : 0;
-        const minWidth = 26;
+        const baseGap = n > 1 ? 56 : 0;
+        const minWidth = 28;
+        const nominalWidths = ordered.map(u => {
+            if (u.kind === 'field_cannon') return Math.max(46, u.alive * 22);
+            if (u.kind === 'cuirassier') return Math.max(54, Math.min(180, u.alive * 5.2));
+            return Math.max(64, u.width || 140);
+        });
+        const totalNominal = nominalWidths.reduce((s, v) => s + v, 0);
         let gap = baseGap;
-        let width: number;
+        let slotWidths: number[];
 
         if (n === 1) {
-            width = Math.max(minWidth, length);
+            slotWidths = [Math.max(minWidth, length)];
         } else {
             const minRequired = n * minWidth + (n - 1) * baseGap;
             if (length >= minRequired) {
-                width = (length - (n - 1) * baseGap) / n;
+                const avail = length - (n - 1) * baseGap;
+                slotWidths = nominalWidths.map(w => Math.max(minWidth, (w / Math.max(1, totalNominal)) * avail));
+                const sumW = slotWidths.reduce((s, v) => s + v, 0);
+                if (sumW > avail) {
+                    const scale = avail / sumW;
+                    slotWidths = slotWidths.map(w => w * scale);
+                }
             } else {
                 const ratio = length / minRequired;
                 gap = baseGap * ratio;
-                width = Math.max(8, (length - (n - 1) * gap) / n);
-                if (n * width + (n - 1) * gap > length) {
-                    gap = Math.max(0, (length - n * width) / (n - 1));
-                }
-                if (n * width + (n - 1) * gap > length) {
-                    width = Math.max(4, length / n);
-                    gap = 0;
+                const avail = Math.max(n * 8, length - (n - 1) * gap);
+                slotWidths = nominalWidths.map(w => Math.max(8, (w / Math.max(1, totalNominal)) * avail));
+                const sumW = slotWidths.reduce((s, v) => s + v, 0);
+                if (sumW > avail) {
+                    const scale = avail / sumW;
+                    slotWidths = slotWidths.map(w => w * scale);
                 }
             }
         }
 
         const midX = (a.x + b.x) * 0.5;
         const midY = (a.y + b.y) * 0.5;
+        let cursor = 0;
 
         return ordered.map((u, i) => {
-            const px = n === 1 && length < minWidth ? midX : a.x + tx * (width * 0.5 + i * (width + gap));
-            const py = n === 1 && length < minWidth ? midY : a.y + ty * (width * 0.5 + i * (width + gap));
+            const width = slotWidths[i];
+            const centerAlong = cursor + width * 0.5;
+            cursor += width + gap;
+            const px = n === 1 && length < minWidth ? midX : a.x + tx * centerAlong;
+            const py = n === 1 && length < minWidth ? midY : a.y + ty * centerAlong;
             const spec = computeFormationSpec(u, width, this.companyCountOf(u, world));
             return {
                 u,
@@ -1235,7 +1409,17 @@ export class CommandController implements CommandBridge {
             const totalMeters = Math.round(dests.reduce((s, d) => s + d.width, 0) * PX_TO_METERS + Math.max(0, dests.length - 1) * 60 * PX_TO_METERS);
             const firstSpec = computeFormationSpec(dests[0].u, dests[0].width, this.companyCountOf(dests[0].u, world));
             if (dests.length === 1) {
-                this.rulerEl.textContent = `${firstSpec.ranks} 排 × ${firstSpec.files} 列 · 正面 ${firstSpec.meters} 米`;
+                const single = dests[0];
+                if (single.u.kind === 'field_cannon') {
+                    const artRangeM = Math.round((world ? gunRange(world) : 2200) * PX_TO_METERS);
+                    const canRangeM = Math.round(CANISTER * PX_TO_METERS);
+                    const isSwivel = !single.u.limbered && Math.hypot(single.x - single.u.x, single.y - single.u.y) <= 65;
+                    this.rulerEl.textContent = isSwivel
+                        ? `原地旋炮 · 射程 ${artRangeM}米 (霰弹 ${canRangeM}米)`
+                        : `${firstSpec.files} 门炮位 · 正面 ${firstSpec.meters} 米 · 射程 ${artRangeM}米`;
+                } else {
+                    this.rulerEl.textContent = `${firstSpec.ranks} 排 × ${firstSpec.files} 列 · 正面 ${firstSpec.meters} 米`;
+                }
             } else {
                 const avgRanks = Math.round(dests.reduce((s, d) => s + d.ranks, 0) / dests.length);
                 const totalFiles = dests.reduce((s, d) => s + d.files, 0);
