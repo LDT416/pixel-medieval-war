@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { bake } from '../spriteBaker';
 import { kinds, type Faction, type Kind } from '../../sim/arenaTypes';
-import { POSE_META, type Motion } from '../../sim/poses';
+import { POSE_META, type HDTransition, type Motion } from '../../sim/poses';
 
 export type { Motion };
 export type Tile = [number, number, number, number, number, number] | [number, number, number, number, number, number, number];
@@ -17,7 +17,10 @@ interface PageSpec {
     width: number;
     height: number;
 }
+export type HDClips = Partial<Record<HDTransition, { count: number; frames: number[] }>>;
+interface FaceRow { frames: number[] }
 interface Manifest {
+    hd76?: boolean; pixelScale?: number; hd76Meta?: { hd76: boolean; pixelScale: number; faceVariants?: string; transitions?: string };
     version: number;
     width: number;
     height: number;
@@ -35,6 +38,8 @@ export interface Sheet {
     offsets: Record<string, number>;
     counts: Record<string, number>;
     fallback: boolean;
+    faceVariants?: Record<string, FaceRow[]>;
+    transitions?: Record<string, HDClips[]>;
 }
 
 let shared: Promise<Sheet> | undefined;
@@ -68,7 +73,13 @@ function sheet(tex: T.Texture, data: Manifest, fallback: boolean): Sheet {
 }
 
 /** 若 manifest 包含多页纹理，拼合为垂直堆叠图集并归一化 tile 坐标（向下兼容单 InstancedMesh）。 */
-function combinePages(images: HTMLImageElement[], data: Manifest): { tex: T.Texture; manifest: Manifest } {
+function combinePages(images: HTMLImageElement[], data: Manifest, limit: number): { tex: T.Texture; manifest: Manifest } {
+    const w = Math.max(...images.map(im => im.width));
+    const h = images.reduce((sum, im) => sum + im.height, 0);
+    if (w > limit || h > limit) throw Error(`Soldier texture ${w}x${h} exceeds ${limit}`);
+    if (data.pages && images.some((im,i) => im.width !== data.pages![i].width || im.height !== data.pages![i].height)) {
+        throw Error('Soldier page size mismatch');
+    }
     if (images.length === 1) {
         const tex = new T.Texture(images[0]);
         tex.needsUpdate = true;
@@ -230,7 +241,35 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 }
 
 /** 方案 A：默认优先加载 4 朝向烘焙图集（regiments.json + regiments.png），?sprites=legacy 或缺图时无缝降级至增强版程序兜底轨！ */
-export function loadSoldiers() {
+async function readArt<T>(file: string): Promise<T> {
+    const response = await fetch('./art/soldiers/' + file);
+    if (!response.ok) throw Error(String(response.status));
+    return response.json();
+}
+
+async function loadHDManifest(file: string, limit: number): Promise<Sheet> {
+    const data = await readArt<Manifest>(file);
+    const pages = data.pages?.length ? data.pages : [{file: 'regiments.png', width: data.width, height: data.height}];
+    if (pages[0].width !== data.width || pages[0].height !== data.height ||
+        Math.max(...pages.map(p => p.width)) > limit || pages.reduce((sum,p) => sum+p.height,0) > limit) {
+        throw Error('Soldier pages exceed device limits or page zero differs');
+    }
+    const images = await Promise.all(pages.map(p => loadImage('./art/soldiers/' + p.file)));
+    const { tex, manifest } = combinePages(images, data, limit);
+    const result = sheet(tex, manifest, false);
+    const meta = data.hd76Meta;
+    if (meta?.faceVariants && meta.transitions) {
+        const [faces, clips] = await Promise.all([
+            readArt<{groups: Record<string, FaceRow[]>}>(meta.faceVariants),
+            readArt<{groups: Record<string, HDClips[]>}>(meta.transitions),
+        ]);
+        result.faceVariants = faces.groups;
+        result.transitions = clips.groups;
+    }
+    return result;
+}
+
+export function loadSoldiers(limit = 4096) {
     if (!shared) {
         shared = (async () => {
             const param = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sprites') : null;
@@ -238,18 +277,16 @@ export function loadSoldiers() {
                 current = fallbackSheet();
                 return current;
             }
-            try {
-                const data = (await fetch('./art/soldiers/regiments.json').then(r => {
-                    if (!r.ok) throw Error(String(r.status));
-                    return r.json();
-                })) as Manifest;
-                const pageFiles = data.pages?.length ? data.pages.map(p => p.file) : ['regiments.png'];
-                const images = await Promise.all(pageFiles.map(file => loadImage('./art/soldiers/' + file)));
-                const { tex, manifest } = combinePages(images, data);
-                current = sheet(tex, manifest, false);
-            } catch {
-                current = fallbackSheet();
+            const faces = new URLSearchParams(location.search).get('faces') === '1';
+            for (const file of faces ? ['regiments_multiface.json', 'regiments.json'] : ['regiments.json']) {
+                try {
+                    current = await loadHDManifest(file, limit);
+                    return current;
+                } catch (error) {
+                    console.warn(file, error);
+                }
             }
+            current = fallbackSheet();
             return current;
         })();
     }
@@ -259,8 +296,9 @@ export function loadSoldiers() {
 export function atlasPreview() {
     if (!current) throw Error('角色图集正在载入');
     const { data, image, counts, offsets } = current;
-    const w = current.fallback ? 72 : 60;
-    const h = current.fallback ? 62 : 56;
+    const hd = data.hd76Meta?.hd76;
+    const w = hd ? 120 : current.fallback ? 72 : 60;
+    const h = hd ? 128 : current.fallback ? 62 : 56;
     const label = 150;
     const canvas = document.createElement('canvas');
     canvas.width = label + data.motions.length * 4 * w;
@@ -294,8 +332,12 @@ export function atlasPreview() {
                 const index = g.frames[offsets[a] + fr * 4 + d];
                 const [sx, sy, sw, sh, fx, fy] = data.tiles[index];
                 c.save();
-                c.translate(label + (i * 4 + d + 0.5) * w, y + (current!.fallback ? 48 : 46));
+                c.translate(label + (i * 4 + d + 0.5) * w, y + (hd ? 114 : current!.fallback ? 48 : 46));
                 if (current!.fallback && d === 1) c.scale(-1, 1);
+                if (hd) {
+                    const zoom = Math.min(1, (w / 2 - 2) / Math.max(1, fx, sw - fx), 112 / Math.max(1, fy));
+                    c.scale(zoom, zoom);
+                }
                 c.drawImage(image, sx, sy, sw, sh, -fx, -fy, sw, sh);
                 c.restore();
             }

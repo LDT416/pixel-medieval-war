@@ -14,8 +14,9 @@
  */
 
 import type { Company, Soldier } from '../../sim/arenaTypes';
-import { deathVariantFor, POSE_META, resolveMotion, type Motion } from '../../sim/poses';
+import { deathVariantFor, hdTransition, POSE_META, resolveMotion, type Motion } from '../../sim/poses';
 import { PACE } from '../../sim/scale';
+import type { HDClips } from './soldierSheets';
 
 export interface MotionAtlasView {
     readonly counts: Readonly<Record<string, number>>;
@@ -39,6 +40,7 @@ export interface MotionTrack {
 export interface ResolvedMotion {
     motion: Motion;
     frame: number;
+    transitionFrames?: number[];
     /** 供渲染层读取的额外垂直高度（被撞飞 air 高度，单位：身高倍率）。 */
     air: number;
     /** 供渲染层读取的空中倾角（弧度）。 */
@@ -120,6 +122,7 @@ export function motionFor(
     c: Company,
     tick: number,
     atlas: MotionAtlasView,
+    clips?: HDClips,
 ): ResolvedMotion {
     const raw = desiredMotion(u, c, tick);
     const tr = getTrack(u, tick, raw);
@@ -135,6 +138,10 @@ export function motionFor(
         if (u.hp <= 0 || raw === 'flee' || raw === 'fire' || raw === 'kneelFire' || raw === 'thrust' || raw === 'parry' || raw === 'recoil' || raw === 'knocked') {
             // 高优先级战斗/死亡动作立即响应，不延迟
             tr.bridge = null;
+        } else if (isFoot && raw === 'kneelAim' && !prev.startsWith('kneel') && clips) {
+            tr.bridge = 'kneel';
+            tr.bridgeStart = tick;
+            tr.bridgeDur = 8;
         } else if (isFoot && raw === 'aim' && (prev === 'stand' || prev === 'march' || prev === 'retreat' || prev === 'run')) {
             // 扛枪/站立 -> 瞄准：自动插播举枪起势 present（8 tick）
             tr.bridge = 'present';
@@ -225,5 +232,13 @@ export function motionFor(
     const air = Math.max(0, u.air ?? 0);
     const tilt = air > 0.01 ? Math.sign((u.knockVx ?? 0) || -u.face) * Math.min(0.65, air * 0.45) : 0;
 
+    const name = hdTransition(tr.prevStable, raw);
+    const clip = name && clips?.[name];
+    const age = tick - tr.enteredAt;
+    const ticks = name === 'run_to_present' ? 8 : name === 'run_to_stand' ? 4 : 6;
+    if (clip && age >= 0 && age < ticks && clip.count > 0) {
+        return { motion: raw, frame: Math.min(clip.count - 1, Math.floor(age * clip.count / ticks)),
+            transitionFrames: clip.frames, air, tilt };
+    }
     return { motion, frame: fr, air, tilt };
 }

@@ -2,7 +2,7 @@ import { WIDTH } from '../../sim/maps';
 import * as T from 'three';
 import type { Company, ScaleTier, Soldier } from '../../sim/arenaTypes';
 import { toX, toZ, terrainHeight, getCameraView } from './terrain3d';
-import { loadSoldiers, groupKey, type Sheet } from './soldierSheets';
+import { loadSoldiers, groupKey, type HDClips, type Sheet } from './soldierSheets';
 import { motionFor } from './motionFor';
 export { atlasPreview } from './soldierSheets';
 
@@ -171,10 +171,10 @@ export class Standees {
     private uv: T.InstancedBufferAttribute;
     private flip: T.InstancedBufferAttribute;
     private sheet?: Sheet;
-    private unitGroups = new WeakMap<Soldier, { group: Sheet['data']['groups'][number]; kneelAt: number }>();
+    private unitGroups = new WeakMap<Soldier, { group: Sheet['data']['groups'][number]; clips?: HDClips; kneelAt: number }>();
     readonly ready: Promise<void>;
 
-    constructor(scene: T.Scene) {
+    constructor(scene: T.Scene, maxTextureSize = 4096) {
         const tex = new T.Texture();
         const g = new T.PlaneGeometry(1, 1);
         this.uv = attribute(g, 'aUvRect', CAP, 4);
@@ -248,14 +248,14 @@ export class Standees {
         scene.add(this.mesh, this.ao);
         this.mesh.count = this.ao.count = 0;
 
-        this.ready = loadSoldiers().then(sheet => {
+        this.ready = loadSoldiers(maxTextureSize).then(sheet => {
             this.sheet = sheet;
-            const enhancedTex = enhanceSheetContrast(sheet);
+            const enhancedTex = (sheet.data.hd76Meta?.hd76 || sheet.data.hd76) ? sheet.tex : enhanceSheetContrast(sheet);
             mat.map = depth.map = enhancedTex;
             atlasPixel.value.set(1 / sheet.data.width, 1 / sheet.data.height);
             mat.needsUpdate = depth.needsUpdate = true;
             tex.dispose();
-            sheet.tex.dispose();
+            if (enhancedTex !== sheet.tex) sheet.tex.dispose();
         });
     }
 
@@ -293,7 +293,7 @@ export class Standees {
         const tiles = sheet.data.tiles;
         const sheetW = sheet.data.width;
         const sheetH = sheet.data.height;
-        const baseUnitPx = sheet.fallback ? 0.082 : 0.074;
+        const baseUnitPx = sheet.data.hd76Meta?.pixelScale ?? sheet.data.pixelScale ?? (sheet.fallback ? 0.082 : 0.074);
         const generalBonus = sheet.fallback ? 1.24 : 1.22;
         const cap = this.mesh.instanceMatrix.count;
 
@@ -348,11 +348,15 @@ export class Standees {
                     sheet.groups.get(groupKey(u.faction, u.kind, role)) ??
                     sheet.groups.get(groupKey(u.faction, 'line_infantry', 0)) ??
                     sheet.data.groups[0];
-                state = { group, kneelAt: -1 };
+                const key = groupKey(group.f, group.kind, group.role);
+                const faces: { frames: number[] }[] | undefined = sheet.faceVariants?.[key];
+                const index = faces?.length ? (Math.imul(u.id ^ (u.id >>> 16), 0x45d9f3b) >>> 0) % faces.length : 0;
+                const frames = faces?.[index]?.frames;
+                state = { group: frames ? { ...group, frames } : group, clips: sheet.transitions?.[key]?.[index], kneelAt: -1 };
                 this.unitGroups.set(u, state);
             }
 
-            const resolved = motionFor(u, c, tick, sheet);
+            const resolved = motionFor(u, c, tick, sheet, state.clips);
             const motion = resolved.motion;
             const fr = resolved.frame;
 
@@ -363,7 +367,9 @@ export class Standees {
             const dir = diagonal ? (dz >= 0 ? 2 : 3) : dx >= 0 ? 0 : 1;
             const flip = sheet.fallback ? u.face < 0 : diagonal && dx < 0;
 
-            const frameIdx = state.group.frames[sheet.offsets[motion] + fr * 4 + dir];
+            const frameIdx = resolved.transitionFrames
+                ? resolved.transitionFrames[fr * 4 + dir]
+                : state.group.frames[sheet.offsets[motion] + fr * 4 + dir];
             const tileData = tiles[frameIdx];
             const sx = tileData[0];
             const sy = tileData[1];

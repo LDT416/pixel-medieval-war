@@ -163,7 +163,7 @@ export class ArenaRenderer3d {
         this.renderer.info.autoReset = false;
         this.lights = new BattlefieldLight(this.scene);
         this.terrain = createTerrain(this.scene);
-        this.standees = new Standees(this.scene);
+        this.standees = new Standees(this.scene, this.renderer.capabilities.maxTextureSize);
         this.smoke = new SmokeSystem(this.scene, this.lights);
         this.balls = new T.InstancedMesh(new T.IcosahedronGeometry(.18, 1), new T.MeshStandardMaterial({ color: 0x24282e, metalness: .70, roughness: .32 }), 320);
         this.strategy = new StrategicLayer(this.scene);

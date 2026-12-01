@@ -48,6 +48,15 @@ export type DeathMotion = (typeof DEATH_MOTIONS)[number];
 export const MOTIONS = [...ACTIONS, ...DEATH_MOTIONS] as const;
 export type Motion = (typeof MOTIONS)[number];
 
+export type HDTransition = 'walk_to_run' | 'run_to_stand' | 'run_to_present' | 'charge_prep';
+export function hdTransition(prev: Motion, next: Motion): HDTransition | undefined {
+    if (prev === next) return;
+    if (prev === 'march' && (next === 'run' || next === 'gallop')) return 'walk_to_run';
+    if (prev === 'run' && next === 'stand') return 'run_to_stand';
+    if (prev === 'run' && (next === 'aim' || next === 'present')) return 'run_to_present';
+    if (next === 'charge') return 'charge_prep';
+}
+
 export interface PoseEvents {
     readonly muzzleFrame?: number;
     readonly hitFrame?: number;
