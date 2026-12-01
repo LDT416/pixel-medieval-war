@@ -1,0 +1,335 @@
+{
+  "id": "ch1_belgium_1815",
+  "chapterNumber": 1,
+  "title": "第一章 · 比利时战役",
+  "titleFr": "CAMPAGNE DE BELGIQUE · 1815",
+  "subtitle": "一八一五年六月 · 百日王朝北伐战区",
+  "coordinateSource": "WGS84 权威坐标源自 GeoNames / 比利时国家地理研究所 (IGN-NGI) 历史战场与城镇基准点",
+  "defaultFocus": { "lon": 4.55, "lat": 50.61, "zoom": 3.55 },
+  "playerCommander": {
+    "id": "commander_fr_01",
+    "name": "克洛蒂尔德 · 德 · 瓦卢瓦",
+    "title": "北方军团前锋指挥官",
+    "portrait": "campaign/art/portraits/commander_fr_01.webp"
+  },
+  "playerReserveCommander": {
+    "id": "commander_fr_02",
+    "name": "埃莱娜 · 德 · 圣西尔",
+    "title": "帝国老近卫掷弹元帅",
+    "portrait": "campaign/art/portraits/commander_fr_02.webp"
+  },
+  "commanders": {
+    "officer_gb_01": {
+      "name": "格蕾丝 · 韦尔斯利",
+      "title": "反法同盟前线指挥官",
+      "portrait": "campaign/art/portraits/commander_gb_01.webp"
+    },
+    "officer_gb_02": {
+      "name": "维多利亚 · 霍华德",
+      "title": "大不列颠皇家近卫司令",
+      "portrait": "campaign/art/portraits/commander_gb_02.webp"
+    }
+  },
+  "roads": [
+    { "from": "charleroi", "to": "gilly", "points": [[4.4445, 50.4108], [4.465, 50.418], [4.4833, 50.4256]] },
+    { "from": "charleroi", "to": "quatre-bras", "points": [[4.4445, 50.4108], [4.441, 50.472], [4.448, 50.525], [4.4533, 50.5711]] },
+    { "from": "gilly", "to": "ligny", "points": [[4.4833, 50.4256], [4.525, 50.468], [4.5750, 50.5125]] },
+    { "from": "ligny", "to": "namur", "points": [[4.5750, 50.5125], [4.715, 50.492], [4.8675, 50.4669]] },
+    { "from": "quatre-bras", "to": "hougoumont", "points": [[4.4533, 50.5711], [4.432, 50.625], [4.3944, 50.6708]] },
+    { "from": "hougoumont", "to": "mont-saint-jean", "points": [[4.3944, 50.6708], [4.404, 50.676], [4.4125, 50.6803]] },
+    { "from": "ligny", "to": "mont-saint-jean", "points": [[4.5750, 50.5125], [4.535, 50.595], [4.475, 50.648], [4.4125, 50.6803]] },
+    { "from": "mont-saint-jean", "to": "bruxelles", "points": [[4.4125, 50.6803], [4.395, 50.748], [4.374, 50.802], [4.3517, 50.8503]] }
+  ],
+  "regions": {
+    "sambre-charleroi": {
+      "name": "沙勒罗瓦桑布尔河谷",
+      "polygon": [[4.05, 50.18], [4.50, 50.08], [4.50, 50.46], [4.18, 50.49], [4.05, 50.18]]
+    },
+    "gilly-fleurus": {
+      "name": "吉利-弗勒吕斯高地",
+      "polygon": [[4.50, 50.08], [4.80, 50.00], [4.76, 50.46], [4.50, 50.46], [4.50, 50.08]]
+    },
+    "brabant-south": {
+      "name": "南布拉班特十字路口",
+      "polygon": [[4.18, 50.49], [4.50, 50.46], [4.50, 50.62], [4.16, 50.63], [4.18, 50.49]]
+    },
+    "namur-ligny": {
+      "name": "利尼-松布雷夫原野",
+      "polygon": [[4.50, 50.46], [4.76, 50.46], [4.76, 50.61], [4.50, 50.62], [4.50, 50.46]]
+    },
+    "namur-citadel": {
+      "name": "那慕尔默兹要塞区",
+      "polygon": [[4.76, 50.46], [4.80, 50.00], [5.14, 50.15], [5.12, 50.59], [4.76, 50.61], [4.76, 50.46]]
+    },
+    "waterloo-west": {
+      "name": "乌古蒙林园防线",
+      "polygon": [[4.16, 50.63], [4.50, 50.62], [4.41, 50.74], [4.12, 50.76], [4.16, 50.63]]
+    },
+    "mont-saint-jean": {
+      "name": "圣让山脊决战地",
+      "polygon": [[4.50, 50.62], [4.76, 50.61], [4.70, 50.76], [4.41, 50.74], [4.50, 50.62]]
+    },
+    "bruxelles-metro": {
+      "name": "布鲁塞尔首府辖区",
+      "polygon": [[4.12, 50.76], [4.41, 50.74], [4.70, 50.76], [4.68, 50.98], [4.10, 50.97], [4.12, 50.76]]
+    }
+  },
+  "futureChapters": [
+    { "name": "第二章 · 莱茵河战役（后续章节）", "nameFr": "CAMPAGNE DU RHIN", "lon": 8.4, "lat": 50.1 },
+    { "name": "第三章 · 易北与普鲁士（后续章节）", "nameFr": "PRUSSE & ELBE", "lon": 13.4, "lat": 52.5 },
+    { "name": "第四章 · 多瑙与维也纳（后续章节）", "nameFr": "AUTRICHE & DANUBE", "lon": 16.4, "lat": 48.2 },
+    { "name": "第五章 · 伦巴第与北意（后续章节）", "nameFr": "ITALIE DU NORD", "lon": 9.8, "lat": 45.3 },
+    { "name": "第六章 · 伊比利亚半岛（后续章节）", "nameFr": "PÉNINSULE IBÉRIQUE", "lon": -3.7, "lat": 40.4 }
+  ],
+  "seaLabels": [
+    { "name": "英吉利海峡", "nameFr": "La Manche", "lon": -2.2, "lat": 50.1 },
+    { "name": "北海", "nameFr": "Mer du Nord", "lon": 3.4, "lat": 55.6 },
+    { "name": "大西洋", "nameFr": "Océan Atlantique", "lon": -8.8, "lat": 46.8 },
+    { "name": "比斯开湾", "nameFr": "Golfe de Gascogne", "lon": -4.6, "lat": 45.1 },
+    { "name": "地中海", "nameFr": "Mer Méditerranée", "lon": 5.8, "lat": 40.4 },
+    { "name": "亚得里亚海", "nameFr": "Mer Adriatique", "lon": 15.6, "lat": 43.2 },
+    { "name": "波罗的海", "nameFr": "Mer Baltique", "lon": 18.8, "lat": 56.6 }
+  ],
+  "riverLabels": [
+    { "name": "塞纳河", "nameFr": "Seine", "lon": 1.4, "lat": 49.2 },
+    { "name": "莱茵河", "nameFr": "Rhin", "lon": 7.6, "lat": 50.4 },
+    { "name": "多瑙河", "nameFr": "Danube", "lon": 18.6, "lat": 47.4 },
+    { "name": "卢瓦尔河", "nameFr": "Loire", "lon": 0.4, "lat": 47.3 },
+    { "name": "默兹河", "nameFr": "Meuse", "lon": 5.1, "lat": 50.55 },
+    { "name": "桑布尔河", "nameFr": "Sambre", "lon": 4.28, "lat": 50.36 }
+  ],
+  "nodes": [
+    {
+      "id": "charleroi",
+      "name": "沙勒罗瓦",
+      "nameFr": "Charleroi",
+      "kind": "crossing",
+      "date": "1815-06-15",
+      "dateLabel": "6 月 15 日",
+      "lon": 4.4445,
+      "lat": 50.4108,
+      "labelOffset": [-46, 26],
+      "prereq": [],
+      "prereqMode": "all",
+      "region": "sambre-charleroi",
+      "enemyLabel": "联军前哨",
+      "token": "campaign/art/token_gb_infantry.webp",
+      "vignette": "campaign/art/vignettes/ch1_charleroi.webp",
+      "enemyCommander": "officer_gb_01",
+      "playerCommander": "commander_fr_01",
+      "brief": "拂晓浓雾笼罩桑布尔河谷。联军前哨凭石桥与河岸街垒阻滞帝国北方军团渡河。令工兵与轻步兵迅速夺控桥头堡，打开通往布鲁塞尔与那慕尔的战略双叉道，务求午时前稳固北岸立足点。",
+      "scenario": {
+        "map": "campaign",
+        "scale": 1200,
+        "weather": "fog",
+        "time": "morning",
+        "historicalEntry": false,
+        "playerSide": 0,
+        "seed": 18150615
+      }
+    },
+    {
+      "id": "gilly",
+      "name": "吉利",
+      "nameFr": "Gilly",
+      "kind": "battle",
+      "date": "1815-06-15",
+      "dateLabel": "6 月 15 日",
+      "lon": 4.4833,
+      "lat": 50.4256,
+      "labelOffset": [48, 22],
+      "prereq": ["charleroi"],
+      "prereqMode": "all",
+      "region": "gilly-fleurus",
+      "enemyLabel": "联军后卫师",
+      "token": "campaign/art/token_gb_cavalry.webp",
+      "vignette": "campaign/art/vignettes/ch1_gilly.webp",
+      "enemyCommander": "officer_gb_01",
+      "playerCommander": "commander_fr_01",
+      "brief": "午后，撤离沙勒罗瓦的敌后卫部队依托吉利修道院林缘与溪谷高地构筑迟滞阵地。以炮兵压制林间掩体，龙骑兵绕翼截击其退路，不使敌军从容退往弗勒吕斯与主力汇合。",
+      "scenario": {
+        "map": "campaign",
+        "scale": 1200,
+        "weather": "clear",
+        "time": "noon",
+        "historicalEntry": true,
+        "playerSide": 0,
+        "seed": 181506152
+      }
+    },
+    {
+      "id": "quatre-bras",
+      "name": "四臂村",
+      "nameFr": "Quatre-Bras",
+      "kind": "battle",
+      "date": "1815-06-16",
+      "dateLabel": "6 月 16 日",
+      "lon": 4.4533,
+      "lat": 50.5711,
+      "labelOffset": [-64, -10],
+      "prereq": ["charleroi"],
+      "prereqMode": "all",
+      "region": "brabant-south",
+      "enemyLabel": "英军先遣旅",
+      "token": "campaign/art/token_gb_infantry.webp",
+      "vignette": "campaign/art/vignettes/ch1_quatre-bras.webp",
+      "enemyCommander": "officer_gb_01",
+      "playerCommander": "commander_fr_01",
+      "brief": "夏雨倾盆，高麦田没及胸口。四臂村扼守布鲁塞尔至那慕尔之咽喉十字路口，威灵顿部正源源北下增援。立即以步骑协同猛突农庄与博絮林地，彻底斩断英普两军横向联络线。",
+      "scenario": {
+        "map": "campaign",
+        "scale": 2400,
+        "weather": "rain",
+        "time": "noon",
+        "historicalEntry": true,
+        "playerSide": 0,
+        "seed": 18150616
+      }
+    },
+    {
+      "id": "ligny",
+      "name": "利尼",
+      "nameFr": "Ligny",
+      "kind": "battle",
+      "date": "1815-06-16",
+      "dateLabel": "6 月 16 日",
+      "lon": 4.5750,
+      "lat": 50.5125,
+      "labelOffset": [52, -16],
+      "prereq": ["gilly"],
+      "prereqMode": "all",
+      "region": "namur-ligny",
+      "enemyLabel": "普军主力（联军编组）",
+      "token": "campaign/art/token_gb_artillery.webp",
+      "vignette": "campaign/art/vignettes/ch1_ligny.webp",
+      "enemyCommander": "officer_gb_02",
+      "playerCommander": "commander_fr_02",
+      "brief": "雷云低垂布里风车高地，敌军依托利尼溪流与石墙村落层层设防。集中十二磅重炮轰开石院围墙，于暮色降临时投入帝国老近卫预备队实施中央决定性突破。",
+      "scenario": {
+        "map": "campaign",
+        "scale": 2400,
+        "weather": "clear",
+        "time": "evening",
+        "historicalEntry": true,
+        "playerSide": 0,
+        "seed": 181506162
+      }
+    },
+    {
+      "id": "namur",
+      "name": "那慕尔",
+      "nameFr": "Namur",
+      "kind": "siege",
+      "date": "1815-06-17",
+      "dateLabel": "6 月 17 日",
+      "lon": 4.8675,
+      "lat": 50.4669,
+      "labelOffset": [50, 14],
+      "prereq": ["ligny"],
+      "prereqMode": "all",
+      "region": "namur-citadel",
+      "enemyLabel": "要塞守军",
+      "token": "campaign/art/token_gb_artillery.webp",
+      "vignette": "campaign/art/vignettes/ch1_namur.webp",
+      "enemyCommander": "officer_gb_02",
+      "playerCommander": "commander_fr_01",
+      "brief": "默兹与桑布尔两河交汇处的沃邦星形要塞据守东翼补给线。敌守军依托高地山脊与外围石墙农庄固守待援。以重炮压制棱堡火力，分两路合围迫其缴械，解除大军右侧后顾之忧。",
+      "scenario": {
+        "map": "campaign",
+        "scale": 2400,
+        "weather": "clear",
+        "time": "morning",
+        "historicalEntry": true,
+        "playerSide": 0,
+        "seed": 18150617
+      }
+    },
+    {
+      "id": "hougoumont",
+      "name": "乌古蒙",
+      "nameFr": "Hougoumont",
+      "kind": "siege",
+      "date": "1815-06-18",
+      "dateLabel": "6 月 18 日",
+      "lon": 4.3944,
+      "lat": 50.6708,
+      "labelOffset": [-64, 14],
+      "prereq": ["quatre-bras"],
+      "prereqMode": "all",
+      "region": "waterloo-west",
+      "enemyLabel": "英军近卫守备队",
+      "token": "campaign/art/token_gb_infantry.webp",
+      "vignette": "campaign/art/vignettes/ch1_hougoumont.webp",
+      "enemyCommander": "officer_gb_02",
+      "playerCommander": "commander_fr_01",
+      "brief": "圣让山脊右翼前哨乌古蒙庄园围墙坚固、果园密布，乃威灵顿防线之锁钥。以榴弹炮焚毁谷仓防线，步兵强攻南木门与果园石墙，迫使联军主力将预备队不断投入此地消耗。",
+      "scenario": {
+        "map": "campaign",
+        "scale": 2400,
+        "weather": "rain",
+        "time": "morning",
+        "historicalEntry": true,
+        "playerSide": 0,
+        "seed": 181506181
+      }
+    },
+    {
+      "id": "mont-saint-jean",
+      "name": "圣让山",
+      "nameFr": "Mont-Saint-Jean",
+      "kind": "battle",
+      "date": "1815-06-18",
+      "dateLabel": "6 月 18 日",
+      "lon": 4.4125,
+      "lat": 50.6803,
+      "labelOffset": [64, -14],
+      "prereq": ["hougoumont", "ligny"],
+      "prereqMode": "any",
+      "region": "mont-saint-jean",
+      "enemyLabel": "威灵顿主力",
+      "token": "campaign/art/token_gb_hq.webp",
+      "vignette": "campaign/art/vignettes/ch1_mont-saint-jean.webp",
+      "enemyCommander": "officer_gb_02",
+      "playerCommander": "commander_fr_02",
+      "brief": "欧洲命运在此一决。威灵顿将反法同盟主力藏于圣让山反斜面后方，构筑密不透风的步兵方阵。先以大炮兵连轮番轰击山脊，再以胸甲重骑与老近卫军团协同冲锋，一举击碎同盟中军！",
+      "scenario": {
+        "map": "campaign",
+        "scale": 3600,
+        "weather": "clear",
+        "time": "noon",
+        "historicalEntry": true,
+        "playerSide": 0,
+        "seed": 18150618
+      }
+    },
+    {
+      "id": "bruxelles",
+      "name": "布鲁塞尔",
+      "nameFr": "Bruxelles",
+      "kind": "city",
+      "date": "1815-06-19",
+      "dateLabel": "6 月 19 日",
+      "lon": 4.3517,
+      "lat": 50.8503,
+      "labelOffset": [0, -32],
+      "prereq": ["mont-saint-jean"],
+      "prereqMode": "all",
+      "region": "bruxelles-metro",
+      "enemyLabel": "城防部队",
+      "token": "campaign/art/token_gb_hq.webp",
+      "vignette": "campaign/art/vignettes/ch1_bruxelles.webp",
+      "enemyCommander": "officer_gb_02",
+      "playerCommander": "commander_fr_02",
+      "brief": "同盟野战军既已瓦解，布鲁塞尔门户洞开。仅余城防残部在苏瓦涅森林北缘与城门大道作最后抵抗。整肃军容、击溃守军，率帝国雄鹰旗帜凯旋入城，底定低地战局！",
+      "scenario": {
+        "map": "campaign",
+        "scale": 2400,
+        "weather": "clear",
+        "time": "evening",
+        "historicalEntry": true,
+        "playerSide": 0,
+        "seed": 18150619
+      }
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "projection": "geoBonne",
+  "parallel": 45,
+  "rotate": [
+    -15.5,
+    0
+  ],
+  "scale": 4996.28,
+  "translate": [
+    2048,
+    3272.357
+  ],
+  "width": 4096,
+  "height": 2560,
+  "framePad": 44,
+  "bounds": {
+    "lonMin": -11,
+    "lonMax": 42,
+    "latMin": 35,
+    "latMax": 61
+  },
+  "ch1Detail": {
+    "width": 4096,
+    "height": 2560,
+    "rect": {
+      "x": 1203.36,
+      "y": 966.43,
+      "width": 439.06,
+      "height": 274.41
+    },
+    "zoom": 9.329,
+    "bounds": {
+      "lonMin": 1.6,
+      "lonMax": 6.9,
+      "latMin": 49.35,
+      "latMax": 51.65
+    }
+  }
+}
