@@ -4,3 +4,4 @@ dist/
 .DS_Store
 Thumbs.db
 Phase2-验收报告.txt
+.cache/

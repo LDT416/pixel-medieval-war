@@ -1,6 +1,6 @@
 .mobile-ctrl{display:none}
 .zoom-panel{position:absolute;pointer-events:auto;right:18px;bottom:62px;display:flex;flex-direction:column;z-index:10}
-.zoom-panel button{background:none;color:var(--gold);font:22px/1 Georgia,serif;width:36px;height:36px}
+.zoom-panel button{background:none;color:var(--gold);font:22px/1 var(--font-latin-display);width:36px;height:36px}
 .zoom-panel button+button{border-top:1px solid var(--line)}
 .orientation-tip{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:40;color:#e8d9b6;padding:8px 14px;font-size:12px;pointer-events:none}
 .intel-open .zoom-panel,.victory-open .zoom-panel,.intel-open .mobile-ctrl,.victory-open .mobile-ctrl{display:none}

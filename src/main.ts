@@ -1,4 +1,6 @@
+import './client/ui/fonts.css';
 import './client/ui/napoleon-ui.css';
+import { waitForFonts } from './client/ui/fonts';
 
 import { CommandController, type UnitOrder } from './client/command/commandController';
 import { UnitDock } from './client/command/unitDock';
@@ -66,6 +68,7 @@ function installViewportInputShield() {
 
 async function start() {
   installViewportInputShield();
+  await waitForFonts();
   const params = new URLSearchParams(location.search);
   const world = new SimWorld(1200, Number(params.get('seed')) || newSeed());
   const canvas = document.querySelector<HTMLCanvasElement>('#battlefield')!;

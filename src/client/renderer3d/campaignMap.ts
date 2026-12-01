@@ -1,6 +1,7 @@
 import type {SimWorld} from '../../sim/world';
 import type {Layout} from '../../sim/maps';
 import type {Point} from '../../sim/types';
+import {FONT_DISPLAY, FONT_UI} from '../ui/fonts';
 
 export const armyInk=['#294968','#8d4136','#243343'];
 const frontSamples=13;
@@ -44,14 +45,14 @@ export function paintMap(canvas:HTMLCanvasElement,l:Layout,front:number[],labels
     for(const road of l.roads){ctx.lineWidth=Math.max(1/k,road.width*.65);ctx.strokeStyle='#baa17c';path(ctx,road.points);ctx.stroke();}
     for(const f of l.farms){ctx.fillStyle='#8a7057';ctx.fillRect(f.x-f.w*.5,f.y-f.h*.5,f.w,f.h);}
     ctx.strokeStyle='#88785c';ctx.lineWidth=1.7/k;ctx.setLineDash([6/k,4/k]);path(ctx,points);ctx.stroke();ctx.setLineDash([]);
-    ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='500 '+(15/k)+'px "Microsoft YaHei", sans-serif';
+    ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=`500 ${15/k}px ${FONT_UI}`;
     for(const p of l.objectives){
         const r=(labels?4:2.4)/k;ctx.fillStyle=armyInk[p.owner]??'#756d55';ctx.strokeStyle='#eee3be';ctx.lineWidth=1.2/k;
         ctx.beginPath();ctx.moveTo(p.x,p.y-r);ctx.lineTo(p.x+r,p.y);ctx.lineTo(p.x,p.y+r);ctx.lineTo(p.x-r,p.y);ctx.closePath();ctx.fill();ctx.stroke();
         if(labels){ctx.fillStyle='#423d30';ctx.fillText(p.name,p.x+r*1.8,p.y);}
     }
     if(labels){
-        ctx.font='600 '+(20/k)+'px serif';ctx.fillStyle='#59543d';
+        ctx.font=`600 ${20/k}px ${FONT_DISPLAY}`;ctx.fillStyle='#59543d';
         ['左翼','中央','右翼'].forEach((n,i)=>ctx.fillText(n,W*.034,H*(i+.45)/3));
         ctx.strokeStyle='#7c7457';ctx.lineWidth=3/k;ctx.strokeRect(1.5/k,1.5/k,W-3/k,H-3/k);
     }

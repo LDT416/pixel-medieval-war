@@ -12,6 +12,7 @@ import type { Footprint, UnitView } from '../../sim/formationSnapshot';
 import type { Command } from '../../sim/commands';
 import type { Company, Faction, Formation } from '../../sim/arenaTypes';
 import type { SimWorld } from '../../sim/world';
+import { FONT_UI } from '../ui/fonts';
 import { unitTypes } from '../../sim/units/unitTypes';
 import {
     createInitialCommandSelectionState,
@@ -172,7 +173,7 @@ export class CommandController implements CommandBridge {
             'border-radius:3px',
             'box-shadow:0 3px 12px rgba(0, 0, 0, 0.5)',
             'color:#f6e8c8',
-            'font:600 12px/1.35 "Source Sans 3","Microsoft YaHei",system-ui,sans-serif',
+            `font:600 12px/1.35 ${FONT_UI}`,
             'letter-spacing:0.03em',
             'white-space:nowrap',
             'pointer-events:none',

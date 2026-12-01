@@ -3,7 +3,7 @@ import { defineConfig } from 'vite'
 /** Rewrite absolute /art/ and /models/ references inside CSS so base './' works offline. */
 function normalizeRelativeAssetUrls(css: string): string {
   return css
-    .replace(/url\(\s*(['"]?)\/(art|models)\//g, 'url($1./$2/')
+    .replace(/url\(\s*(['"]?)\/(art|models|fonts|campaign)\//g, 'url($1./$2/')
 }
 
 export default defineConfig({

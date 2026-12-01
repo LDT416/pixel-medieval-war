@@ -1,3 +1,4 @@
+import { FONT_LATIN_DISPLAY } from './fonts';
 import type { Faction, Kind } from '../../sim/arenaTypes';
 import type { Variant } from '../../sim/units/roster';
 import { artPath, portraitKey } from '../artLoader';
@@ -86,7 +87,7 @@ export const LAUREL_CREST_SVG = `<svg class="crest-svg" viewBox="0 0 64 60" aria
     <use href="#nb-sprig"/>
     <use href="#nb-sprig" transform="translate(64 0) scale(-1 1)"/>
     <path d="m25 11 2.2 4.4h9.6L39 11l-4.2 2.1L32 7.5l-2.8 5.6Z"/>
-    <text x="32" y="39" text-anchor="middle" font-size="28" font-family="Georgia,'Times New Roman',serif" font-style="italic" font-weight="700">N</text>
+    <text x="32" y="39" text-anchor="middle" font-size="28" font-family="${FONT_LATIN_DISPLAY}" font-style="italic" font-weight="700">N</text>
   </g>
 </svg>`;
 

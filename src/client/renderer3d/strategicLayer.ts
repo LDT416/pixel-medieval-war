@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { FONT_LATIN_DISPLAY, FONT_UI } from '../ui/fonts';
 import type { SimWorld } from '../../sim/world';
 import type { Company } from '../../sim/arenaTypes';
 import type { UnitView } from '../../sim/formationSnapshot';
@@ -71,7 +72,7 @@ function flagAtlas() {
             c.closePath(); c.fill();
         }
         if (s >= 4) {
-            c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 17px Georgia, sans-serif';
+            c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `bold 17px ${FONT_LATIN_DISPLAY}`;
             c.fillText(['HQ', 'I', 'II', 'III', '✉', '▤'][s - 4], x + 32, y + 20);
         }
     }
@@ -575,7 +576,7 @@ export class StrategicLayer {
             'border:1px solid #bfa065',
             'border-radius:3px',
             'color:#f6ecd4',
-            'font:600 11px/1.2 "Source Sans 3","Microsoft YaHei",system-ui,sans-serif',
+            `font:600 11px/1.2 ${FONT_UI}`,
             'white-space:nowrap',
             'user-select:none',
             'will-change:transform,left,top',
@@ -597,7 +598,7 @@ export class StrategicLayer {
             'border-radius:2px',
             'background:#d9b563',
             'color:#18201d',
-            'font:700 10px/1 Georgia,serif',
+            `font:700 10px/1 ${FONT_LATIN_DISPLAY}`,
         ].join(';');
 
         const iconEl = document.createElement('span');

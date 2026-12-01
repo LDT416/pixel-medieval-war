@@ -38,9 +38,9 @@
   --danger: #e2645a;
   --ok: #7fc486;
 
-  /* ── 字体与层级 ── */
-  --font-serif: Georgia, "Songti SC", "Noto Serif SC", "SimSun", serif;
-  --font-sans: "Source Sans 3", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  /* ── 字体与层级（由 fonts.css 提供授权字体栈） ── */
+  --font-serif: var(--font-display);
+  --font-sans: var(--font-ui);
 
   --radius-sm: 3px;
   --radius-md: 5px;
