@@ -552,7 +552,7 @@ export class Emplacements3d {
 
             const isHowitzer = comp.variant === 'howitzer';
             const isHorse = comp.variant === 'horse_battery';
-            const sc = isHowitzer ? 1.24 : isHorse ? 1.08 : 1.18;
+            const sc = isHowitzer ? 1.46 : isHorse ? 1.32 : 1.40;
             o.scale.set(sc, sc, sc);
             o.updateMatrix();
 

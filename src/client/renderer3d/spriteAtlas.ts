@@ -334,7 +334,7 @@ export class Standees {
             const aimDz = is3dCannonCrew ? Math.sin(u.aim) : 0;
 
             let state = this.unitGroups.get(u);
-            if (!state) {
+            if (!state || (is3dCannonCrew && !sheet.fallback && state.group.kind === 'field_cannon' && state.group.role === 0)) {
                 const count = u.kind === 'guard_grenadier' || u.kind === 'field_cannon' ? 2 : 3;
                 const role = u.general
                     ? 4
@@ -342,14 +342,16 @@ export class Standees {
                       ? 5
                       : u.officer
                         ? 3
-                        : u.kind === 'bannerman'
-                          ? u.id % 3 === 0
-                              ? 1
-                              : u.faction && u.id % 2
-                                ? 2
-                                : 0
-                          : (sheet.fallback ? u.id : c.id) % count;
-                const spriteKind = u.kind === 'field_cannon' ? 'guard_grenadier' : u.kind;
+                        : is3dCannonCrew
+                          ? 1
+                          : u.kind === 'bannerman'
+                            ? u.id % 3 === 0
+                                ? 1
+                                : u.faction && u.id % 2
+                                  ? 2
+                                  : 0
+                            : (sheet.fallback ? u.id : c.id) % count;
+                const spriteKind = is3dCannonCrew && sheet.fallback ? 'guard_grenadier' : u.kind;
                 const group =
                     sheet.groups.get(groupKey(u.faction, spriteKind, role)) ??
                     sheet.groups.get(groupKey(u.faction, 'line_infantry', 0)) ??
@@ -366,9 +368,10 @@ export class Standees {
             const motion = resolved.motion;
             const fr = resolved.frame;
 
+            const cavMoving = u.kind === 'cuirassier' && u.moving && u.vx * u.vx + u.vy * u.vy > 144;
             const free = c.status === 'rout' || c.engaged;
-            const dx = free ? u.face * Math.max(8, Math.abs(u.vx)) : c.hx;
-            const dz = free ? u.vy : c.hy;
+            const dx = cavMoving ? u.vx : free ? u.face * Math.max(8, Math.abs(u.vx)) : c.hx;
+            const dz = cavMoving ? u.vy : free ? u.vy : c.hy;
             const diagonal = Math.abs(dz) > 0.54 * Math.abs(dx);
             const dir = diagonal ? (dz >= 0 ? 2 : 3) : dx >= 0 ? 0 : 1;
             const flip = sheet.fallback ? u.face < 0 : diagonal && dx < 0;
@@ -396,9 +399,12 @@ export class Standees {
             const stagger = (u.hp > 0 && hitFlash > 0 ? hitFlash * u.face * 0.15 : 0) + resolved.tilt;
 
             for (let pass = 0; pass < crewPasses && n < cap; pass++) {
-                const side = pass === 0 ? -1 : 1;
-                const x = is3dCannonCrew ? baseX - aimDz * side * 1.35 - aimDx * 0.72 : baseX;
-                const z = is3dCannonCrew ? baseZ + aimDx * side * 1.35 - aimDz * 0.72 : baseZ;
+                // Historically authentic 1815 gun crew stance: tight behind wheels/trail so adjacent guns in battery never collide
+                const farSign = aimDx >= 0 ? -1 : 1;
+                const backDist = pass === 0 ? 1.68 : 2.58;
+                const latOffset = pass === 0 ? farSign * 0.82 : -farSign * 0.62;
+                const x = is3dCannonCrew ? baseX - aimDx * backDist - aimDz * latOffset : baseX;
+                const z = is3dCannonCrew ? baseZ - aimDz * backDist + aimDx * latOffset : baseZ;
                 const h = terrainHeight(x, z);
 
                 const uv4 = n * 4;

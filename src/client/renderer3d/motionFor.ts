@@ -214,12 +214,27 @@ export function motionFor(
         const stepDiv = motion === 'recoil' ? 2 : motion === 'command' ? 3 : 2;
         fr = Math.min(count - 1, Math.floor(age / stepDiv));
     } else if (motion === 'march' || motion === 'run' || motion === 'charge' || motion === 'flee' || motion === 'retreat' || motion === 'gallop' || motion === 'crewPush') {
-        // 步幅相位连续，并加入微小的个体错位防止整排机械同步
-        const strideFrames = (u.stride * count) / PACE.strideLength;
+        // 骑兵步幅远大于步兵：小跑 2.2x、冲锋 3.0x，杜绝马腿高频抽搐
+        const strideLen =
+            u.kind === 'cuirassier'
+                ? motion === 'gallop' || motion === 'charge' || motion === 'run' || motion === 'flee'
+                    ? PACE.strideLength * 3.0
+                    : PACE.strideLength * 2.2
+                : PACE.strideLength;
+        const strideFrames = (u.stride * count) / strideLen;
         fr = (Math.max(0, Math.floor(strideFrames)) + tr.jitter) % count;
     } else if (motion === 'load' || motion === 'kneelLoad') {
+        // 通枪管完整装弹周期：前段放枪倒药(0..1) -> 中段循环通条捣实火药(2..6) -> 末段引火收枪(7)
         const age = Math.max(0, tick - u.firedAt - 8);
-        fr = Math.min(count - 1, Math.floor(age / 7));
+        const total = Math.max(40, u.loadedAt - (u.firedAt + 8));
+        const rem = Math.max(0, u.loadedAt - tick);
+        if (count >= 8) {
+            if (age < 12) fr = Math.min(1, Math.floor(age / 6));
+            else if (rem <= 10) fr = count - 1;
+            else fr = 2 + (Math.floor((age - 12) / 6) % (count - 3));
+        } else {
+            fr = Math.min(count - 1, Math.floor((age * count) / total));
+        }
     } else if (motion === 'thrust' || motion === 'slash') {
         fr = Math.max(0, Math.floor((tick - tr.enteredAt + tr.jitter) / 3)) % count;
     } else if (motion === 'crewFire') {

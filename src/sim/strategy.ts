@@ -142,9 +142,9 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company, slotX: number, slotY: nu
     faceToward(u,foe.x-u.x);
     if (d <= reach) {
         u.moving = false; u.vx = u.vy = 0;
-        const canParry = !isMounted(u) && !isArtillery(u) && !isStandard(u) && u.cooldown > 54 && foe.pose === 'thrust' && ((w.tick + u.id) & 15) < 8;
-        u.pose = canParry ? 'parry' : 'thrust';
-        if(w.companies[foe.company].status!=='rout' && w.tick-u.firedAt<30 && w.tick-foe.firedAt<30 && (foe.pose==='thrust' || foe.pose==='parry')){
+        const canParry = !isMounted(u) && !isArtillery(u) && !isStandard(u) && u.cooldown > 54 && (foe.pose === 'thrust' || foe.pose === 'slash') && ((w.tick + u.id) & 15) < 8;
+        u.pose = canParry ? 'parry' : isMounted(u) || u.officer ? 'slash' : 'thrust';
+        if(w.companies[foe.company].status!=='rout' && w.tick-u.firedAt<30 && w.tick-foe.firedAt<30 && (foe.pose==='thrust' || foe.pose==='slash' || foe.pose==='parry')){
             if(foe.foe===u.id && dist(c,w.companies[foe.company])<=120){
                 c.lastMelee=w.tick;c.contactId=foe.company;
                 const other=w.companies[foe.company];other.lastMelee=w.tick;other.contactId=c.id;
@@ -163,7 +163,7 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company, slotX: number, slotY: nu
         if (sd > cap) { moveX = slotX + (sx / sd) * cap; moveY = slotY + (sy / sd) * cap; }
     }
     moveToward(w, u, moveX, moveY, u.speed * 1.15);
-    u.pose = !isMounted(u) && !isArtillery(u) ? 'charge' : 'run';
+    u.pose = isMounted(u) ? 'gallop' : !isArtillery(u) ? 'charge' : 'run';
     return true;
 }
 
@@ -279,7 +279,18 @@ export function advance(w: SimWorld, u: Soldier) {
             if (u.officer && (u.commandUntil === undefined || u.commandUntil < w.tick - 90)) u.commandUntil = w.tick + 18;
         } else if (orderedRetreat) {
             u.pose = 'retreat';
-        } else if (isMounted(u) || intent?.run) {
+        } else if (isMounted(u)) {
+            const moveSp = Math.hypot(u.vx, u.vy);
+            const fastCharge =
+                c.chargePhase === 'gallop' ||
+                c.chargePhase === 'charge' ||
+                c.chargePhase === 'pursue' ||
+                intent?.run ||
+                moveSp >= 165;
+            u.pose = fastCharge ? 'gallop' : 'march';
+        } else if (isArtillery(u)) {
+            u.pose = intent?.run ? 'run' : 'crewPush';
+        } else if (intent?.run) {
             u.pose = 'run';
         } else {
             u.pose = 'march';
@@ -287,17 +298,18 @@ export function advance(w: SimWorld, u: Soldier) {
 
         return;
     }
-    if(u.pose==='march' && w.tick<u.marchUntil && w.tick-u.firedAt>70 && u.fireAt<w.tick)return;
+    if ((u.pose === 'march' || (isMounted(u) && u.pose === 'gallop') || (isArtillery(u) && u.pose === 'crewPush')) && w.tick < u.marchUntil && w.tick - u.firedAt > 70 && u.fireAt < w.tick) return;
     const since = w.tick - u.firedAt;
-    if(u.ammo>=0 && (isLineTroop(u)||isGuard(u)) && (u.loadedAt>w.tick+3 || u.kneelUntil>w.tick)){
+    if (u.ammo >= 0 && (isLineTroop(u) || isGuard(u)) && u.kneelUntil > w.tick) {
         if (since >= 0 && since < 8) u.pose = 'kneelFire';
         else if (u.loadedAt > w.tick) u.pose = 'kneelLoad';
         else if (u.fireAt > w.tick && u.fireAt - w.tick <= 30) u.pose = 'kneelAim';
         else u.pose = 'kneel';
         return;
     }
-    if (isArtillery(u)) u.pose = since < 14 ? 'recoil' : u.cooldown > 30 ? 'load' : 'aim';
+    if (isArtillery(u)) u.pose = since < 14 ? 'crewFire' : u.cooldown > 30 ? 'crewLoad' : 'crewLay';
     else if (u.fireAt > w.tick && u.fireAt - w.tick <= 30) u.pose = (u.presentUntil !== undefined && u.presentUntil > w.tick) ? 'present' : 'aim';
+    else if (!isMounted(u) && !isStandard(u) && u.ammo >= 0 && u.loadedAt > w.tick) u.pose = since >= 0 && since < 8 ? 'fire' : 'load';
     else if (since >= 0 && since < 70 && !isMounted(u) && !isStandard(u)) u.pose = since < 8 ? 'fire' : 'load';
     else u.pose = 'stand';
 }
