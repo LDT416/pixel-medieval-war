@@ -1,3 +1,51 @@
 {
-  "overrides": []
+  "overrides": [
+    "silver_guard.png",
+    "rose_proliferator.png",
+    "reliquary_colossus.png",
+    "ossuary_tendril.png",
+    "deep_one_pack",
+    "shoggoth_titan",
+    "abyssal_tentacle"
+  ],
+  "aliases": {
+    "deep_one_pack": "rose_proliferator",
+    "shoggoth_titan": "reliquary_colossus",
+    "abyssal_tentacle": "ossuary_tendril",
+    "silver_guard": "silver_guard"
+  },
+  "assets": [
+    {
+      "file": "silver_guard.png",
+      "slot": "silver_guard",
+      "width": 256,
+      "height": 256,
+      "nameZh": "帝国祝圣银弹近卫连",
+      "tags": ["La Specola", "裂纹象牙蜡面具", "熏银刺绣", "黄铜圣灯"]
+    },
+    {
+      "file": "rose_proliferator.png",
+      "slot": "deep_one_pack",
+      "width": 256,
+      "height": 256,
+      "nameZh": "圣膏增生兵",
+      "tags": ["La Specola", "骨蔷薇", "暗红横纹肌束", "珠母色筋膜"]
+    },
+    {
+      "file": "reliquary_colossus.png",
+      "slot": "shoggoth_titan",
+      "width": 320,
+      "height": 320,
+      "nameZh": "圣骸轿辇",
+      "tags": ["La Specola", "哥特肋拱", "天鹅绒华盖", "无眼圣像", "祈祷之手"]
+    },
+    {
+      "file": "ossuary_tendril.png",
+      "slot": "abyssal_tentacle",
+      "width": 256,
+      "height": 256,
+      "nameZh": "象牙骨蔷薇荆棘丛",
+      "tags": ["La Specola", "指骨棘拱", "凝血色蔷薇", "圣物金针"]
+    }
+  ]
 }
