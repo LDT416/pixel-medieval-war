@@ -3,7 +3,7 @@ import './client/ui/napoleon-ui.css';
 import './client/campaign/campaign.css';
 import './client/ui/empire-skin.css';
 import { waitForFonts } from './client/ui/fonts';
-import { CampaignMapScreen } from './client/campaign/campaignMap';
+import { createCampaignMapScreen } from './client/campaign/campaignMap3d';
 import { nodeToScenario, type CampaignNode } from './client/campaign/campaignState';
 import { createEldritchInvasionScenario, freshScenario, type Scenario } from './sim/scenario';
 
@@ -88,7 +88,7 @@ async function start() {
     controls: () => void;
   }
 
-  const campaignMap = new CampaignMapScreen({
+  const campaignMap = createCampaignMapScreen({
     onStartCampaignBattle: node => {
       void ensureBattle().then(rt => rt.startCampaignBattle(node));
     },
