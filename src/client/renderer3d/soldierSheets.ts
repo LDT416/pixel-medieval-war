@@ -1,3 +1,4 @@
+import type { LoadingProgress } from '../ui/loadingProgress';
 import * as T from 'three';
 import { bake } from '../spriteBaker';
 import { kinds, type Faction, type Kind } from '../../sim/arenaTypes';
@@ -247,21 +248,35 @@ async function readArt<T>(file: string): Promise<T> {
     return response.json();
 }
 
-async function loadHDManifest(file: string, limit: number): Promise<Sheet> {
+async function loadHDManifest(file: string, limit: number, onProgress?: LoadingProgress): Promise<Sheet> {
     const data = await readArt<Manifest>(file);
+    onProgress?.(0.12, '各团兵籍册已校读');
     const pages = data.pages?.length ? data.pages : [{file: 'regiments.png', width: data.width, height: data.height}];
     if (pages[0].width !== data.width || pages[0].height !== data.height ||
         Math.max(...pages.map(p => p.width)) > limit || pages.reduce((sum,p) => sum+p.height,0) > limit) {
         throw Error('Soldier pages exceed device limits or page zero differs');
     }
-    const images = await Promise.all(pages.map(p => loadImage('./art/soldiers/' + p.file)));
+    let loaded = 0;
+    const images = await Promise.all(pages.map(async p => {
+        const image = await loadImage('./art/soldiers/' + p.file);
+        loaded++;
+        onProgress?.(0.12 + 0.58 * loaded / pages.length, `正在裱装士兵图版 (${loaded}/${pages.length})`);
+        return image;
+    }));
     const { tex, manifest } = combinePages(images, data, limit);
     const result = sheet(tex, manifest, false);
+    onProgress?.(0.8, '士兵图版已拼合');
     const meta = data.hd76Meta;
     if (meta?.faceVariants && meta.transitions) {
+        let extras = 0;
+        const readExtra = async <T>(name: string, label: string) => {
+            const data = await readArt<T>(name);
+            onProgress?.(0.8 + 0.09 * ++extras, label);
+            return data;
+        };
         const [faces, clips] = await Promise.all([
-            readArt<{groups: Record<string, FaceRow[]>}>(meta.faceVariants),
-            readArt<{groups: Record<string, HDClips[]>}>(meta.transitions),
+            readExtra<{groups: Record<string, FaceRow[]>}>(meta.faceVariants, '各团面貌变体已装订'),
+            readExtra<{groups: Record<string, HDClips[]>}>(meta.transitions, '姿态衔接图版已装订'),
         ]);
         result.faceVariants = faces.groups;
         result.transitions = clips.groups;
@@ -269,7 +284,20 @@ async function loadHDManifest(file: string, limit: number): Promise<Sheet> {
     return result;
 }
 
-export function loadSoldiers(limit = 4096) {
+const listeners = new Set<LoadingProgress>();
+let sheetFraction = 0;
+let sheetLabel = '正在调阅兵籍册';
+function reportSheet(fraction: number, label: string) {
+    sheetFraction = Math.max(sheetFraction, fraction);
+    sheetLabel = label;
+    for (const listener of listeners) listener(sheetFraction, label);
+}
+
+export function loadSoldiers(limit = 4096, onProgress?: LoadingProgress) {
+    if (onProgress) {
+        onProgress(sheetFraction, sheetLabel);
+        if (!current) listeners.add(onProgress);
+    }
     if (!shared) {
         shared = (async () => {
             const param = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sprites') : null;
@@ -280,7 +308,7 @@ export function loadSoldiers(limit = 4096) {
             const faces = new URLSearchParams(location.search).get('faces') === '1';
             for (const file of faces ? ['regiments_multiface.json', 'regiments.json'] : ['regiments.json']) {
                 try {
-                    current = await loadHDManifest(file, limit);
+                    current = await loadHDManifest(file, limit, reportSheet);
                     return current;
                 } catch (error) {
                     console.warn(file, error);
@@ -288,7 +316,14 @@ export function loadSoldiers(limit = 4096) {
             }
             current = fallbackSheet();
             return current;
-        })();
+        })().then(result => {
+            reportSheet(1, result.fallback ? '备用兵员图版已就绪' : '各团兵籍与图版已就绪');
+            return result;
+        }).catch(error => {
+            shared = undefined;
+            sheetFraction = 0;
+            throw error;
+        }).finally(() => listeners.clear());
     }
     return shared;
 }

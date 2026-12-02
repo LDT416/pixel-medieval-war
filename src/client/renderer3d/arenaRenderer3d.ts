@@ -1,3 +1,4 @@
+import type { LoadingProgress } from '../ui/loadingProgress';
 import { EldritchVisuals } from './eldritchVisuals';
 import { StrategicLayer } from './strategicLayer';
 import { TacticalOverlay3d } from './tacticalOverlay3d';
@@ -153,7 +154,7 @@ export class ArenaRenderer3d {
         else this.resize();
     }
 
-    private constructor(private canvas: HTMLCanvasElement) {
+    private constructor(private canvas: HTMLCanvasElement, soldierProgress?: LoadingProgress) {
         this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
         this.renderer.shadowMap.enabled = true;
         // r187 folds the former PCFSoftShadowMap into its filtered PCF implementation.
@@ -163,7 +164,7 @@ export class ArenaRenderer3d {
         this.renderer.info.autoReset = false;
         this.lights = new BattlefieldLight(this.scene);
         this.terrain = createTerrain(this.scene);
-        this.standees = new Standees(this.scene, this.renderer.capabilities.maxTextureSize);
+        this.standees = new Standees(this.scene, this.renderer.capabilities.maxTextureSize, soldierProgress);
         this.smoke = new SmokeSystem(this.scene, this.lights);
         this.balls = new T.InstancedMesh(new T.IcosahedronGeometry(.18, 1), new T.MeshStandardMaterial({ color: 0x24282e, metalness: .70, roughness: .32 }), 320);
         this.strategy = new StrategicLayer(this.scene);
@@ -177,13 +178,21 @@ export class ArenaRenderer3d {
         new ResizeObserver(() => this.resize()).observe(canvas);
     }
 
-    static async create(canvas: HTMLCanvasElement) {
-        const arena = new ArenaRenderer3d(canvas);
-        [arena.gore] = await Promise.all([
-            GoreSystem.create(arena.scene, arena.lights),
-            arena.terrain.load(),
-            arena.standees.ready,
-            arena.smoke.ready,
+    static async create(canvas: HTMLCanvasElement, onProgress?: LoadingProgress) {
+        const tasks = { terrain: 0, soldiers: 0, smoke: 0, gore: 0 };
+        function update(task: keyof typeof tasks, fraction: number, label: string) {
+            tasks[task] = Math.max(tasks[task], fraction);
+            onProgress?.(tasks.terrain * 0.25 + tasks.soldiers * 0.40 + tasks.smoke * 0.20 + tasks.gore * 0.15, label);
+        }
+        const arena = new ArenaRenderer3d(canvas, (f, msg) => update('soldiers', f * 0.98, msg));
+        await Promise.all([
+            arena.terrain.load((f, msg) => update('terrain', f, msg)),
+            arena.standees.ready.then(() => update('soldiers', 1, '各团旗号与军服已核验')),
+            arena.smoke.ready.then(() => update('smoke', 1, '黑火药烟幕图版已就绪')),
+            GoreSystem.create(arena.scene, arena.lights).then(gore => {
+                arena.gore = gore;
+                update('gore', 1, '战场伤亡图版已就绪');
+            }),
         ]);
         return arena;
     }

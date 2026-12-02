@@ -1,3 +1,4 @@
+import type { LoadingProgress } from '../ui/loadingProgress';
 import * as T from 'three';
 import { treesFor } from '../../sim/sceneryLayout';
 import { layout, WIDTH, HEIGHT, onRoad, riverAt } from '../../sim/maps';
@@ -108,7 +109,8 @@ class SceneryVistaBatch {
 
     constructor(private scene: T.Scene, private wind: { value: number }) {}
 
-    async load() {
+    async load(onProgress?: LoadingProgress) {
+        let count = 0;
         const loader = new T.TextureLoader();
         const loadedImages = await Promise.all(
             ART.map(async name => {
@@ -118,6 +120,9 @@ class SceneryVistaBatch {
                     return { name, img, t };
                 } catch {
                     return null;
+                } finally {
+                    count++;
+                    onProgress?.(0.85 * count / ART.length, `正在校绘地物图层 (${count}/${ART.length})`);
                 }
             }),
         );
@@ -509,8 +514,8 @@ export class Scenery {
         this.vista = new SceneryVistaBatch(scene, wind);
     }
 
-    async load() {
-        await this.vista.load();
+    async load(onProgress?: LoadingProgress) {
+        await this.vista.load(onProgress);
     }
 
     rebuild() {
