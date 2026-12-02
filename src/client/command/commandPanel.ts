@@ -1,5 +1,5 @@
 import type {ArenaRenderer3d} from '../renderer3d/arenaRenderer3d';
-import {artPath,portraitKey} from '../artLoader';
+import {unitPortraitUrl} from '../portraits';
 import type {Footprint,UnitView} from '../../sim/formationSnapshot';
 import type {Command} from '../../sim/commands';
 import type {Faction,Formation} from '../../sim/arenaTypes';
@@ -65,7 +65,7 @@ export class CommandPanel{
         const order=['line_infantry','guard_grenadier','cuirassier','field_cannon','bannerman'];
         for(const u of units.filter(u=>u.faction===this.side).sort((a,b)=>Number(a.staff)-Number(b.staff)||order.indexOf(a.kind)-order.indexOf(b.kind)||a.id-b.id)){
             let b=this.cards.get(u.key);
-            if(!b){b=document.createElement('button');b.dataset.unit=u.key;b.innerHTML='<img alt=""><span></span><em></em><i></i><i></i><i class="ammo-meter"></i><sup></sup>';b.querySelector('img')!.src=artPath(u.variant?'portrait_'+({voltigeur:'rifleman',rifles:'rifleman',horse_battery:'horse_artillery',hussar:'hussar',howitzer:'howitzer',lancer:'lancer'}[u.variant]):portraitKey(u.kind,u.faction));b.onmouseenter=()=>{this.hovered=u.key;this.draw();};b.onmouseleave=()=>{this.hovered='';this.draw();};b.onclick=e=>{this.inspect=u.key;this.select([u],e.shiftKey,e.ctrlKey);};b.ondblclick=()=>{const v=this.units.find(v=>v.key===u.key);if(v)this.arena.focus(v.x,v.y,140);};
+            if(!b){b=document.createElement('button');b.dataset.unit=u.key;b.innerHTML='<img alt=""><span></span><em></em><i></i><i></i><i class="ammo-meter"></i><sup></sup>';b.querySelector('img')!.src=unitPortraitUrl(u.kind,u.faction,u.variant);b.onmouseenter=()=>{this.hovered=u.key;this.draw();};b.onmouseleave=()=>{this.hovered='';this.draw();};b.onclick=e=>{this.inspect=u.key;this.select([u],e.shiftKey,e.ctrlKey);};b.ondblclick=()=>{const v=this.units.find(v=>v.key===u.key);if(v)this.arena.focus(v.x,v.y,140);};
                 this.bar.querySelector('section')!.append(b);this.cards.set(u.key,b);}
             b.querySelector('span')!.textContent=u.name;b.querySelector('em')!.textContent=u.alive+'/'+u.peak+' · '+u.status+' · 弹 '+u.ammo;
             b.querySelector('sup')!.textContent=[...this.groups].filter(([,keys])=>keys.includes(u.key)).map(([id])=>id).join(' ');
@@ -79,7 +79,7 @@ export class CommandPanel{
         for(const [key,card] of this.cards)if(!units.some(u=>u.key===key&&u.faction===this.side)){card.remove();this.cards.delete(key);this.selected.delete(key);}
         const v=units.find(u=>u.key===this.inspect);
         this.details.hidden=!v;
-        if(v){this.details.querySelector('img')!.src=this.cards.get(v.key)?.querySelector('img')?.src??artPath(portraitKey(v.kind,v.faction));this.details.querySelector('b')!.textContent=(v.faction?'反法同盟':'法兰西帝国')+' · '+v.name;
+        if(v){this.details.querySelector('img')!.src=this.cards.get(v.key)?.querySelector('img')?.src??unitPortraitUrl(v.kind,v.faction,v.variant);this.details.querySelector('b')!.textContent=(v.faction?'反法同盟':'法兰西帝国')+' · '+v.name;
             this.details.querySelector('meter')!.value=100*v.morale/Math.max(1,v.maxMorale);this.details.querySelector('p')!.textContent=v.status+'　'+({line:'横队',square:'方阵',column:'纵队',skirmish:'散兵',diamond:'菱形',staff:'参谋',battery:'炮列'} as Record<string,string>)[v.formation]+'　兵力 '+v.alive+'/'+v.peak+'　士气 '+Math.round(v.morale)+'/'+Math.round(v.maxMorale)+'　弹药 '+v.ammo+'/'+v.maxAmmo+'　疲劳 '+Math.round(v.fatigue*100)+'%　击败 '+v.kills+'　'+(v.firing?'自主射击':'停止射击')+'　'+(v.underFire?'正在受击':'');}
         this.bar.querySelector('nav')!.hidden=!this.current().length;
         for(const b of this.bar.querySelectorAll<HTMLButtonElement>('[data-action]')){

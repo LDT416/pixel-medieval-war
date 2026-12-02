@@ -1,10 +1,11 @@
-import type { Faction, Structure } from '../sim/types';
-import { bastionOffsets } from '../sim/maps';
+import { battlefieldLandmarks, type Faction, type Structure, type StructureType } from '../sim/types';
 import { artwork } from './artLoader';
 import { banner } from './banners';
 
 const paved = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 const bridges = new Map<number, HTMLCanvasElement>();
+const landmarks = new Set<StructureType>(battlefieldLandmarks);
+const bastionGunPositions = [[155, -115], [155, 112], [-145, -112], [-145, 110]] as const;
 
 // Keep the supplied stone arch as the near face. Continue its parapet behind
 // a walkable cobblestone deck as wide as the formations' simulation footprint.
@@ -132,6 +133,12 @@ export function drawStructure(ctx: CanvasRenderingContext2D, s: Structure, _tick
     } else if (s.type === 'barracks') {
         width = 300;
         height = 240;
+    } else if (landmarks.has(s.type)) {
+        base = s.type === 'chevaux_de_frise' ? .68 : .76;
+        ctx.fillStyle = '#24322030';
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y + height * (1 - base) * .55, width * .4, height * .075, 0, 0, 2 * Math.PI);
+        ctx.fill();
     } else if (s.type === 'windmill' || s.type === 'church' || s.type === 'ruins' || s.type === 'haystack' || s.type === 'tents') {
         base = .76;
         const sw = Math.round(width * .72), sh = Math.max(8, Math.round(height * .16));
@@ -155,13 +162,12 @@ export function drawStructure(ctx: CanvasRenderingContext2D, s: Structure, _tick
 export function drawFortCannons(ctx: CanvasRenderingContext2D, fort: Structure, tick: number) {
     if (fort.type !== 'keep' || fort.faction === -1 || fort.hp <= 0) return;
     const f = fort.faction as Faction;
-    const offsets = bastionOffsets(f);
     const defaultDx = f === 0 ? 1 : -1;
     const coat = f === 0 ? '#325a96' : '#b23b32';
     ctx.imageSmoothingEnabled = false;
-    for (let i = 0; i < offsets.length; i++) {
-        const cx = Math.round(fort.x + offsets[i].x);
-        const cy = Math.round(fort.y + offsets[i].y);
+    for (const [i, [x, y]] of bastionGunPositions.entries()) {
+        const cx = Math.round(fort.x + x * defaultDx);
+        const cy = Math.round(fort.y + y);
         const aim = fort.cannonAim?.[i];
         const dx = aim ? aim.x : defaultDx;
         const dy = aim ? aim.y : 0;

@@ -1,7 +1,6 @@
 import { FONT_LATIN_DISPLAY } from './fonts';
-import type { Faction, Kind } from '../../sim/arenaTypes';
-import type { Variant } from '../../sim/units/roster';
-import { artPath, portraitKey } from '../artLoader';
+import type { Faction } from '../../sim/arenaTypes';
+export { unitPortraitUrl } from '../portraits';
 
 const SVG_GLYPHS = {
   // ── 拿破仑时代矢量军标（彻底消灭“一横队/目纵队/口方阵”） ──
@@ -93,24 +92,4 @@ export const LAUREL_CREST_SVG = `<svg class="crest-svg" viewBox="0 0 64 60" aria
 
 export function flagBadge(faction: Faction | number): string {
   return `<i aria-hidden="true" class="flag ${faction ? 'british' : 'french'}"></i>`;
-}
-
-import {getEldritchUnitSpec,type EldritchKey} from '../../sim/eldritch/eldritchUnits';
-import {eldritchArt} from '../renderer3d/eldritchArt';
-
-const VARIANT_PORTRAITS: Record<string, string> = {
-  voltigeur: 'portrait_rifleman',
-  rifles: 'portrait_rifleman',
-  horse_battery: 'portrait_horse_artillery',
-  howitzer: 'portrait_howitzer',
-  hussar: 'portrait_hussar',
-  lancer: 'portrait_lancer',
-};
-
-export function unitPortraitUrl(kind: Kind, faction: Faction, variant: Variant | null): string {
-  if(getEldritchUnitSpec(variant))return eldritchArt(variant as EldritchKey).portrait;
-  if (variant && VARIANT_PORTRAITS[variant]) {
-    return artPath(VARIANT_PORTRAITS[variant]);
-  }
-  return artPath(portraitKey(kind, faction));
 }

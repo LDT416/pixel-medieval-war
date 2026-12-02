@@ -97,7 +97,7 @@
       "formationChangeTicks": 44,
       "squareTicks": 46,
       "paceMult": 1.025,
-      "portraitKey": "portrait_rifleman",
+      "portraitKey": "portrait_voltigeur",
       "entityScale": {
         "scaleTier": "human",
         "footprintRadius": 4.5,
@@ -1009,7 +1009,7 @@
         "formationChangeTicks": 55,
         "squareTicks": 36,
         "paceMult": 1,
-        "portraitKey": "portrait_guard_grenadier",
+        "portraitKey": "portrait_silver_guard",
         "entityScale": {
           "scaleTier": "human",
           "footprintRadius": 4.5,

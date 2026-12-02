@@ -1,11 +1,12 @@
 import * as T from 'three';
+import { battlefieldLandmarks } from '../../sim/types';
 import { treesFor } from '../../sim/sceneryLayout';
 import { layout, WIDTH, HEIGHT, onRoad, riverAt } from '../../sim/maps';
 import { Rng } from '../../sim/rng';
 import { toX, toZ, SCALE, terrainHeight } from './terrain3d';
 import { attribute, upload } from './spriteAtlas';
 
-const ART = ['farmhouse', 'oak', 'beech', 'spruce', 'bush', 'haystack', 'hedge', 'windmill', 'church'] as const;
+const ART = ['farmhouse', 'oak', 'beech', 'spruce', 'bush', 'haystack', 'hedge', 'windmill', 'church', ...battlefieldLandmarks] as const;
 type Art = typeof ART[number];
 
 const TREE_SPECIES = new Set<Art>(['oak', 'beech', 'spruce']);
@@ -124,15 +125,15 @@ class SceneryVistaBatch {
         const valid = loadedImages.filter((x): x is NonNullable<typeof x> => x !== null);
         if (!valid.length) return;
 
-        // 打包到 3x3（每格 340px，共 1024x1024）像素图集
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 1024;
         const ctx = canvas.getContext('2d')!;
         ctx.imageSmoothingEnabled = false;
-        const cell = 340;
+        const cols = Math.ceil(Math.sqrt(valid.length));
+        const cell = Math.floor(canvas.width / cols);
         valid.forEach((entry, idx) => {
-            const col = idx % 3;
-            const row = Math.floor(idx / 3);
+            const col = idx % cols;
+            const row = Math.floor(idx / cols);
             const cx = col * cell + 4;
             const cy = row * cell + 4;
             const maxW = cell - 8;
