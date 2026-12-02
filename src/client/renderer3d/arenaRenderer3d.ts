@@ -3,7 +3,7 @@ import { EldritchVisuals } from './eldritchVisuals';
 import { StrategicLayer } from './strategicLayer';
 import { TacticalOverlay3d } from './tacticalOverlay3d';
 import { CameraGestures, groundOffset, viewElevation } from './cameraGestures';
-import { WIDTH, HEIGHT } from '../../sim/maps';
+import { WIDTH, HEIGHT, layout } from '../../sim/maps';
 import * as T from 'three';
 import type { SimWorld } from '../../sim/world';
 import { Tracers3d } from './tracers3d';
@@ -228,11 +228,14 @@ export class ArenaRenderer3d {
     }
 
     panTo(x: number, z: number) {
-        this.goal.set(T.MathUtils.clamp(x, -WIDTH * SCALE / 2, WIDTH * SCALE / 2), 0, T.MathUtils.clamp(z, -HEIGHT * SCALE / 2, HEIGHT * SCALE / 2));
+        const halfW = (WIDTH * SCALE) / 2;
+        const halfH = (HEIGHT * SCALE) / 2;
+        this.goal.set(T.MathUtils.clamp(x, -halfW, halfW), 0, T.MathUtils.clamp(z, -halfH, halfH));
     }
 
     private limitZoom(d: number) {
-        const full = Math.max(1050, WIDTH * SCALE * 2.65 / this.camera.aspect, HEIGHT * SCALE * 1.9);
+        const aspect = Math.max(0.4, this.camera.aspect || 1);
+        const full = Math.max(920, (WIDTH * SCALE * 2.65) / aspect, HEIGHT * SCALE * 2.05);
         return T.MathUtils.clamp(d, 28, full);
     }
 
@@ -261,12 +264,12 @@ export class ArenaRenderer3d {
         }
     }
 
-    reset() {
+    reset(targetLayout = layout) {
         this.eldritch?.reset();
         this.dread = 0;
         this.yaw = 0;
         this.held.clear();
-        this.terrain.rebuild();
+        this.terrain.rebuild(targetLayout);
         this.rebuildEdges();
         this.emplacements.reset();
         this.gore.reset();
@@ -276,6 +279,9 @@ export class ArenaRenderer3d {
         this.lights.reset();
         this.balls.count = 0;
         this.panTo(0, 0);
+        this.target.copy(this.goal);
+        this.desired = this.limitZoom(this.desired);
+        this.distance = this.limitZoom(this.distance);
     }
 
     advanceEffects(w: SimWorld, dt: number) { this.gore.update(dt); this.smoke.update(w.ended ? [] : w.units, dt); }

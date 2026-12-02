@@ -1,7 +1,7 @@
 import {artillery as isArtillery} from './units/abilities';
 import type {Soldier,Company} from './arenaTypes';
 import type {SimWorld} from './world';
-import type {Layout} from './maps';
+import {clampToPlayable,isImpassable,type Layout} from './maps';
 import {treesFor} from './sceneryLayout';
 
 const CELL=40,MAX_PUSH=1.5;
@@ -44,31 +44,86 @@ export class Crowd {
     private occupiedByUnit:boolean[]=[];
     private restCheckedAt:number[]=[];
     private nearWall:Uint8Array=new Uint8Array();
+    private hasImpassable=false;
+    private hasLandmarksOrWalls=false;
     reset(l:Layout){
         this.layout=l;this.columns=Math.ceil(l.width/CELL)+2+2*ENTRY_COLUMNS;
         this.changed=new Float64Array(this.columns*(Math.ceil(l.height/CELL)+2));
         this.nearWall=new Uint8Array(this.changed.length);this.clock=0;
+        this.hasImpassable=false;this.hasLandmarksOrWalls=false;
         this.fixedAt=[];this.fixedGoalX=[];this.fixedGoalY=[];this.fixedLimit=[];this.blockers=[];
         this.bodyVersion=[];this.solvedAt=[];this.witnessMask=[];
         this.bodyHeadingX=[];this.bodyHeadingY=[];this.occupiedByUnit=[];this.restCheckedAt=[];
         this.slide=[];this.bins=new Array(this.changed.length);this.diagnostics=new Array(this.changed.length);
         this.occupied=[];this.lastX=[];this.lastY=[];this.scenery=new Array(this.changed.length);this.nearby.length=0;
+        const maxCells=this.changed.length;
         const add=(o:Obstacle)=>{
             for(let j=Math.floor((o.y-o.halfY-14)/CELL);j<=Math.floor((o.y+o.halfY+14)/CELL);j++)
                 for(let i=Math.floor((o.x-o.halfX-14)/CELL);i<=Math.floor((o.x+o.halfX+14)/CELL);i++){
-                    const key=j*this.columns+i+ENTRY_COLUMNS,list=this.scenery[key];
+                    const key=j*this.columns+i+ENTRY_COLUMNS;
+                    if(key<0||key>=maxCells)continue;
+                    const list=this.scenery[key];
                     if(list)list.push(o);else this.scenery[key]=[o];
-                    for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++)this.nearWall[key+dj*this.columns+di]=1;
+                    for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){
+                        const nk=key+dj*this.columns+di;
+                        if(nk>=0&&nk<maxCells)this.nearWall[nk]=1;
+                    }
                 }
         };
         for(const t of treesFor(l))add({x:t.x,y:t.y,halfX:6.8*t.size,halfY:6.8*t.size,round:true});
         for(const f of l.farms){
+            if(l.landmarks.length&&l.landmarks.some(lm=>lm.blocking&&Math.hypot(lm.x-f.x,lm.y-f.y)<Math.max(120,(lm.radius??68)+32)))continue;
             const s=f.w/9.5,dir=l.ridgeOwner===0?-1:1;
             const rect=(x:number,y:number,w:number,h:number)=>add({x:f.x+x*dir*s,y:f.y+y*dir*s,halfX:w*s/2,halfY:h*s/2,round:false});
             rect(2.85,.95,2.45,2.6);rect(-.1,-2.35,3.05,1.65);
             for(const y of [-3.4,3.4])rect(0,y,9.35,.25);
             rect(4.62,0,.24,6.9);
             for(const y of [-2.18,2.18])rect(-4.62,y,.25,2.55);
+        }
+        if(l.landmarks.length){
+            for(const lm of l.landmarks){
+                if(!lm.blocking)continue;
+                this.hasLandmarksOrWalls=true;
+                const r=lm.radius??68;
+                add({x:lm.x,y:lm.y,halfX:r,halfY:r,round:true});
+            }
+        }
+        if(l.walls.length){
+            this.hasLandmarksOrWalls=true;
+            for(const wall of l.walls){
+                const len=Math.hypot(wall.x2-wall.x1,wall.y2-wall.y1);
+                const halfT=(wall.thickness??14)*.5;
+                const step=Math.max(20,halfT*2);
+                const count=Math.max(1,Math.ceil(len/step));
+                for(let i=0;i<count;i++){
+                    const t=(i+.5)/count;
+                    add({x:wall.x1+(wall.x2-wall.x1)*t,y:wall.y1+(wall.y2-wall.y1)*t,halfX:halfT,halfY:halfT,round:true});
+                }
+            }
+        }
+        if(l.zones.length){
+            const maxRow=Math.ceil(l.height/CELL)+1;
+            for(const z of l.zones){
+                if(!z.impassable||!z.points.length)continue;
+                this.hasImpassable=true;
+                let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+                if(z.bbox){({minX,minY,maxX,maxY}=z.bbox);}
+                else for(const p of z.points){
+                    if(p.x<minX)minX=p.x;if(p.y<minY)minY=p.y;
+                    if(p.x>maxX)maxX=p.x;if(p.y>maxY)maxY=p.y;
+                }
+                const r0=Math.max(0,Math.floor((minY-80)/CELL));
+                const r1=Math.min(maxRow,Math.floor((maxY+80)/CELL));
+                const c0=Math.max(-ENTRY_COLUMNS,Math.floor((minX-80)/CELL));
+                const c1=Math.min(this.columns-ENTRY_COLUMNS-1,Math.floor((maxX+80)/CELL));
+                for(let row=r0;row<=r1;row++){
+                    const base=row*this.columns+ENTRY_COLUMNS;
+                    for(let col=c0;col<=c1;col++){
+                        const idx=base+col;
+                        if(idx>=0&&idx<maxCells)this.nearWall[idx]=1;
+                    }
+                }
+            }
         }
     }
     private key(x:number,y:number){return Math.floor(y/CELL)*this.columns+Math.floor(x/CELL)+ENTRY_COLUMNS;}
@@ -78,8 +133,10 @@ export class Crowd {
             cells[start]=version;cells[start+1]=version;cells[start+2]=version;
         }
     }
-    private walls(u:Soldier,c:Company){
-        const walls=this.scenery[this.key(u.x,u.y)];if(!walls)return;
+    private resolveScenery(u:Soldier,c:Company){
+        const walls=this.scenery[this.key(u.x,u.y)];
+        if(!walls)return false;
+        let moved=false;
         for(const o of walls){
             const dx=u.x-o.x,dy=u.y-o.y;
             let nx=dx,ny=dy,depth=0;
@@ -92,7 +149,17 @@ export class Crowd {
             }
             const d=Math.hypot(nx,ny);if(!d){nx=1;ny=0;}else{nx/=d;ny/=d;}
             const overlap=extent(u,c,nx,ny)+(o.round?o.halfX:0)+(depth>0?depth:-d);
-            if(overlap>0){u.x+=nx*overlap;u.y+=ny*overlap;}
+            if(overlap>0){u.x+=nx*overlap;u.y+=ny*overlap;moved=true;}
+        }
+        return moved;
+    }
+    private walls(u:Soldier,c:Company){
+        const moved=this.resolveScenery(u,c);
+        if(this.hasLandmarksOrWalls&&moved)this.resolveScenery(u,c);
+        if(this.hasImpassable&&isImpassable(u.x,u.y,this.layout)){
+            const safe=clampToPlayable(u.x,u.y,this.layout,24);
+            u.x=safe.x;u.y=safe.y;
+            if(this.hasLandmarksOrWalls)this.resolveScenery(u,c);
         }
     }
     private fill(w:SimWorld){

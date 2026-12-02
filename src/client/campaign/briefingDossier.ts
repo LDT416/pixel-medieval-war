@@ -1,3 +1,4 @@
+import { getMapPresetMeta } from '../../sim/mapPresets';
 import {
   KIND_LABEL,
   TIME_LABEL,
@@ -47,6 +48,20 @@ export class BriefingDossier {
       title: '反法同盟前线指挥官',
       portrait: 'campaign/art/portraits/commander_gb_01.webp',
     };
+
+    const mapMeta = getMapPresetMeta(node.scenario.map);
+    const routeTagText =
+      mapMeta.routeTag === 'Route B 精绘'
+        ? '精绘'
+        : mapMeta.routeTag === 'Route A 程序'
+          ? '异形'
+          : '经典';
+    const routeTagCls =
+      mapMeta.routeTag === 'Route B 精绘'
+        ? 'route-b'
+        : mapMeta.routeTag === 'Route A 程序'
+          ? 'route-a'
+          : 'classic';
 
     const statusBadge =
       status === 'conquered'
@@ -123,11 +138,19 @@ export class BriefingDossier {
               <dt>展开方式</dt>
               <dd>${node.scenario.historicalEntry ? '纵队入场' : '前哨接敌'}</dd>
             </div>
+            <div class="dossier-spec-terrain">
+              <dt>战区地貌</dt>
+              <dd>
+                <span class="dossier-terrain-name">${mapMeta.shortName}</span>
+                <span class="dossier-route-tag ${routeTagCls}">${routeTagText}</span>
+              </dd>
+            </div>
           </dl>
 
           <section class="dossier-brief-box">
             <div class="dossier-brief-label">统帅部密令 · ORDRE DU JOUR</div>
             <p class="dossier-brief-text">${node.brief}</p>
+            <p class="dossier-tactic-note dossier-terrain-hint"><b>地形战术提示：</b>${mapMeta.tacticalHint}</p>
             ${siegeNote}
           </section>
 

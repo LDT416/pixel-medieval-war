@@ -7,7 +7,7 @@ import type { LoadingProgress } from './client/ui/loadingProgress';
 import { waitForFonts } from './client/ui/fonts';
 import { createCampaignMapScreen } from './client/campaign/campaignMap3d';
 import { nodeToScenario, type CampaignNode } from './client/campaign/campaignState';
-import { createEldritchInvasionScenario, freshScenario, type Scenario } from './sim/scenario';
+import { createEldritchInvasionScenario, createSandboxPreset, freshScenario, type Scenario } from './sim/scenario';
 
 import { CommandController, type UnitOrder } from './client/command/commandController';
 import { UnitDock } from './client/command/unitDock';
@@ -21,7 +21,8 @@ import { TacticalMiniMap } from './client/tacticalMiniMap';
 import { BattleSound } from './client/battleSound';
 import { simulationScales, TICKS, type Faction, type News, type Scale } from './sim/arenaTypes';
 import type { UnitView } from './sim/formationSnapshot';
-import { setLayout } from './sim/maps';
+import { setLayout, type MapPresetId } from './sim/maps';
+import { MAP_PRESET_IDS, getMapPresetMeta } from './sim/mapPresets';
 import { SimWorld } from './sim/world';
 
 const PURSE_KEY = 'napoleon-1815-purse';
@@ -76,10 +77,34 @@ async function start() {
   const noticeEl = document.getElementById('notice')!;
   noticeEl.hidden = true;
   const params = new URLSearchParams(location.search);
+  const rawMap = params.get('map');
+  const urlMap = rawMap && (MAP_PRESET_IDS as readonly string[]).includes(rawMap) ? (rawMap as MapPresetId) : null;
+  const rawMode = params.get('mode');
+  const urlMode =
+    rawMode === 'command' || rawMode === 'spectator' || rawMode === 'sandbox'
+      ? (rawMode as Scenario['mode'])
+      : null;
+  const validLights: readonly string[] = ['auto', ...lightings, ...experimentalLightings];
+  const rawLight = params.get('light');
+  const urlLight = rawLight && validLights.includes(rawLight) ? (rawLight as Scenario['light']) : null;
+  const rawWeather = params.get('weather');
+  const urlWeather =
+    rawWeather === 'random' || rawWeather === 'clear' || rawWeather === 'rain' || rawWeather === 'fog'
+      ? (rawWeather as Scenario['weather'])
+      : null;
+  const rawTime = params.get('time');
+  const urlTime =
+    rawTime === 'morning' || rawTime === 'noon' || rawTime === 'evening'
+      ? (rawTime as NonNullable<Scenario['time']>)
+      : null;
+  const directBattleLaunch = params.get('view') !== 'campaign' && (!!urlMap || !!urlMode);
+
   loadingScreen.begin({
-    kind: 'startup', contextKey: 'startup', heading: '法兰西帝国 · 战略档案馆',
-    subheading: 'MDCCCXV · 一八一五年百日王朝战史卷宗',
-    minDurationMs: params.get('skipIntro') === '1' ? 0 : 1200,
+    kind: directBattleLaunch ? 'battle' : 'startup',
+    contextKey: urlMap ?? (directBattleLaunch ? (urlMode ?? 'command') : 'startup'),
+    heading: urlMap ? getMapPresetMeta(urlMap).name : '法兰西帝国 · 战略档案馆',
+    subheading: urlMap ? getMapPresetMeta(urlMap).summary : 'MDCCCXV · 一八一五年百日王朝战史卷宗',
+    minDurationMs: params.get('skipIntro') === '1' || directBattleLaunch ? 0 : 1200,
   });
   installViewportInputShield();
   loadingScreen.setProgress(0, '正在校订档案馆字样…');
@@ -92,6 +117,13 @@ async function start() {
 
   interface BattleRuntime {
     startCampaignBattle: (node: CampaignNode) => () => void;
+    startDirectMap: (opts: {
+      map: MapPresetId | null;
+      mode: Scenario['mode'] | null;
+      weather: Scenario['weather'] | null;
+      time: NonNullable<Scenario['time']> | null;
+      light: Scenario['light'] | null;
+    }) => void;
     openMode: (mode: Scenario['mode'] | 'menu' | 'settings') => void;
     startEldritch: () => () => void;
     resumeBattle: () => void;
@@ -150,9 +182,27 @@ async function start() {
     onReplayLast: () => void runWithBattleLoading({ contextKey: 'default', heading: '重展会战卷宗' }, rt => rt.replayLast()),
   });
 
-  await withLoadDeadline(report => campaignMap.openFromStartup(report),
-    (f, msg) => loadingScreen.setProgress(0.18 + f * 0.80, msg));
-  await loadingScreen.finish();
+  if (directBattleLaunch) {
+    loadingScreen.setProgress(0.22, '正在展开三维沙盘…');
+    const rt = await withLoadDeadline(ensureBattle,
+      (f, msg) => loadingScreen.setProgress(0.22 + f * 0.68, msg));
+    loadingScreen.setProgress(0.92, '正在核定战区地貌与天候…');
+    rt.startDirectMap({
+      map: urlMap,
+      mode: urlMode,
+      weather: urlWeather,
+      time: urlTime,
+      light: urlLight,
+    });
+    loadingScreen.setProgress(0.97, '正在绘制沙盘首帧…');
+    rt.present();
+    loadingScreen.setProgress(1, '三维沙盘已就绪');
+    await loadingScreen.finish();
+  } else {
+    await withLoadDeadline(report => campaignMap.openFromStartup(report),
+      (f, msg) => loadingScreen.setProgress(0.18 + f * 0.80, msg));
+    await loadingScreen.finish();
+  }
 
   function ensureBattle(onProgress?: LoadingProgress): Promise<BattleRuntime> {
     if (battleRt) {
@@ -714,6 +764,9 @@ async function start() {
       winner: world.winner,
       ended: world.ended,
       seed: world.seed,
+      map: world.layout.preset,
+      biome: world.layout.biome,
+      title: world.layout.title,
       weather: world.weather,
       scale: world.scale,
       lighting: arena.lighting,
@@ -726,6 +779,33 @@ async function start() {
     setScale,
     setLighting,
     setSpeed,
+    setMap: (preset: MapPresetId, seed?: number) => {
+      if (!(MAP_PRESET_IDS as readonly string[]).includes(preset)) return null;
+      const meta = getMapPresetMeta(preset);
+      activeCampaignNode = null;
+      if (scenario.mode === 'sandbox' && sandboxEditor.isOpen) {
+        scenario.map = preset;
+      } else {
+        if (scenario.mode === 'spectator') {
+          scenario = freshScenario('command');
+          scenario.historicalEntry = false;
+        }
+        scenario.map = preset;
+        scenario.weather = meta.defaultWeather;
+        scenario.time = meta.defaultTime;
+        scenario.light = meta.defaultLight;
+        scenario.orders = [];
+      }
+      campaignMap.close();
+      menu.close();
+      reset(world.scale, seed ?? world.seed);
+      hud.hideIntel();
+      const url = new URL(location.href);
+      url.searchParams.set('map', preset);
+      history.replaceState(null, '', url);
+      controls();
+      return { map: world.layout.preset, title: world.layout.title, biome: world.layout.biome, seed: world.seed };
+    },
     restart: () => reset(world.scale, newSeed()),
     replay: (seed: number) => reset(world.scale, seed),
     startBattle: () => placeBet(-1, 0),
@@ -893,6 +973,34 @@ async function start() {
       scenario = nodeToScenario(node);
       reset(resolveSimScale(node.scenario.scale), node.scenario.seed);
       return prepareBattleLaunch();
+    },
+    startDirectMap: opts => {
+      activeCampaignNode = null;
+      scenario = freshScenario(opts.mode ?? (opts.map ? 'command' : 'spectator'));
+      if (scenario.mode === 'sandbox') {
+        scenario.placements = createSandboxPreset('combined');
+      }
+      if (opts.map) {
+        const meta = getMapPresetMeta(opts.map);
+        scenario.map = opts.map;
+        scenario.weather = opts.weather ?? meta.defaultWeather;
+        scenario.time = opts.time ?? meta.defaultTime;
+        scenario.light = opts.light ?? meta.defaultLight;
+        if (scenario.mode === 'command') scenario.historicalEntry = false;
+      } else {
+        if (opts.weather) scenario.weather = opts.weather;
+        if (opts.time) scenario.time = opts.time;
+        if (opts.light) scenario.light = opts.light;
+      }
+      reset(arena.mobileMode ? 1200 : 2400, world.seed);
+      if (opts.mode === 'sandbox') {
+        openSandbox({ scenario: structuredClone(scenario), seed: world.seed });
+      } else if (opts.map) {
+        hud.hideIntel();
+        controls();
+      } else if (opts.mode === 'command') {
+        openMode('command');
+      }
     },
     openMode: mode => {
       activeCampaignNode = null;

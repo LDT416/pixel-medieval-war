@@ -220,7 +220,7 @@ input:focus-visible {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: var(--z-labels);
+  z-index: 2;
 }
 
 #labels > span {
@@ -689,10 +689,11 @@ body.sandbox-editing #hud .headline {
   font-weight: 700;
 }
 
-.controls-bar .square-btn[aria-pressed="true"] {
-  background: linear-gradient(180deg, #e5c682, #bfa065);
-  color: #161e1c;
-  border-color: var(--brass-bright);
+.controls-bar .square-btn[aria-pressed="true"],
+body .controls-bar .square-btn[aria-pressed="true"] {
+  background: linear-gradient(180deg, #e5c682, #bfa065) !important;
+  color: #161e1c !important;
+  border-color: var(--brass-bright) !important;
   box-shadow: 0 0 12px var(--brass-glow);
 }
 
@@ -1430,11 +1431,13 @@ body:has(.tactical-map.collapsed) .zoom-panel {
   border-color: var(--coalition-bright);
 }
 
-.sandbox-topbar {
+.sandbox-topbar,
+.sb-topbar {
   position: absolute;
   top: 8px;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 2;
   width: fit-content;
   max-width: calc(100vw - 20px);
   min-height: 44px;
@@ -1445,9 +1448,11 @@ body:has(.tactical-map.collapsed) .zoom-panel {
   justify-content: center;
   flex-wrap: wrap;
   gap: 5px;
+  scrollbar-width: none;
 }
 
-.sandbox-topbar::-webkit-scrollbar {
+.sandbox-topbar::-webkit-scrollbar,
+.sb-topbar::-webkit-scrollbar {
   display: none;
 }
 
@@ -1532,6 +1537,7 @@ body:has(.tactical-map.collapsed) .zoom-panel {
 
 .sb-preset-select {
   height: 28px;
+  max-width: 138px;
   padding: 0 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--brass-border-soft);
@@ -1539,6 +1545,9 @@ body:has(.tactical-map.collapsed) .zoom-panel {
   color: var(--ink-text);
   font: inherit;
   font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -1578,10 +1587,12 @@ body:has(.tactical-map.collapsed) .zoom-panel {
 }
 
 /* 左侧可收折 236px 羊皮纸兵种抽屉 */
-.sandbox-drawer {
+.sandbox-drawer,
+.sb-drawer {
   position: absolute;
   top: 66px;
   left: 12px;
+  z-index: 1;
   width: 236px;
   max-height: calc(100vh - 82px);
   pointer-events: auto;
@@ -2238,6 +2249,11 @@ body.menu-open #hud {
   animation: appear 0.3s ease-out;
 }
 
+#victory.overlay {
+  padding: 16px;
+  overflow: hidden;
+}
+
 .intel-card {
   width: min(710px, 94vw);
   padding: 16px 22px;
@@ -2455,12 +2471,33 @@ body.menu-open #hud {
   width: min(470px, 92vw);
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
-  padding: 20px 26px;
+  padding: 20px 26px 0;
 }
 
 .victory-mark svg {
   width: 56px;
   color: var(--brass-bright);
+}
+
+.victory-card .victory-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 66px;
+  height: 66px;
+  margin: 0 auto 2px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 44%, rgba(217, 201, 166, 0.72), rgba(185, 154, 96, 0.26));
+  border: 1.5px solid rgba(102, 72, 24, 0.62);
+  box-shadow: inset 0 0 0 2px rgba(239, 228, 204, 0.78);
+}
+
+.victory-card .victory-mark svg,
+.victory-card .victory-crest-parchment svg {
+  width: 52px;
+  height: 50px;
+  color: #5E4016;
+  filter: drop-shadow(0 1px 0 rgba(255, 248, 232, 0.85)) drop-shadow(0 1px 2px rgba(59, 42, 30, 0.32));
 }
 
 .victory-card h2 {
@@ -2555,6 +2592,17 @@ body.menu-open #hud {
   display: flex;
   gap: 10px;
   justify-content: center;
+}
+
+.victory-card .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  margin: 12px -26px 0;
+  padding: 12px 26px 18px;
+  flex-wrap: wrap;
+  border-top: 1px solid rgba(59, 42, 30, 0.24);
+  background: linear-gradient(180deg, rgba(239, 228, 204, 0) 0%, rgba(239, 228, 204, 0.96) 24%, #EFE4CC 100%);
 }
 
 .victory-card .actions button {
@@ -2708,6 +2756,32 @@ body.menu-open #hud {
   }
 }
 
+@media (max-width: 1240px) {
+  .sandbox-topbar,
+  .sb-topbar {
+    left: 8px;
+    right: 8px;
+    transform: none;
+    width: auto;
+    max-width: none;
+    height: 40px;
+    min-height: 40px;
+    padding: 4px 8px;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .sandbox-drawer,
+  .sb-drawer {
+    top: 52px;
+    max-height: calc(100dvh - 60px);
+  }
+}
+
 @media (max-width: 1120px) {
   .hud-mast {
     display: none;
@@ -2725,7 +2799,8 @@ body.menu-open #hud {
 
   .hud-topbar {
     left: 50%;
-    width: min(400px, calc(100vw - 420px));
+    width: min(370px, calc(100vw - 450px));
+    min-width: 300px;
   }
 
   .ud-detail {
@@ -2743,10 +2818,106 @@ body.menu-open #hud {
 
 @media (max-width: 820px) {
   .hud-topbar {
+    top: 8px;
     left: 10px;
+    right: 10px;
     transform: none;
-    width: calc(100vw - 280px);
-    min-width: 230px;
+    width: auto;
+    min-width: 0;
+    height: 46px;
+    padding: 4px 12px;
+  }
+
+  .hud-controls {
+    top: 58px;
+    left: 10px;
+    right: 10px;
+    max-width: calc(100vw - 20px);
+    align-items: flex-end;
+    gap: 4px;
+  }
+
+  .controls-bar {
+    width: 100%;
+    height: 34px;
+    padding: 2px 6px;
+    gap: 3px;
+    justify-content: space-between;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .controls-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .controls-bar .ctrl-sep {
+    display: none;
+  }
+
+  .controls-bar button {
+    height: 28px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .hud-spectator-sub,
+  .hud-audio-bar {
+    flex-wrap: nowrap;
+    max-width: calc(100vw - 118px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .hud-spectator-sub::-webkit-scrollbar,
+  .hud-audio-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .news-toggle {
+    top: 96px;
+    left: 10px;
+    height: 28px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  .news-drawer {
+    top: 130px;
+    left: 10px;
+    width: min(300px, calc(100vw - 20px));
+  }
+
+  .topbar-status-pill {
+    top: calc(100% + 78px);
+    padding: 2px 10px;
+    font-size: 10.5px;
+  }
+
+  .headline {
+    top: 158px;
+  }
+
+  .sandbox-topbar,
+  .sb-topbar {
+    top: 6px;
+    left: 8px;
+    right: 8px;
+    transform: none;
+    width: auto;
+    max-width: none;
+    height: 40px;
+    min-height: 40px;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .sandbox-drawer,
+  .sb-drawer {
+    top: 52px;
+    max-height: calc(100dvh - 60px);
   }
 
   .army-meta small {
@@ -2789,8 +2960,9 @@ body.menu-open #hud {
   .hud-topbar {
     top: max(6px, env(safe-area-inset-top));
     left: 8px;
+    right: 8px;
     transform: none;
-    width: calc(100vw - 16px);
+    width: auto;
     height: 44px;
     padding: 4px 10px;
   }
@@ -2801,6 +2973,7 @@ body.menu-open #hud {
     right: 8px;
     max-width: calc(100vw - 16px);
     align-items: stretch;
+    gap: 4px;
   }
 
   .controls-bar {
@@ -2826,8 +2999,15 @@ body.menu-open #hud {
     padding: 0 3px;
   }
 
+  .hud-spectator-sub,
+  .hud-audio-bar {
+    width: 100%;
+    max-width: 100%;
+    justify-content: space-between;
+  }
+
   .news-toggle {
-    top: calc(max(6px, env(safe-area-inset-top)) + 88px);
+    top: calc(max(6px, env(safe-area-inset-top)) + 124px);
     left: 8px;
     height: 28px;
     padding: 0 9px;
@@ -2835,14 +3015,18 @@ body.menu-open #hud {
   }
 
   .news-drawer {
-    top: calc(max(6px, env(safe-area-inset-top)) + 120px);
+    top: calc(max(6px, env(safe-area-inset-top)) + 156px);
     left: 8px;
     width: calc(100vw - 16px);
   }
 
+  .topbar-status-pill {
+    top: calc(100% + 112px);
+  }
+
   .tactical-map,
   .tactical-map.collapsed {
-    top: calc(max(6px, env(safe-area-inset-top)) + 116px);
+    top: calc(max(6px, env(safe-area-inset-top)) + 124px);
     right: 8px;
     bottom: auto;
     width: 136px;
@@ -2854,13 +3038,13 @@ body.menu-open #hud {
 
   .zoom-panel {
     right: 150px;
-    top: calc(max(6px, env(safe-area-inset-top)) + 116px);
+    top: calc(max(6px, env(safe-area-inset-top)) + 124px);
     bottom: auto;
   }
 
   body:has(.tactical-map.collapsed) .zoom-panel {
     right: 96px;
-    top: calc(max(6px, env(safe-area-inset-top)) + 116px);
+    top: calc(max(6px, env(safe-area-inset-top)) + 124px);
     bottom: auto;
   }
 
@@ -2915,9 +3099,11 @@ body.menu-open #hud {
     bottom: calc(max(6px, env(safe-area-inset-bottom)) + 190px);
   }
 
-  .sandbox-drawer {
+  .sandbox-drawer,
+  .sb-drawer {
     width: 210px;
-    top: 60px;
+    top: 52px;
+    max-height: calc(100dvh - 60px);
   }
 
   .sides-intel {
@@ -3240,11 +3426,27 @@ body.sandbox-editing .hud-audio-bar {
 }
 @media (max-width: 760px) {
   .hud-audio-bar {
+    flex-wrap: nowrap;
     gap: 4px;
     padding: 2px 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hud-audio-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .hud-audio-bar .music-row {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .hud-audio-bar button {
+    padding: 2px 6px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .hud-audio-bar .music-track {
-    max-width: 115px;
+    max-width: 108px;
     font-size: 10px;
   }
 }
@@ -3262,4 +3464,395 @@ body.sandbox-editing .hud-audio-bar {
 }
 .hud-mast-text p {
   color: #e4d8bb;
+}
+
+/* ==========================================================================
+   8. HUD 层级隔离修复：确保部队悬浮铭牌 (#labels) 绝不压过顶栏/战报/参谋/小地图
+   ========================================================================== */
+#hud #labels {
+  z-index: 2;
+}
+
+.hud-mast,
+.news-toggle,
+.hud-topbar,
+.hud-top,
+.hud-controls,
+.hud-audio-bar,
+.advisor-card,
+.tactical-map,
+.zoom-panel {
+  z-index: var(--z-hud);
+}
+
+/* ==========================================================================
+   9. 多战区视觉选择网格 · 战区简报情报条 · 沙盒地图下拉框 · 战役卷宗地貌提示
+   ========================================================================== */
+.sb-select,
+#sb-map {
+  height: 28px;
+  max-width: 148px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--brass-border);
+  background: rgba(15, 20, 27, 0.96);
+  color: var(--brass-bright);
+  font: 600 11.5px/1 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.sb-select:hover {
+  border-color: var(--brass-bright);
+  background: rgba(24, 31, 41, 0.98);
+}
+
+.sb-select option {
+  background: #141820;
+  color: var(--ink-text);
+}
+
+.briefing-card {
+  width: min(880px, 95vw);
+  max-height: min(92dvh, 820px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 15px 20px;
+}
+
+.briefing-head,
+.briefing-foot {
+  flex-shrink: 0;
+}
+
+.briefing-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 4px 10px 2px;
+  gap: 10px;
+  scrollbar-width: thin;
+}
+
+.briefing-card .faction-pick-card {
+  padding: 8px 12px;
+}
+
+.map-preset-section {
+  gap: 7px;
+}
+
+.map-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.map-preset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--brass-border-soft);
+  background: linear-gradient(165deg, rgba(22, 26, 35, 0.94), rgba(14, 17, 24, 0.96));
+  color: var(--ink-bright);
+  text-align: left;
+  box-shadow: inset 0 1px 0 rgba(234, 208, 147, 0.06);
+}
+
+.map-preset-card:hover {
+  border-color: var(--brass);
+  background: linear-gradient(165deg, rgba(32, 37, 48, 0.97), rgba(19, 23, 31, 0.98));
+  transform: translateY(-1px);
+}
+
+.map-preset-card[aria-pressed="true"] {
+  border-color: var(--brass-bright);
+  background: linear-gradient(165deg, rgba(66, 54, 32, 0.88), rgba(22, 24, 30, 0.98));
+  box-shadow:
+    inset 0 0 14px rgba(234, 208, 147, 0.24),
+    inset 0 0 0 1px rgba(234, 208, 147, 0.45),
+    0 0 10px rgba(185, 154, 96, 0.34);
+}
+
+.map-thumb-svg {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 64 / 34;
+  display: block;
+  border-radius: 2px;
+  border: 1px solid rgba(201, 166, 91, 0.28);
+  background: #14171d;
+}
+
+.map-preset-card[aria-pressed="true"] .map-thumb-svg {
+  border-color: rgba(234, 208, 147, 0.72);
+}
+
+.map-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.map-card-title {
+  font: 600 12px/1.2 var(--font-serif);
+  color: var(--ink-bright);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-preset-card[aria-pressed="true"] .map-card-title {
+  color: var(--brass-bright);
+}
+
+.map-route-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border-radius: 2px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.map-route-badge.route-b {
+  background: rgba(201, 166, 91, 0.22);
+  border: 1px solid rgba(234, 208, 147, 0.65);
+  color: #f3dba0;
+}
+
+.map-route-badge.route-a {
+  background: rgba(52, 108, 114, 0.26);
+  border: 1px solid rgba(114, 184, 188, 0.52);
+  color: #9ed8da;
+}
+
+.map-route-badge.classic {
+  background: rgba(130, 120, 102, 0.18);
+  border: 1px solid rgba(178, 166, 140, 0.34);
+  color: var(--ink-muted);
+}
+
+.map-intel-strip {
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--brass-border);
+  border-left: 3px solid var(--brass-bright);
+  background: linear-gradient(90deg, rgba(26, 25, 22, 0.94), rgba(16, 21, 27, 0.95));
+  color: var(--ink-text);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.map-intel-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.map-intel-head strong {
+  font: 600 13px/1.2 var(--font-serif);
+  color: var(--brass-bright);
+  letter-spacing: 0.06em;
+}
+
+.map-intel-summary {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: var(--ink-text);
+}
+
+.map-intel-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+
+.map-intel-hint b {
+  color: var(--brass-bright);
+  font-weight: 600;
+}
+
+.briefing-grid.briefing-grid-compact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.briefing-grid.briefing-grid-compact .seg-pill {
+  height: 29px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+
+/* 战役卷宗战区地貌行与地形战术提示（匹配 1815 简报纸色板） */
+.dossier-specs > .dossier-spec-terrain {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 5px 8px 1px;
+  border-top: 1px dashed rgba(107, 86, 64, 0.36);
+  text-align: left;
+}
+
+.dossier-specs > .dossier-spec-terrain dt {
+  flex-shrink: 0;
+}
+
+.dossier-specs > .dossier-spec-terrain dd {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dossier-terrain-name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: #3B2A1E;
+}
+
+.dossier-route-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 1px;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+}
+
+.dossier-route-tag.route-b {
+  background: rgba(185, 154, 96, 0.26);
+  border: 1px solid #8A6B32;
+  color: #5E4314;
+}
+
+.dossier-route-tag.route-a {
+  background: rgba(48, 92, 102, 0.16);
+  border: 1px solid #3C6C75;
+  color: #254B54;
+}
+
+.dossier-route-tag.classic {
+  background: rgba(107, 86, 64, 0.12);
+  border: 1px solid rgba(107, 86, 64, 0.45);
+  color: #6B5640;
+}
+
+.dossier-terrain-hint {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(107, 86, 64, 0.36);
+  color: #4A3726;
+}
+
+.dossier-terrain-hint b {
+  color: #7E1F1B;
+  font-weight: 600;
+}
+
+@media (max-width: 820px) {
+  .briefing-grid.briefing-grid-compact {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .map-preset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   10. 全局 1815 复古黄铜细滚动条（彻底消除默认粗灰 Windows 滚动条）
+   ========================================================================== */
+.briefing-card,
+.briefing-body,
+.sb-drawer,
+.sandbox-drawer,
+.sb-roster-scroll,
+.victory-card,
+.intel-card,
+.ticker,
+.menu-order-card,
+.overlay {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(154, 122, 68, 0.45) transparent;
+}
+
+.briefing-card::-webkit-scrollbar,
+.briefing-body::-webkit-scrollbar,
+.sb-drawer::-webkit-scrollbar,
+.sandbox-drawer::-webkit-scrollbar,
+.sb-roster-scroll::-webkit-scrollbar,
+.victory-card::-webkit-scrollbar,
+.intel-card::-webkit-scrollbar,
+.ticker::-webkit-scrollbar,
+.menu-order-card::-webkit-scrollbar,
+.overlay::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.briefing-card::-webkit-scrollbar-track,
+.briefing-body::-webkit-scrollbar-track,
+.sb-drawer::-webkit-scrollbar-track,
+.sandbox-drawer::-webkit-scrollbar-track,
+.sb-roster-scroll::-webkit-scrollbar-track,
+.victory-card::-webkit-scrollbar-track,
+.intel-card::-webkit-scrollbar-track,
+.ticker::-webkit-scrollbar-track,
+.menu-order-card::-webkit-scrollbar-track,
+.overlay::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.briefing-card::-webkit-scrollbar-thumb,
+.briefing-body::-webkit-scrollbar-thumb,
+.sb-drawer::-webkit-scrollbar-thumb,
+.sandbox-drawer::-webkit-scrollbar-thumb,
+.sb-roster-scroll::-webkit-scrollbar-thumb,
+.victory-card::-webkit-scrollbar-thumb,
+.intel-card::-webkit-scrollbar-thumb,
+.ticker::-webkit-scrollbar-thumb,
+.menu-order-card::-webkit-scrollbar-thumb,
+.overlay::-webkit-scrollbar-thumb {
+  background: rgba(154, 122, 68, 0.45);
+  border-radius: 3px;
+}
+
+.briefing-card::-webkit-scrollbar-thumb:hover,
+.briefing-body::-webkit-scrollbar-thumb:hover,
+.sb-drawer::-webkit-scrollbar-thumb:hover,
+.sandbox-drawer::-webkit-scrollbar-thumb:hover,
+.sb-roster-scroll::-webkit-scrollbar-thumb:hover,
+.victory-card::-webkit-scrollbar-thumb:hover,
+.intel-card::-webkit-scrollbar-thumb:hover,
+.ticker::-webkit-scrollbar-thumb:hover,
+.menu-order-card::-webkit-scrollbar-thumb:hover,
+.overlay::-webkit-scrollbar-thumb:hover {
+  background: rgba(182, 144, 78, 0.78);
 }

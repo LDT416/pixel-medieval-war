@@ -3,6 +3,52 @@ import type { Rng } from './rng';
 
 export const CELL=16;
 export type Sector=0|1|2;
+export type MapPresetId =
+    | 'campaign'
+    | 'plain'
+    | 'waterloo_ridge'
+    | 'toulon_coast'
+    | 'austerlitz_ice'
+    | 'arcole_bend'
+    | 'gilly_gorge'
+    | 'quatre_bras'
+    | 'aspern_town'
+    | 'hougoumont_estate'
+    | 'bruxelles_gates'
+    | 'berezina_bog';
+
+export type BiomeId = 'meadow' | 'highland' | 'winter' | 'coastal' | 'marsh' | 'autumn' | 'scorched';
+
+export interface PolygonZone {
+    kind: 'sea' | 'cliff' | 'marsh' | 'ice_lake' | 'town' | 'plateau' | 'scorched_bog';
+    points: Point[];
+    bbox?: { minX: number; minY: number; maxX: number; maxY: number };
+    name?: string;
+    elevation?: number;
+    impassable?: boolean;
+    moveMult?: number;
+    coverMult?: number;
+}
+
+export interface LandmarkProp {
+    kind: 'starfort' | 'redoubt' | 'church' | 'windmill' | 'farmhouse' | 'barracks' | 'tents' | 'ruins' | 'pond';
+    x: number;
+    y: number;
+    scale?: number;
+    flip?: boolean;
+    name?: string;
+    compound?: boolean;
+    blocking?: boolean;
+    radius?: number;
+    coverMult?: number;
+}
+
+export interface StoneWall {
+    x1: number; y1: number; x2: number; y2: number;
+    thickness?: number;
+    coverMult?: number;
+}
+
 export interface Rect extends Point { w:number; h:number }
 export interface Grove extends Point { r:number }
 export interface Corridor { points:Point[]; width:number }
@@ -18,6 +64,15 @@ export interface Layout {
     farm:Rect|null; farmOwner:Faction|-1; woods:Grove[];
     farms:Rect[]; river:Corridor; roads:Corridor[]; bridges:Bridge[];
     ridges:Ridge[]; objectives:Objective[];
+    preset: MapPresetId;
+    biome: BiomeId;
+    title: string;
+    subtitle: string;
+    baseMapUrl?: string;
+    baseMapBlend?: number;
+    zones: PolygonZone[];
+    landmarks: LandmarkProp[];
+    walls: StoneWall[];
 }
 export const CAMPAIGN_SIZE={width:16000,height:8000};
 export const COMPACT_SIZE={width:8400,height:4400};
@@ -25,11 +80,32 @@ const CLASSIC_SIZE={width:6400,height:3200};
 type Size=typeof CLASSIC_SIZE;
 function empty(size:Size):Layout {
     return {...size,seed:0,lineGap:950,ridgeOwner:-1,ridgeX:size.width/2,ridgeWidth:330,farm:null,farmOwner:-1,woods:[],
-        farms:[],river:{points:[],width:0},roads:[],bridges:[],ridges:[],objectives:[]};
+        farms:[],river:{points:[],width:0},roads:[],bridges:[],ridges:[],objectives:[],
+        preset:'campaign',biome:'meadow',title:'经典欧陆战区',subtitle:'',zones:[],landmarks:[],walls:[]};
+}
+export function createEmptyLayout(width:number,height:number):Layout {
+    return empty({width,height});
+}
+export function computeZoneBboxes(l:Layout){
+    for(const z of l.zones){
+        if(!z.points.length){
+            z.bbox={minX:0,minY:0,maxX:0,maxY:0};
+            continue;
+        }
+        let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+        for(const p of z.points){
+            if(p.x<minX)minX=p.x;
+            if(p.y<minY)minY=p.y;
+            if(p.x>maxX)maxX=p.x;
+            if(p.y>maxY)maxY=p.y;
+        }
+        z.bbox={minX,minY,maxX,maxY};
+    }
 }
 export let layout=empty(CAMPAIGN_SIZE);
 export let WIDTH=layout.width, HEIGHT=layout.height, CX=WIDTH/2, CY=HEIGHT/2, LINE_GAP=layout.lineGap;
 export function setLayout(l:Layout){
+    computeZoneBboxes(l);
     layout=l;WIDTH=l.width;HEIGHT=l.height;CX=WIDTH/2;CY=HEIGHT/2;LINE_GAP=l.lineGap;
 }
 export function sectorOf(y:number,l=layout):Sector{return Math.min(2,Math.max(0,Math.floor(y*3/l.height))) as Sector;}
@@ -127,9 +203,149 @@ export function inWoods(x:number,y:number,pad=0){
     for(const g of layout.woods)if((x-g.x)**2+(y-g.y)**2<(g.r+pad)**2)return true;
     return false;
 }
+function distToSegmentSq(x:number,y:number,x1:number,y1:number,x2:number,y2:number):number{
+    const dx=x2-x1,dy=y2-y1;
+    const len2=dx*dx+dy*dy;
+    const t=len2>0?Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/len2)):0;
+    const px=x1+t*dx-x,py=y1+t*dy-y;
+    return px*px+py*py;
+}
+export function pointInPoly(x:number,y:number,pts:readonly Point[],bbox?:PolygonZone['bbox']):boolean{
+    if(pts.length<3)return false;
+    if(bbox&&(x<bbox.minX||x>bbox.maxX||y<bbox.minY||y>bbox.maxY))return false;
+    let inside=false;
+    for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+        const xi=pts[i].x,yi=pts[i].y,xj=pts[j].x,yj=pts[j].y;
+        if(((yi>y)!==(yj>y))&&x<((xj-xi)*(y-yi))/(yj-yi)+xi)inside=!inside;
+    }
+    return inside;
+}
+export function distToPolyEdge(x:number,y:number,pts:readonly Point[]):number{
+    const n=pts.length;
+    if(n===0)return Infinity;
+    if(n===1)return Math.hypot(x-pts[0].x,y-pts[0].y);
+    let minD2=Infinity;
+    for(let i=0,j=n-1;i<n;j=i++){
+        const d2=distToSegmentSq(x,y,pts[j].x,pts[j].y,pts[i].x,pts[i].y);
+        if(d2<minD2)minD2=d2;
+    }
+    return Math.sqrt(minD2);
+}
+export function zoneAt(x:number,y:number,l=layout):PolygonZone|null{
+    let found:PolygonZone|null=null;
+    for(const z of l.zones){
+        if(pointInPoly(x,y,z.points,z.bbox)){
+            if(z.impassable)return z;
+            if(!found)found=z;
+        }
+    }
+    return found;
+}
+export function isImpassable(x:number,y:number,l=layout):boolean{
+    for(const z of l.zones){
+        if(z.impassable&&pointInPoly(x,y,z.points,z.bbox))return true;
+    }
+    return false;
+}
+export function riverDistAt(x:number,y:number,l=layout):number{
+    const pts=l.river.points;
+    if(pts.length<2)return Infinity;
+    let minD2=Infinity;
+    for(let i=1;i<pts.length;i++){
+        const d2=distToSegmentSq(x,y,pts[i-1].x,pts[i-1].y,pts[i].x,pts[i].y);
+        if(d2<minD2)minD2=d2;
+    }
+    return Math.sqrt(minD2);
+}
+export function elevationAt(x:number,y:number,l=layout):number{
+    if(!l.zones.length)return 0;
+    const RAMP=220;
+    let total=0;
+    for(const z of l.zones){
+        const elev=z.elevation;
+        if(!elev)continue;
+        const b=z.bbox;
+        if(b&&(x<b.minX-RAMP||x>b.maxX+RAMP||y<b.minY-RAMP||y>b.maxY+RAMP))continue;
+        if(pointInPoly(x,y,z.points,b)){
+            const t=Math.min(1,distToPolyEdge(x,y,z.points)/RAMP);
+            const s=t*t*(3-2*t);
+            total+=elev*(.25+.75*s);
+        }else{
+            const d=distToPolyEdge(x,y,z.points);
+            if(d<RAMP){
+                const t=1-d/RAMP;
+                const s=t*t*(3-2*t);
+                total+=elev*.25*s;
+            }
+        }
+    }
+    return total;
+}
+const CLAMP_RADII=[24,48,84,130,190,260,350,460,600,780,1000,1280,1600,2000,2500,3100,3800];
+export function clampToPlayable(x:number,y:number,l=layout,pad=90):Point{
+    const p=Math.min(pad,Math.min(l.width,l.height)*.25);
+    const cx=Math.max(p,Math.min(l.width-p,x));
+    const cy=Math.max(p,Math.min(l.height-p,y));
+    let hasImpassable=false;
+    for(const z of l.zones)if(z.impassable){hasImpassable=true;break;}
+    if(!hasImpassable)return {x:cx,y:cy};
+    const isClear=(px:number,py:number,margin:number)=>{
+        if(px<margin||px>l.width-margin||py<margin||py>l.height-margin)return false;
+        for(const z of l.zones){
+            if(!z.impassable)continue;
+            const b=z.bbox;
+            if(b&&(px<b.minX-margin||px>b.maxX+margin||py<b.minY-margin||py>b.maxY+margin))continue;
+            if(pointInPoly(px,py,z.points,b))return false;
+            if(margin>0&&distToPolyEdge(px,py,z.points)<margin)return false;
+        }
+        return true;
+    };
+    if(isClear(cx,cy,p))return {x:cx,y:cy};
+    const midX=l.width*.5,midY=l.height*.5;
+    const baseAngle=Math.atan2(midY-cy,midX-cx);
+    for(const r of CLAMP_RADII){
+        for(let i=0;i<16;i++){
+            const a=baseAngle+(i%2===0?1:-1)*Math.ceil(i/2)*(Math.PI/8);
+            const px=cx+Math.cos(a)*r,py=cy+Math.sin(a)*r;
+            if(isClear(px,py,p))return {x:px,y:py};
+        }
+    }
+    for(let s=1;s<=32;s++){
+        const t=s/32;
+        const px=cx+(midX-cx)*t,py=cy+(midY-cy)*t;
+        if(isClear(px,py,p))return {x:px,y:py};
+    }
+    for(let s=1;s<=32;s++){
+        const t=s/32;
+        const px=cx+(midX-cx)*t,py=cy+(midY-cy)*t;
+        if(!isImpassable(px,py,l))return {x:px,y:py};
+    }
+    return {x:midX,y:midY};
+}
 export function coverAt(x:number,y:number){
     for(const f of layout.farms)if(inRect(f,x,y,12))return .35;
-    return inWoods(x,y)?.6:1;
+    let best=1;
+    if(layout.walls.length){
+        for(const w of layout.walls){
+            if(distToSegmentSq(x,y,w.x1,w.y1,w.x2,w.y2)<=34*34){
+                best=Math.min(best,w.coverMult??.38);
+            }
+        }
+    }
+    if(layout.landmarks.length){
+        for(const lm of layout.landmarks){
+            if(lm.kind==='starfort'||lm.kind==='redoubt'||lm.kind==='ruins'||lm.kind==='church'){
+                const r=(lm.radius??65)+45;
+                if((x-lm.x)**2+(y-lm.y)**2<=r*r)best=Math.min(best,lm.coverMult??.34);
+            }
+        }
+    }
+    if(layout.zones.length){
+        const z=zoneAt(x,y,layout);
+        if(z&&z.coverMult!==undefined)best=Math.min(best,z.coverMult);
+    }
+    if(inWoods(x,y))best=Math.min(best,.6);
+    return best;
 }
 export function behindCrest(x:number,y:number,faction:Faction){
     if(layout.ridgeOwner!==faction)return false;
@@ -146,13 +362,36 @@ export function onRoad(x:number,y:number,l=layout){
     return false;
 }
 export function movementAt(x:number,y:number,l=layout){
-    if(Math.abs(x-riverAt(y,l))<l.river.width/2){
-        const crossing=l.bridges.find(b=>inRect(b,x,y));
-        return crossing?.kind==='bridge'?1.3:crossing?.kind==='ford'?.78:.45;
+    if(!l.zones.length && (l.preset==='campaign'||l.preset==='plain')){
+        if(Math.abs(x-riverAt(y,l))<l.river.width/2){
+            const crossing=l.bridges.find(b=>inRect(b,x,y));
+            return crossing?.kind==='bridge'?1.3:crossing?.kind==='ford'?.78:.45;
+        }
+        return onRoad(x,y,l)?1.3:1;
     }
-    return onRoad(x,y,l)?1.3:1;
+    if(l.zones.length && isImpassable(x,y,l))return .12;
+    if(l.river.points.length>=2 && riverDistAt(x,y,l)<l.river.width*.52){
+        const crossing=l.bridges.find(b=>inRect(b,x,y,18));
+        return crossing?(crossing.kind==='bridge'?1.3:.78):.42;
+    }
+    if(onRoad(x,y,l))return 1.3;
+    if(l.zones.length){
+        const z=zoneAt(x,y,l);
+        if(z && z.moveMult!==undefined)return z.moveMult;
+    }
+    return 1;
 }
 export function terrainText(l:Layout,names:[string,string]){
+    if(l.preset!=='campaign'&&l.preset!=='plain'){
+        const parts=[l.title];
+        if(l.subtitle)parts.push(l.subtitle);
+        const detail:string[]=[];
+        if(l.zones.length)detail.push(`${l.zones.length} 处地形区`);
+        if(l.landmarks.length)detail.push(`${l.landmarks.length} 处地标工事`);
+        if(l.bridges.length)detail.push(`${l.bridges.length} 处渡口`);
+        if(detail.length)parts.push(detail.join('、'));
+        return parts.join(' · ');
+    }
     if(l.river.points.length)return `左翼、中央与右翼共有 ${l.farms.length} 处村庄农庄、${l.ridges.length} 道山脊与 ${l.bridges.length} 处渡口。沿道路行军更快。`;
     const parts=[];
     parts.push(l.ridgeOwner>=0?`${names[l.ridgeOwner===1?1:0]}据守一道山脊，可藏在反斜面躲避炮击`:'开阔原野，双方正面遭遇');

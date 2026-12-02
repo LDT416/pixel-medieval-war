@@ -1,6 +1,7 @@
 import { simulationScales, type Faction, type Scale } from '../../sim/arenaTypes';
-import type { Layout } from '../../sim/maps';
-import { createEldritchInvasionScenario, freshScenario, type Scenario } from '../../sim/scenario';
+import type { Layout, MapPresetId } from '../../sim/maps';
+import { MAP_PRESETS, getMapPresetMeta, type MapPresetMeta } from '../../sim/mapPresets';
+import { freshScenario, type Scenario } from '../../sim/scenario';
 import { artPath } from '../artLoader';
 import { flagBadge, LAUREL_CREST_SVG, svgIcon, type IconName } from '../ui/icons';
 import { triggerEldritchAwakenTease } from '../campaign/eldritchTease';
@@ -14,6 +15,138 @@ const BRIEFING_SCALES = [
   { value: 3600, label: '3600', note: '主力决战' },
   { value: 4800, label: '4800', note: '大会战' },
 ] as const;
+
+function routeBadgeHtml(meta: MapPresetMeta): string {
+  if (meta.routeTag === 'Route B 精绘') return '<span class="map-route-badge route-b">精绘</span>';
+  if (meta.routeTag === 'Route A 程序') return '<span class="map-route-badge route-a">异形</span>';
+  return '<span class="map-route-badge classic">经典</span>';
+}
+
+const MAP_THUMB_SVGS: Record<string, string> = {
+  waterloo_ridge: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#23221e"/>
+    <polygon points="48,0 64,0 64,8 56,6" fill="#101215" stroke="#5b574e" stroke-width="0.6"/>
+    <polygon points="49,34 64,34 64,27 56,28" fill="#101215" stroke="#5b574e" stroke-width="0.6"/>
+    <polygon points="36,6 44,8 46,17 44,26 36,27 38,17" fill="rgba(182,148,88,0.22)" stroke="#c9a65b" stroke-width="0.8"/>
+    <polygon points="20,9 26,10 27,17 26,25 20,25 21,17" fill="rgba(182,148,88,0.16)" stroke="#a88b52" stroke-width="0.7"/>
+    <path d="M0,17 L64,17 M38,0 L36,17 L29,26 L25,34" stroke="#7d6647" stroke-width="0.9" fill="none"/>
+    <rect x="35.5" y="6.5" width="3" height="2.4" fill="#d9b976"/>
+    <rect x="32.5" y="15.8" width="3.2" height="2.4" fill="#ead093"/>
+    <rect x="28" y="24.5" width="3.2" height="2.4" fill="#d9b976"/>
+  </svg>`,
+  austerlitz_ice: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#1e2730"/>
+    <polygon points="0,0 17,0 13,5 0,8" fill="#101318" stroke="#5c6670" stroke-width="0.6"/>
+    <polygon points="33,8 42,16 37,23 28,16" fill="rgba(186,154,96,0.25)" stroke="#d4b36d" stroke-width="0.85"/>
+    <polygon points="33,11 39,16 36,20 31,16" fill="none" stroke="rgba(234,208,147,0.45)" stroke-width="0.6"/>
+    <path d="M22,0 C24,9 21,18 23,27" stroke="#366278" stroke-width="1.4" fill="none"/>
+    <polygon points="17,26 28,24 40,24.5 50,26 52,32 16,32" fill="rgba(155,210,228,0.48)" stroke="#bce6f5" stroke-width="0.75"/>
+    <path d="M24,26 L27,29 M36,25 L34,30 M44,26 L46,30" stroke="#e3f6ff" stroke-width="0.55" fill="none"/>
+  </svg>`,
+  toulon_coast: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#2c251c"/>
+    <polygon points="0,0 13,0 9,3.5 0,4.5" fill="#111214" stroke="#615a4e" stroke-width="0.6"/>
+    <polygon points="39,3 53,3 54,13 39,14" fill="rgba(184,150,88,0.2)" stroke="#c9a65b" stroke-width="0.7"/>
+    <polygon points="6,34 17,21 24,23 31,26 39,21 47,23.5 56,18 64,13 64,34" fill="#173549" stroke="#a6d2de" stroke-width="0.95"/>
+    <path d="M0,17 L24,14 L42,12 L64,8.5" stroke="#7d6748" stroke-width="0.9" fill="none"/>
+    <polygon points="46,4.2 47.1,6.4 49.5,6.1 48,8 49.5,9.9 47.1,9.6 46,11.8 44.9,9.6 42.5,9.9 44,8 42.5,6.1 44.9,6.4" fill="#dfc07a" stroke="#fff0c2" stroke-width="0.4"/>
+  </svg>`,
+  arcole_bend: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#1d251f"/>
+    <polygon points="31,0 50,0 45,6 35,6.5" fill="#131110" stroke="#5e4c41" stroke-width="0.6"/>
+    <polygon points="18,34 36,34 32,28 21,28.5" fill="#131110" stroke="#5e4c41" stroke-width="0.6"/>
+    <polygon points="22,6 34,7 33,14 22,12.5" fill="rgba(42,74,56,0.72)" stroke="#68926d" stroke-width="0.6"/>
+    <polygon points="24,21 36,21.5 37,29 24,28.5" fill="rgba(42,74,56,0.72)" stroke="#68926d" stroke-width="0.6"/>
+    <path d="M22,0 C31,11 38,21 45,34" stroke="#2f5f72" stroke-width="2.3" fill="none"/>
+    <path d="M0,17 L64,17" stroke="#7a6548" stroke-width="0.9" fill="none"/>
+    <rect x="31.5" y="15.3" width="5.5" height="3.2" fill="#d4b36d"/>
+    <rect x="39.5" y="25" width="4.5" height="2.6" fill="#9d8559"/>
+  </svg>`,
+  aspern_town: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#29201a"/>
+    <polygon points="0,0 64,0 64,6.5 48,7.2 32,5.6 16,7 0,6.2" fill="#173549" stroke="#a6d2de" stroke-width="0.85"/>
+    <rect x="22" y="11" width="9" height="8" fill="rgba(162,130,86,0.62)" stroke="#dfc082" stroke-width="0.75"/>
+    <rect x="35" y="14" width="9.5" height="8.5" fill="rgba(162,130,86,0.62)" stroke="#dfc082" stroke-width="0.75"/>
+    <path d="M0,17 L26,15 L40,18 L64,19" stroke="#7f6647" stroke-width="0.9" fill="none"/>
+    <circle cx="19" cy="28" r="3" fill="#473422"/>
+    <circle cx="33" cy="29.5" r="2.8" fill="#473422"/>
+    <circle cx="47" cy="28" r="3" fill="#473422"/>
+  </svg>`,
+  berezina_bog: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#211d1c"/>
+    <polygon points="0,0 23,0 22,10.5 16,12.5 0,12.5" fill="#120f0e" stroke="#6a5042" stroke-width="0.65"/>
+    <polygon points="41,34 64,34 64,21.5 48,21.5 42,23.5" fill="#120f0e" stroke="#6a5042" stroke-width="0.65"/>
+    <polygon points="28,24 38,24 39,32 27,32" fill="rgba(40,62,48,0.65)" stroke="#628068" stroke-width="0.55"/>
+    <path d="M38,0 C34,12 31,22 27,34" stroke="#2f5a6c" stroke-width="2.1" fill="none"/>
+    <path d="M0,22.5 L26,22 L39,11 L64,10.5" stroke="#776148" stroke-width="0.9" fill="none"/>
+    <rect x="31.5" y="10.5" width="5" height="2.4" fill="#d4b36d"/>
+    <rect x="28.5" y="19.8" width="5" height="2.4" fill="#d4b36d"/>
+  </svg>`,
+  gilly_gorge: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#1f2520"/>
+    <polygon points="14,0 50,0 44,10 22,11" fill="#101214" stroke="#5f5a50" stroke-width="0.65"/>
+    <polygon points="16,34 52,34 45,24 23,23" fill="#101214" stroke="#5f5a50" stroke-width="0.65"/>
+    <circle cx="15" cy="11" r="3.4" fill="#233b2d"/>
+    <circle cx="49" cy="11" r="3.4" fill="#233b2d"/>
+    <circle cx="17" cy="24" r="3.2" fill="#233b2d"/>
+    <circle cx="48" cy="24" r="3.2" fill="#233b2d"/>
+    <path d="M27,9 C29,14 26,20 29,25" stroke="#2f5a6c" stroke-width="1.5" fill="none"/>
+    <path d="M0,17 L28,17 L40,16.5 L64,17" stroke="#80694a" stroke-width="1.05" fill="none"/>
+    <polygon points="40,13.8 43.2,17 40,20.2 36.8,17" fill="#5c4a32" stroke="#dfc07a" stroke-width="0.7"/>
+  </svg>`,
+  quatre_bras: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#25241e"/>
+    <ellipse cx="18" cy="24" rx="9" ry="6" fill="#233a2c" stroke="rgba(104,142,110,0.45)" stroke-width="0.55"/>
+    <ellipse cx="48" cy="9" rx="7" ry="4.5" fill="#233a2c" stroke="rgba(104,142,110,0.4)" stroke-width="0.5"/>
+    <path d="M0,17 L64,17 M32,0 L32,34" stroke="#856d4c" stroke-width="1.15" fill="none"/>
+    <path d="M12,34 L32,17 L52,0" stroke="#6c593e" stroke-width="0.7" fill="none"/>
+    <rect x="29.4" y="14.6" width="5.2" height="4.8" fill="rgba(182,148,88,0.34)" stroke="#ead093" stroke-width="0.8"/>
+    <rect x="22" y="20" width="3.2" height="2.4" fill="#c9a65b"/>
+    <rect x="39" y="11" width="3.2" height="2.4" fill="#c9a65b"/>
+  </svg>`,
+  hougoumont_estate: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#26231d"/>
+    <ellipse cx="26" cy="25" rx="11" ry="6.5" fill="#22382a"/>
+    <ellipse cx="46" cy="24" rx="8" ry="5" fill="#22382a"/>
+    <rect x="24" y="9" width="18" height="12" fill="rgba(164,132,86,0.32)" stroke="#e4c886" stroke-width="1.1"/>
+    <line x1="33" y1="9" x2="33" y2="21" stroke="#c9a65b" stroke-width="0.7"/>
+    <rect x="26.5" y="11.5" width="4.5" height="3.2" fill="#dfc07a"/>
+    <rect x="35.5" y="14.5" width="4" height="3.2" fill="#b89656"/>
+    <path d="M0,15 L24,15 M42,15 L64,14" stroke="#7d6647" stroke-width="0.9" fill="none"/>
+  </svg>`,
+  bruxelles_gates: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#27211b"/>
+    <rect x="44" y="3" width="18" height="28" fill="rgba(154,124,82,0.42)" stroke="#d9bc80" stroke-width="0.8"/>
+    <path d="M43,2 L38,8 L42,14 L37,17 L42,20 L38,26 L43,32" stroke="#ead093" stroke-width="1.35" fill="none"/>
+    <path d="M29,0 C31,11 28,23 30,34" stroke="#2c5364" stroke-width="1.7" fill="none"/>
+    <path d="M0,17 L38,17 L64,17 M0,9 L39,10 M0,25 L39,24" stroke="#7e6748" stroke-width="0.95" fill="none"/>
+    <rect x="27.2" y="15.4" width="4.6" height="3.2" fill="#d4b36d"/>
+    <rect x="49" y="8" width="5" height="4" fill="#8f724d"/>
+    <rect x="51" y="21" width="5" height="4" fill="#8f724d"/>
+  </svg>`,
+  campaign: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#24231f"/>
+    <ellipse cx="44" cy="17" rx="8" ry="12" fill="none" stroke="rgba(201,166,91,0.45)" stroke-width="0.7"/>
+    <ellipse cx="44" cy="17" rx="4.5" ry="7.5" fill="none" stroke="rgba(201,166,91,0.65)" stroke-width="0.7"/>
+    <path d="M31,0 C34,9 28,23 32,34" stroke="#2f5666" stroke-width="2" fill="none"/>
+    <path d="M0,11 L31,10 L64,12 M0,25 L30,24 L64,23" stroke="#705d42" stroke-width="0.85" fill="none"/>
+    <rect x="29" y="8.5" width="4.5" height="2.8" fill="#c9a65b"/>
+    <rect x="28" y="22.5" width="4.5" height="2.8" fill="#c9a65b"/>
+    <circle cx="19" cy="18" r="3" fill="#243a2e"/>
+  </svg>`,
+  plain: `<svg class="map-thumb-svg" viewBox="0 0 64 34" aria-hidden="true">
+    <rect width="64" height="34" fill="#252420"/>
+    <ellipse cx="22" cy="17" rx="14" ry="10" fill="none" stroke="rgba(201,166,91,0.32)" stroke-width="0.7"/>
+    <ellipse cx="22" cy="17" rx="8" ry="5.5" fill="none" stroke="rgba(201,166,91,0.52)" stroke-width="0.7"/>
+    <ellipse cx="45" cy="16" rx="12" ry="9" fill="none" stroke="rgba(201,166,91,0.34)" stroke-width="0.7"/>
+    <ellipse cx="45" cy="16" rx="6.5" ry="4.5" fill="none" stroke="rgba(201,166,91,0.56)" stroke-width="0.7"/>
+    <line x1="32" y1="2" x2="32" y2="32" stroke="rgba(201,166,91,0.45)" stroke-width="0.8" stroke-dasharray="2.5 2"/>
+  </svg>`,
+};
+
+function mapThumbSvg(id: string): string {
+  return MAP_THUMB_SVGS[id] ?? MAP_THUMB_SVGS.plain;
+}
 
 export function resolveSimScale(requested: number): Scale {
   if ((simulationScales as readonly number[]).includes(requested)) {
@@ -277,6 +410,7 @@ export class ModeMenu {
     const playerSide: Faction = s.controls[1] === 'player' && s.controls[0] !== 'player' ? 1 : 0;
     const activeScale = s.scale ?? 2400;
     const activeTime = s.time ?? 'morning';
+    const activeMap = getMapPresetMeta(s.map);
 
     const weathers: { id: Scenario['weather']; label: string; icon: IconName }[] = [
       { id: 'random', label: '随机', icon: 'sun' },
@@ -297,7 +431,7 @@ export class ModeMenu {
             ${svgIcon('swords')}
             <h2>战役出征简报</h2>
           </div>
-          <button type="button" class="btn-secondary" id="cmd-back">返回主菜单</button>
+          <button type="button" class="btn-secondary" id="cmd-back">${this.onBackToMap ? '返回欧洲战役' : '返回主菜单'}</button>
         </div>
 
         <div class="briefing-body">
@@ -318,15 +452,32 @@ export class ModeMenu {
             </button>
           </div>
 
-          <div class="briefing-grid">
-            <div class="briefing-field">
-              <span class="briefing-field-label">战场地理</span>
-              <div class="seg-pills">
-                <button type="button" class="seg-pill" data-map="campaign" aria-pressed="${s.map === 'campaign'}">历史会战地形（农庄/河流/山脊）</button>
-                <button type="button" class="seg-pill" data-map="plain" aria-pressed="${s.map === 'plain'}">起伏大平原</button>
-              </div>
+          <div class="briefing-field map-preset-section">
+            <span class="briefing-field-label">战区地理抉择（${MAP_PRESETS.length} 大历史与异形战场）</span>
+            <div class="map-preset-grid" role="group" aria-label="战区地理选择">
+              ${MAP_PRESETS.map(
+                m => `
+                  <button type="button" class="map-preset-card" data-map="${m.id}" aria-pressed="${s.map === m.id}" title="${m.name}：${m.summary}">
+                    ${mapThumbSvg(m.id)}
+                    <div class="map-card-meta">
+                      <strong class="map-card-title">${m.shortName}</strong>
+                      ${routeBadgeHtml(m)}
+                    </div>
+                  </button>
+                `,
+              ).join('')}
             </div>
+            <div class="map-intel-strip" id="map-intel-strip">
+              <div class="map-intel-head">
+                <strong>${activeMap.name}</strong>
+                ${routeBadgeHtml(activeMap)}
+              </div>
+              <p class="map-intel-summary">${activeMap.summary}</p>
+              <p class="map-intel-hint"><b>战术提示：</b>${activeMap.tacticalHint}</p>
+            </div>
+          </div>
 
+          <div class="briefing-grid briefing-grid-compact">
             <div class="briefing-field">
               <span class="briefing-field-label">参战总兵力档位</span>
               <div class="seg-pills">
@@ -378,7 +529,7 @@ export class ModeMenu {
 
         <div class="briefing-foot">
           <span style="font-size:11.5px;color:var(--ink-muted);">
-            阵营：${playerSide ? '反法同盟' : '法兰西帝国'} · 规模 ${activeScale} · ${s.historicalEntry ? '左路历史入场' : '即时开阵'}
+            战场：${activeMap.shortName} · 阵营：${playerSide ? '反法同盟' : '法兰西帝国'} · 规模 ${activeScale} · ${s.historicalEntry ? '左路历史入场' : '即时开阵'}
           </span>
           <button type="button" class="btn-primary-brass" id="begin">${svgIcon('swords')}率军出征</button>
         </div>
@@ -406,7 +557,15 @@ export class ModeMenu {
 
     this.screen.querySelectorAll<HTMLButtonElement>('[data-map]').forEach(btn => {
       btn.onclick = () => {
-        s.map = btn.dataset.map as Scenario['map'];
+        const nextId = btn.dataset.map as MapPresetId;
+        if (s.map === nextId) return;
+        const meta = getMapPresetMeta(nextId);
+        s.map = nextId;
+        s.weather = meta.defaultWeather;
+        s.time = meta.defaultTime;
+        s.light = meta.defaultLight;
+        s.orders = [];
+        this.selected = -1;
         this.stations = this.preview(this.seed, s);
         this.renderCommandBriefing(draft);
       };
@@ -425,6 +584,7 @@ export class ModeMenu {
     this.screen.querySelectorAll<HTMLButtonElement>('[data-weather]').forEach(btn => {
       btn.onclick = () => {
         s.weather = btn.dataset.weather as Scenario['weather'];
+        s.light = 'auto';
         this.stations = this.preview(this.seed, s);
         this.renderCommandBriefing(draft);
       };

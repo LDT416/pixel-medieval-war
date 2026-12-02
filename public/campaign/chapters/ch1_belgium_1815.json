@@ -119,7 +119,7 @@
       "playerCommander": "commander_fr_01",
       "brief": "拂晓浓雾笼罩桑布尔河谷。联军前哨凭石桥与河岸街垒阻滞帝国北方军团渡河。令工兵与轻步兵迅速夺控桥头堡，打开通往布鲁塞尔与那慕尔的战略双叉道，务求午时前稳固北岸立足点。",
       "scenario": {
-        "map": "campaign",
+        "map": "arcole_bend",
         "scale": 1200,
         "weather": "fog",
         "time": "morning",
@@ -148,7 +148,7 @@
       "playerCommander": "commander_fr_01",
       "brief": "午后，撤离沙勒罗瓦的敌后卫部队依托吉利修道院林缘与溪谷高地构筑迟滞阵地。以炮兵压制林间掩体，龙骑兵绕翼截击其退路，不使敌军从容退往弗勒吕斯与主力汇合。",
       "scenario": {
-        "map": "campaign",
+        "map": "gilly_gorge",
         "scale": 1200,
         "weather": "clear",
         "time": "noon",
@@ -177,7 +177,7 @@
       "playerCommander": "commander_fr_01",
       "brief": "夏雨倾盆，高麦田没及胸口。四臂村扼守布鲁塞尔至那慕尔之咽喉十字路口，威灵顿部正源源北下增援。立即以步骑协同猛突农庄与博絮林地，彻底斩断英普两军横向联络线。",
       "scenario": {
-        "map": "campaign",
+        "map": "quatre_bras",
         "scale": 2400,
         "weather": "rain",
         "time": "noon",
@@ -206,7 +206,7 @@
       "playerCommander": "commander_fr_02",
       "brief": "雷云低垂布里风车高地，敌军依托利尼溪流与石墙村落层层设防。集中十二磅重炮轰开石院围墙，于暮色降临时投入帝国老近卫预备队实施中央决定性突破。",
       "scenario": {
-        "map": "campaign",
+        "map": "aspern_town",
         "scale": 2400,
         "weather": "clear",
         "time": "evening",
@@ -235,7 +235,7 @@
       "playerCommander": "commander_fr_01",
       "brief": "默兹与桑布尔两河交汇处的沃邦星形要塞据守东翼补给线。敌守军依托高地山脊与外围石墙农庄固守待援。以重炮压制棱堡火力，分两路合围迫其缴械，解除大军右侧后顾之忧。",
       "scenario": {
-        "map": "campaign",
+        "map": "toulon_coast",
         "scale": 2400,
         "weather": "clear",
         "time": "morning",
@@ -264,7 +264,7 @@
       "playerCommander": "commander_fr_01",
       "brief": "圣让山脊右翼前哨乌古蒙庄园围墙坚固、果园密布，乃威灵顿防线之锁钥。以榴弹炮焚毁谷仓防线，步兵强攻南木门与果园石墙，迫使联军主力将预备队不断投入此地消耗。",
       "scenario": {
-        "map": "campaign",
+        "map": "hougoumont_estate",
         "scale": 2400,
         "weather": "rain",
         "time": "morning",
@@ -293,7 +293,7 @@
       "playerCommander": "commander_fr_02",
       "brief": "欧洲命运在此一决。威灵顿将反法同盟主力藏于圣让山反斜面后方，构筑密不透风的步兵方阵。先以大炮兵连轮番轰击山脊，再以胸甲重骑与老近卫军团协同冲锋，一举击碎同盟中军！",
       "scenario": {
-        "map": "campaign",
+        "map": "waterloo_ridge",
         "scale": 3600,
         "weather": "clear",
         "time": "noon",
@@ -322,7 +322,7 @@
       "playerCommander": "commander_fr_02",
       "brief": "同盟野战军既已瓦解，布鲁塞尔门户洞开。仅余城防残部在苏瓦涅森林北缘与城门大道作最后抵抗。整肃军容、击溃守军，率帝国雄鹰旗帜凯旋入城，底定低地战局！",
       "scenario": {
-        "map": "campaign",
+        "map": "bruxelles_gates",
         "scale": 2400,
         "weather": "clear",
         "time": "evening",

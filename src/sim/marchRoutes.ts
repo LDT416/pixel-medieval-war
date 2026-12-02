@@ -1,5 +1,5 @@
 import type { Company, Faction } from './arenaTypes';
-import { movementAt, type Layout, type Rect } from './maps';
+import { clampToPlayable, isImpassable, movementAt, type Layout, type Rect } from './maps';
 import type { Point } from './types';
 
 type Traffic = Pick<Company, 'id' | 'faction' | 'x' | 'y' | 'alive' | 'status'>;
@@ -110,17 +110,30 @@ export class MarchRoutes {
     }
 
     private snapToRoad(p: Point) {
+        const hasZones = this.layout.zones.length > 0;
+        if (hasZones && isImpassable(p.x, p.y, this.layout)) return p;
         // Narrow roads must survive sampling even when they run between two grid rows.
         let nearest = (CELL * .54) ** 2, result = p;
         for (const road of this.layout.roads) for (let i = 1; i < road.points.length; i++) {
             const a = road.points[i - 1], b = road.points[i], t = projection(a, b, p);
             const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+            if (hasZones && isImpassable(x, y, this.layout)) continue;
             const d = (x - p.x) ** 2 + (y - p.y) ** 2;
             if (d < nearest) { nearest = d; result = { x, y }; }
         }
         return result;
     }
     private clear(a: Point, b: Point, allowEndpoints = false) {
+        if (this.layout.zones.length > 0) {
+            if (!allowEndpoints && (isImpassable(a.x, a.y, this.layout) || isImpassable(b.x, b.y, this.layout))) return false;
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const len = Math.hypot(dx, dy);
+            const samples = len > 480 ? Math.min(16, Math.ceil(len / 160)) : 3;
+            for (let i = 1; i <= samples; i++) {
+                const t = i / (samples + 1);
+                if (isImpassable(a.x + dx * t, a.y + dy * t, this.layout)) return false;
+            }
+        }
         for (const f of this.layout.farms) {
             if (allowEndpoints && (inFarm(a, f) || inFarm(b, f))) continue;
             if (crossesFarm(a, b, f)) return false;
@@ -130,6 +143,15 @@ export class MarchRoutes {
             if (allowEndpoints && ((a.x - g.x) ** 2 + (a.y - g.y) ** 2 <= r2 || (b.x - g.x) ** 2 + (b.y - g.y) ** 2 <= r2)) continue;
             const t = projection(a, b, g);
             if ((a.x + (b.x - a.x) * t - g.x) ** 2 + (a.y + (b.y - a.y) * t - g.y) ** 2 <= r2) return false;
+        }
+        if (this.layout.landmarks.length > 0) {
+            for (const lm of this.layout.landmarks) {
+                if (!lm.blocking || !lm.radius) continue;
+                const r2 = (lm.radius + CLEARANCE) ** 2;
+                if (allowEndpoints && ((a.x - lm.x) ** 2 + (a.y - lm.y) ** 2 <= r2 || (b.x - lm.x) ** 2 + (b.y - lm.y) ** 2 <= r2)) continue;
+                const t = projection(a, b, lm);
+                if ((a.x + (b.x - a.x) * t - lm.x) ** 2 + (a.y + (b.y - a.y) * t - lm.y) ** 2 <= r2) return false;
+            }
         }
         return true;
     }
@@ -229,8 +251,18 @@ export class MarchRoutes {
             points.push({ x: farm.x + direction * (farm.w / 2 + CLEARANCE + 2), y: farm.y });
             p = points[1];
         }
+        if (this.layout.zones.length > 0 && isImpassable(p.x, p.y, this.layout)) {
+            const safe = clampToPlayable(p.x, p.y, this.layout, 48);
+            points.push(safe);
+            p = safe;
+        }
         if (this.clear(p, p)) return points;
-        const groves = this.layout.woods.filter(g => (p.x - g.x) ** 2 + (p.y - g.y) ** 2 <= (g.r + CLEARANCE) ** 2);
+        const groves = [
+            ...this.layout.woods.filter(g => (p.x - g.x) ** 2 + (p.y - g.y) ** 2 <= (g.r + CLEARANCE) ** 2),
+            ...this.layout.landmarks
+                .filter(lm => lm.blocking && lm.radius && (p.x - lm.x) ** 2 + (p.y - lm.y) ** 2 <= (lm.radius + CLEARANCE) ** 2)
+                .map(lm => ({ x: lm.x, y: lm.y, r: lm.radius! })),
+        ];
         const farms = this.layout.farms.filter(f => inFarm(p, f));
         const ahead = Math.atan2(toward.y - p.y, toward.x - p.x);
         const angles = [ahead, ...groves.map(g => Math.atan2(p.y - g.y, p.x - g.x))];

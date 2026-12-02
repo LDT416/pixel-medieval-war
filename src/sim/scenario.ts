@@ -1,4 +1,6 @@
 import type {Faction, Kind, Weather} from './arenaTypes';
+import type {MapPresetId} from './maps';
+import {MAP_PRESET_IDS} from './mapPresets';
 import {deployableVariants, type Variant} from './units/roster';
 import {unitTypes} from './units/unitTypes';
 
@@ -8,7 +10,7 @@ export interface Placement {
 }
 export interface Scenario {
     mode:'spectator'|'command'|'sandbox'; controls:[Control,Control];
-    map:'campaign'|'plain'; weather:Weather|'random'; light:'auto'|'golden'|'storm'|'fog'|'eldritch_eclipse'|'abyssal_fog';
+    map:MapPresetId; weather:Weather|'random'; light:'auto'|'golden'|'storm'|'fog'|'eldritch_eclipse'|'abyssal_fog';
     historicalEntry?:boolean; scale?:number; time?:'morning'|'noon'|'evening';free:boolean; placements:Placement[];
     orders:{company:number;x:number;y:number;facing?:number;width?:number}[];
 }
@@ -82,7 +84,7 @@ export function createEldritchInvasionScenario():Scenario {
 export function validSandbox(value:unknown):value is Scenario{
     if(!value||typeof value!=='object')return false;
     const s=value as Scenario;
-    return s.mode==='sandbox' && ['campaign','plain'].includes(s.map) && ['auto','golden','storm','fog','eldritch_eclipse','abyssal_fog'].includes(s.light)
+    return s.mode==='sandbox' && MAP_PRESET_IDS.includes(s.map) && ['auto','golden','storm','fog','eldritch_eclipse','abyssal_fog'].includes(s.light)
         && (s.time===undefined||['morning','noon','evening'].includes(s.time)) && ['random','clear','rain','fog'].includes(s.weather) && typeof s.free==='boolean'
         && Array.isArray(s.controls)&&s.controls.length===2&&s.controls.every(c=>['ai','player','none'].includes(c))
         && Array.isArray(s.orders)&&s.orders.length===0&&Array.isArray(s.placements)&&s.placements.length<=40

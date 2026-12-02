@@ -67,12 +67,25 @@
   font-family: var(--font-display) !important;
 }
 
+#hud #pause[aria-pressed="true"],
 .controls button[aria-pressed="true"],
+.controls-bar button[aria-pressed="true"],
+.controls-bar .square-btn[aria-pressed="true"],
 .segments button[aria-pressed="true"],
 .speeds button[aria-pressed="true"] {
-  background: #B99A60 !important;
+  background-color: #C9A65B !important;
   color: #172325 !important;
+  border-color: #E6C987 !important;
   box-shadow: none !important;
+}
+#hud #pause,
+.controls-bar .square-btn {
+  color: #EFE4CC !important;
+}
+#hud #pause[aria-pressed="true"] .pause-txt,
+#hud #pause[aria-pressed="true"] svg,
+.controls-bar .square-btn[aria-pressed="true"] .pause-txt {
+  color: #172325 !important;
 }
 
 /* ── 2. 结算画面：返回战略地图 + 胜利火漆印 ── */

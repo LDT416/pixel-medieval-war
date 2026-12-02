@@ -199,7 +199,7 @@ export class Hud {
       <div id="victory" class="overlay" hidden>
         <section class="victory-card napoleon-panel" role="dialog" aria-labelledby="victor">
           <img id="victory-wax-seal" class="victory-wax-seal" src="./campaign/art/seal_fr.webp" alt="" hidden>
-          <div class="victory-mark">${LAUREL_CREST_SVG}</div>
+          <div class="victory-mark victory-crest-parchment">${LAUREL_CREST_SVG}</div>
           <h2 id="victor"></h2>
           <p id="reason" class="reason"></p>
           <dl>
@@ -523,7 +523,24 @@ export class Hud {
     const points = w.timeline.map(p => `${sx(p.tick)},${sy(p.odds)}`).join(' ');
     const name = (k: string) => (k === 'decisive' ? '决定性转折' : '最大逆转');
     const causes = (p: (typeof w.turningPoints)[number]) => p.causes.map(n => esc(n.text)).join(' · ') || '附近无重大战报';
-    const marks = w.turningPoints
+    const uniqueTurningPoints: (typeof w.turningPoints)[number][] = [];
+    for (const p of w.turningPoints) {
+      const text = causes(p);
+      const time = formatTime(p.tick);
+      const fromPct = pct(p.from);
+      const toPct = pct(p.to);
+      const isDuplicate = uniqueTurningPoints.some(q => {
+        const qText = causes(q);
+        if (qText !== text) return false;
+        return (
+          q.tick === p.tick ||
+          (formatTime(q.tick) === time && pct(q.from) === fromPct && pct(q.to) === toPct) ||
+          (text !== '附近无重大战报' && Math.abs(q.tick - p.tick) <= 60)
+        );
+      });
+      if (!isDuplicate) uniqueTurningPoints.push(p);
+    }
+    const marks = uniqueTurningPoints
       .map(
         p =>
           `<g><title>${causes(p)}</title><path d="M${sx(p.tick)} 4v80" stroke="#b69c69"/><circle cx="${sx(p.tick)}" cy="${sy(p.to)}" r="3" fill="#ffcf77"/></g>`,
@@ -557,7 +574,7 @@ export class Hud {
         <polyline fill="none" stroke="#84aed6" stroke-width="2" points="${points}"/>
         ${marks}
       </svg>
-      ${w.turningPoints.map(p => `<p><b>${formatTime(p.tick)} · ${name(p.kind)}</b>　${pct(p.from)} → ${pct(p.to)}<br>${causes(p)}</p>`).join('')}
+      ${uniqueTurningPoints.map(p => `<p><b>${formatTime(p.tick)} · ${name(p.kind)}</b>　${pct(p.from)} → ${pct(p.to)}<br>${causes(p)}</p>`).join('')}
       <h3>战功榜</h3>
       <table><thead><tr><th>连队</th><th>歼敌</th><th>阵亡</th><th>溃散/重整</th></tr></thead><tbody>${rows}</tbody></table>
       <p>伤亡率最高 · ${esc(worst.name)}（${worst.losses}/${worst.peak}）</p>

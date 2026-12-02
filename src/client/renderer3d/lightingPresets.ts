@@ -27,16 +27,16 @@ export interface LightingPresetConfig {
 
 const presets: Record<ExtendedLighting, LightingPresetConfig> = {
     golden: {
-        sun: 0xffc876,
-        power: 3.92,
-        sky: 0x9bc4e2,
-        earth: 0x3b4830,
-        fill: 0.76,
-        fog: 0xebd7a8,
-        density: 0.00078,
+        sun: 0xffd082,
+        power: 3.65,
+        sky: 0xaad0ec,
+        earth: 0x5c6d48,
+        fill: 1.18,
+        fog: 0xeddcb4,
+        density: 0.00072,
         zenith: 0x5c8ab0,
-        rim: 0xffd58b,
-        bloomBoost: 0.92,
+        rim: 0xffda94,
+        bloomBoost: 0.94,
         sanityDistortion: 0,
         rainWetness: 0,
         vignetteTint: 0x1e160d,
@@ -118,18 +118,18 @@ const TIME_OVERRIDES: Record<TimeOfDay, {
     zenithHex: number;
     rimHex: number;
 }> = {
-    // 清晨：低角度暖金斜阳（保持修长阴影方向），清澈通透冷青天光对比明快晨光，告别浑浊灰雾
+    // 清晨：明朗黄金斜阳（26° 柔和长影，阴影通透不死黑，建筑与士兵层次分明）
     morning: {
-        dir: [-0.87, 0.26, 0.42],
-        sunHex: 0xffc973,
-        powerMult: 1.02,
-        skyHex: 0x95bddc,
-        earthHex: 0x3b482e,
-        fillMult: 0.98,
-        fogHex: 0xebd7aa,
-        densityMult: 1.0,
+        dir: [-0.76, 0.44, 0.48],
+        sunHex: 0xffd182,
+        powerMult: 1.0,
+        skyHex: 0xa6cde8,
+        earthHex: 0x5c6d48,
+        fillMult: 1.08,
+        fogHex: 0xeddcb2,
+        densityMult: 0.94,
         zenithHex: 0x5886ad,
-        rimHex: 0xffd78d,
+        rimHex: 0xffdc96,
     },
     // 正午：高角度明澈白金日光，高明度蓝天、通透远景
     noon: {
@@ -144,18 +144,18 @@ const TIME_OVERRIDES: Record<TimeOfDay, {
         zenithHex: 0x5f92c2,
         rimHex: 0xfff0c8,
     },
-    // 傍晚：低垂琥珀残阳、炽热橙红斜照、紫灰黄昏暗部天光
+    // 傍晚：柔和琥珀残阳、紫蓝天光补光防死黑
     evening: {
-        dir: [0.86, 0.23, -0.45],
-        sunHex: 0xff8145,
+        dir: [0.82, 0.30, -0.48],
+        sunHex: 0xff8c52,
         powerMult: 1.0,
-        skyHex: 0x8984b6,
-        earthHex: 0x342622,
-        fillMult: 0.88,
-        fogHex: 0xd78f69,
-        densityMult: 1.15,
+        skyHex: 0x9590c2,
+        earthHex: 0x483830,
+        fillMult: 1.06,
+        fogHex: 0xd79672,
+        densityMult: 1.08,
         zenithHex: 0x45466e,
-        rimHex: 0xff9f66,
+        rimHex: 0xffa66e,
     },
 };
 

@@ -1,5 +1,6 @@
 import type { Faction, Kind, Weather } from '../../sim/arenaTypes';
-import { WIDTH, HEIGHT } from '../../sim/maps';
+import { WIDTH, HEIGHT, type MapPresetId } from '../../sim/maps';
+import { MAP_PRESETS, getMapPresetMeta } from '../../sim/mapPresets';
 import {
   createSandboxPreset,
   freshScenario,
@@ -406,10 +407,12 @@ export class SandboxEditor {
       </div>
       <button type="button" class="sb-ctrl-chip" id="sb-ctrl-0" title="切换法军控制权">法:<em>${CONTROL_LABEL[s.controls[0]]}</em></button>
       <button type="button" class="sb-ctrl-chip" id="sb-ctrl-1" title="切换联军控制权">联:<em>${CONTROL_LABEL[s.controls[1]]}</em></button>
-      <div class="sb-seg" role="group" aria-label="战场地形">
-        <button type="button" data-sb-map="plain" aria-pressed="${s.map === 'plain'}">平原</button>
-        <button type="button" data-sb-map="campaign" aria-pressed="${s.map === 'campaign'}">历史战场</button>
-      </div>
+      <select class="sb-select" id="sb-map" title="切换战场地图" aria-label="切换战场地图">
+        ${MAP_PRESETS.map(m => {
+          const tag = m.routeTag === 'Route B 精绘' ? ' [精绘]' : '';
+          return `<option value="${m.id}" ${s.map === m.id ? 'selected' : ''}>${m.shortName}${tag}</option>`;
+        }).join('')}
+      </select>
       <button type="button" class="sb-pill-btn" id="sb-weather" title="切换天气">${svgIcon(wSpec.icon)}<span>${wSpec.label}</span></button>
       <button type="button" class="sb-pill-btn" id="sb-time" title="切换时辰与光照">${svgIcon(tSpec.icon)}<span>${tSpec.label}</span></button>
       <select class="sb-preset-select" id="sb-light" aria-label="光照天象">
@@ -449,15 +452,15 @@ export class SandboxEditor {
       };
     }
 
-    this.topbar.querySelectorAll<HTMLButtonElement>('[data-sb-map]').forEach(btn => {
-      btn.onclick = () => {
-        const nextMap = btn.dataset.sbMap as Scenario['map'];
-        if (this.scenario.map === nextMap) return;
-        this.scenario.map = nextMap;
-        this.renderTopbar();
-        this.refreshScene();
-      };
-    });
+    const mapSelect = this.topbar.querySelector<HTMLSelectElement>('#sb-map')!;
+    mapSelect.onchange = () => {
+      const nextMap = mapSelect.value as MapPresetId;
+      if (this.scenario.map === nextMap) return;
+      this.scenario.map = nextMap;
+      const meta = getMapPresetMeta(nextMap);
+      this.message = `战场已切换：${meta.shortName}`;
+      this.refreshScene();
+    };
 
     this.topbar.querySelector<HTMLButtonElement>('#sb-weather')!.onclick = () => {
       const idx = WEATHER_OPTIONS.findIndex(w => w.value === this.scenario.weather);

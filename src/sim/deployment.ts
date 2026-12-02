@@ -1,6 +1,6 @@
 import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted} from './units/abilities';
 import type {Company,Faction,Formation,Order} from './arenaTypes';
-import {sectorOf,type Layout,type Objective,type Sector} from './maps';
+import {clampToPlayable,isImpassable,sectorOf,type Layout,type Objective,type Sector} from './maps';
 import {PACE} from './scale';
 import {Rng} from './rng';
 import {formUp} from './strategy';
@@ -67,6 +67,10 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
     };
     function add(c:Company,x:number,y:number,role:Role,formation:Formation,objective?:Objective){
         x=clamp(x,150,l.width-150);y=clamp(y,160,l.height-160);
+        if(l.zones.length>0){
+            const safe=clampToPlayable(x,y,l,110);
+            x=safe.x;y=safe.y;
+        }
         if (!legacy && foot(c) && formation==='line') {
             const files=Math.ceil(c.members.length/c.ranks);
             const clearance=Math.hypot((files-1)*6.5,(c.ranks-1)*15)+11;
@@ -74,6 +78,10 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
             if(site){
                 const stop=reserveObjectiveStop(w,c,site,{x:f?l.width:0,y});
                 x=stop?.x??c.x; y=stop?.y??c.y;
+                if(l.zones.length>0){
+                    const safe=clampToPlayable(x,y,l,110);
+                    x=safe.x;y=safe.y;
+                }
             }
         }
         plan.destinations.push({company:c.id,x,y,sector:sectorOf(y,l),role,formation,...(objective?{objectiveId:objective.id}:{})});
@@ -89,8 +97,12 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
     const placeBattalion=(b:typeof ownBats[number],bx:number,by:number,role:Role)=>{
         const comps=b.companies.map(id=>w.companies[id]).filter(Boolean);
         const batWidth=comps.reduce((s,c)=>s+companyHalfWidth(c)*2,0)+16*Math.max(0,comps.length-1);
-        const safeY=clamp(by, 180 + batWidth*0.5, l.height - 180 - batWidth*0.5);
-        const safeX=clamp(bx, 220, l.width - 220);
+        let safeY=clamp(by, 180 + batWidth*0.5, l.height - 180 - batWidth*0.5);
+        let safeX=clamp(bx, 220, l.width - 220);
+        if(l.zones.length>0){
+            const safe=clampToPlayable(safeX,safeY,l,110);
+            safeX=safe.x;safeY=safe.y;
+        }
         b.x=b.homeX=b.gx=safeX; b.y=b.homeY=b.gy=safeY;
         b.hx=face; b.hy=0; b.sector=sectorOf(safeY,l);
         const offsets=battalionOffsets(comps);
@@ -224,13 +236,36 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
 }
 
 type MarchTraffic=Pick<Company,'id'|'faction'|'alive'|'status'|'x'|'y'> & {wave:number;setback?:number};
+function playableEdgeY(l:Layout,x:number,fallbackY:number):number{
+    const x0=clamp(x,80,l.width-80);
+    const xIn=x0<l.width*.5?Math.min(l.width-80,x0+420):Math.max(80,x0-420);
+    let bestLen=0,bestStart=240,bestEnd=l.height-240;
+    let curStart=-1;
+    for(let y=240;y<=l.height-240;y+=80){
+        const ok=!isImpassable(x0,y,l)&&!isImpassable(xIn,y,l);
+        if(ok){
+            if(curStart<0)curStart=y;
+            const len=y-curStart;
+            if(len>bestLen){bestLen=len;bestStart=curStart;bestEnd=y;}
+        }else{
+            curStart=-1;
+        }
+    }
+    if(bestLen<=0)return clampToPlayable(x0,fallbackY,l,180).y;
+    return (bestStart+bestEnd)*.5;
+}
 function openingStart(w:DeploymentWorld,d:Destination,i:number,count:number):MarchTraffic {
     const c=w.companies[d.company];
     // Give each column a separate gate, in the same lateral order as its destination.
     const gates=Math.min(count,Math.max(1,Math.floor((w.layout.height-320)/120)));
     const gate=Math.floor(i*gates/count),wave=i-Math.ceil(gate*count/gates);
-    const y=160+(w.layout.height-320)*(gate+.5)/gates;
-    return {wave,x:c.faction?w.layout.width-80:80,y,id:c.id,faction:c.faction,alive:c.alive,status:c.status};
+    let x=c.faction?w.layout.width-80:80;
+    let y=160+(w.layout.height-320)*(gate+.5)/gates;
+    if(w.layout.zones.length>0&&isImpassable(x,y,w.layout)){
+        const safe=clampToPlayable(x,y,w.layout,140);
+        x=safe.x;y=safe.y;
+    }
+    return {wave,x,y,id:c.id,faction:c.faction,alive:c.alive,status:c.status};
 }
 function setupRoute(w:DeploymentWorld,d:Destination,i:number,legacy:boolean,start:MarchTraffic,traffic:MarchTraffic[]):Route{
     const c=w.companies[d.company],f=c.faction,face=f?-1:1;
@@ -239,7 +274,10 @@ function setupRoute(w:DeploymentWorld,d:Destination,i:number,legacy:boolean,star
     let points:Point[], delay:number, arrival:number, stop:number;
     if(historic){
         delay=0;
-        const fork={x:f?w.layout.width-480:480,y:start.y};
+        let fork={x:f?w.layout.width-480:480,y:start.y};
+        if(w.layout.zones.length>0&&isImpassable(fork.x,fork.y,w.layout)){
+            fork=clampToPlayable(fork.x,fork.y,w.layout,110);
+        }
         const path=w.marchRoutes.path(fork.x,fork.y,d.x,d.y,traffic,f,c.id);
         if(!path.length){
             const dx=d.x-start.x,dy=d.y-start.y;
@@ -256,9 +294,14 @@ function setupRoute(w:DeploymentWorld,d:Destination,i:number,legacy:boolean,star
     }else{
         delay=(i%4)*6;
         const maxLead=Math.max(180,(PACE.deploymentTicks-delay-24)*pace/30*.92);
-        const startX=clamp(d.x-face*maxLead,60,w.layout.width-60);
-        const path=w.marchRoutes.path(startX,d.y,d.x,d.y,traffic,f,c.id);
-        points=[{x:startX,y:d.y},...(path.length?path:[{x:d.x,y:d.y}])];
+        let startX=clamp(d.x-face*maxLead,60,w.layout.width-60);
+        let startY=d.y;
+        if(w.layout.zones.length>0&&isImpassable(startX,startY,w.layout)){
+            const safe=clampToPlayable(startX,startY,w.layout,90);
+            startX=safe.x;startY=safe.y;
+        }
+        const path=w.marchRoutes.path(startX,startY,d.x,d.y,traffic,f,c.id);
+        points=[{x:startX,y:startY},...(path.length?path:[{x:d.x,y:d.y}])];
     }
     const cumulative=[0];for(let j=1;j<points.length;j++)cumulative[j]=cumulative[j-1]+dist(points[j],points[j-1]);
     arrival=historic?delay+Math.ceil(30*cumulative[cumulative.length-1]/pace):PACE.deploymentTicks-24;
@@ -385,6 +428,10 @@ export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
                 formUp(c);
                 const face=c.faction?-1:1;
                 for(const u of c.members){
+                    if(w.layout.zones.length>0&&isImpassable(u.x,u.y,w.layout)){
+                        const safe=clampToPlayable(u.x,u.y,w.layout,24);
+                        u.x=safe.x;u.y=safe.y;
+                    }
                     u.px=u.x;u.py=u.y;u.vx=0;u.vy=0;u.moving=false;u.pose='stand';u.face=face;
                     if(isArtillery(c)){u.aim=angle;u.reaimTargetAim=angle;u.reaimKind='none';}
                 }
@@ -441,7 +488,13 @@ export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
             const setback=queueDepth[lane];
             const colLen=gun?(c.members.length-1)*44+28:horse?(Math.ceil(c.members.length/2)-1)*26+22:(Math.ceil(c.members.length/3)-1)*13+12;
             queueDepth[lane]+=colLen+108;
-            return {...start,wave:Math.floor(i/lanes),setback,y:w.layout.height/2+(lane-(lanes-1)/2)*40};
+            let entryY=w.layout.height/2+(lane-(lanes-1)/2)*40;
+            if(w.layout.zones.length>0){
+                const edgeX=c.faction?w.layout.width-80:80;
+                const centerY=playableEdgeY(w.layout,edgeX,w.layout.height/2);
+                entryY=centerY+(lane-(lanes-1)/2)*40;
+            }
+            return {...start,wave:Math.floor(i/lanes),setback,y:entryY};
         });
         return sorted.map((d,i)=>setupRoute(w,d,i,p.legacy,traffic[i],traffic));
     }));
@@ -496,6 +549,10 @@ export function marchDeployment(w:DeploymentWorld){
             const offX=front*face*(1-blend)+station[2*k]*blend;
             const offY=lateral*face*(1-blend)+station[2*k+1]*blend;
             const px=unit.x,py=unit.y;unit.x=x+offX;unit.y=clamp(y+offY,3,w.layout.height-3);
+            if(w.layout.zones.length>0&&unit.x>=0&&unit.x<=w.layout.width&&isImpassable(unit.x,unit.y,w.layout)){
+                const safe=clampToPlayable(unit.x,unit.y,w.layout,24);
+                unit.x=safe.x;unit.y=safe.y;
+            }
             unit.px=w.tick?px:unit.x;unit.py=w.tick?py:unit.y;unit.vx=t>0&&t<1?(unit.x-px)*30:0;unit.vy=t>0&&t<1?(unit.y-py)*30:0;
             if(w.tick && t>0 && t<1)unit.stride+=Math.hypot(unit.x-px,unit.y-py);
             unit.face=t===1?face:dx<0?-1:1;unit.moving=t>0&&t<1;unit.pose=unit.moving?'march':'stand';

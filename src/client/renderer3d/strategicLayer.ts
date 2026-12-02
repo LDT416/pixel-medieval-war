@@ -199,9 +199,9 @@ export class StrategicLayer {
         this.logistics = new LogisticsView(scene);
         this.sheet.width = 1024; this.sheet.height = 512;
         const tex = new T.CanvasTexture(this.sheet); tex.colorSpace = T.SRGBColorSpace;
-        const mat = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false, fog: false });
+        const mat = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, side: T.DoubleSide, toneMapped: false, fog: false });
         this.plane = new T.Mesh(new T.PlaneGeometry(1, 1), mat);
-        this.plane.rotation.x = -Math.PI / 2; this.plane.position.y = 5.6; this.plane.renderOrder = 20;
+        this.plane.rotation.x = -Math.PI / 2; this.plane.position.y = 14.5; this.plane.renderOrder = 20;
         const g = new T.BufferGeometry();
         g.setAttribute('position', new T.BufferAttribute(this.arrowPos, 3).setUsage(T.DynamicDrawUsage));
         g.setAttribute('color', new T.BufferAttribute(this.arrowColor, 3).setUsage(T.DynamicDrawUsage));
@@ -337,8 +337,8 @@ export class StrategicLayer {
 
     update(w: SimWorld, d: number, dt: number, viewHeight: number, now: number) {
         const ease = (a: number, b: number) => a + (Math.sign(b - a) * Math.min(Math.abs(b - a), dt / .3));
-        this.gain = ease(this.gain, d >= 300 ? 1 : 0);
-        this.paper = ease(this.paper, d >= 900 ? 1 : 0);
+        this.gain = ease(this.gain, d >= 520 ? 1 : 0);
+        this.paper = ease(this.paper, d >= 920 ? 1 : 0);
         this.logistics.update(w, w.tick < w.deployEnd ? 0 : 1 - this.gain);
         const middle = Math.min(1, Math.max(0, (d - 80) / 20)), fade = Math.max(middle, this.gain);
         if (this.prevLayout !== w.layout) { this.prevLayout = w.layout; this.front = []; this.nextTick = -1; this.nextPaint = 0; }

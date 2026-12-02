@@ -1,4 +1,5 @@
 import { freshScenario, type Scenario } from '../../sim/scenario';
+import type { MapPresetId } from '../../sim/maps';
 
 export const CAMPAIGN_STORAGE_KEY = '1815-campaign-v1';
 
@@ -13,7 +14,7 @@ export interface CampaignCommander {
 }
 
 export interface CampaignScenarioConfig {
-  map: 'campaign' | 'plain';
+  map: MapPresetId;
   scale: number;
   weather: 'clear' | 'rain' | 'fog' | 'random';
   time: 'morning' | 'noon' | 'evening';

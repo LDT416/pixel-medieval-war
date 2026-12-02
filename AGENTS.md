@@ -4,8 +4,8 @@
 
 ## 1. 唯一固定官方项目目录与唯一主线
 - **唯一官方主目录**：`D:\Gemini\pixel-medieval-war`
-- **唯一官方主线分支**：`main`（当前已统一至最新全量验证版本，且 `D:\Gemini\pixel-medieval-war` 主目录必须始终检出 `main`！）
-- **严禁在远古旧分支（如 `feat/t13-t14`、`r4-controls`、`task09`）或旧临时 worktree 上开新需求！**
+- **唯一官方主线分支**：`main`（已统一至最新线上 GitHub Pages 版本，含 `art/campaign-map` 3D 欧洲战桌战役地图、第一章比利时 8 关、93/93 HD-76 全头动画与 8 幅 1815 油画加载屏；`D:\Gemini\pixel-medieval-war` 主目录必须始终检出 `main`！）
+- **严禁在任何旧分支或旧 worktree（如 `pmw-art-campaign-map`、`pmw-r5-*`、`feat/t13-t14`、`task09`）上开新需求！**
 
 ## 2. 多会话并行开发的严格同步规范
 1. **开工必校验最新版本**：任何新会话开工前，必须先执行：

@@ -12,7 +12,8 @@ import { createCommandChainState, releaseCommandChainFaction, stepCommandChain, 
 import { updateGeneralAI } from './ai/generalAI';
 import { tickUrgentCloseVolley } from './ai/reflex';
 import { createDefaultWind } from './schema/worldWindows';
-import { WIDTH, HEIGHT, CX, CY, LINE_GAP, layout as activeLayout, createCampaignLayout, setLayout, ridgeLine, type Layout } from './maps';
+import { WIDTH, HEIGHT, CX, CY, LINE_GAP, layout as activeLayout, createCampaignLayout, setLayout, ridgeLine, clampToPlayable, computeZoneBboxes, isImpassable, type Layout } from './maps';
+import { createPresetLayout } from './mapPresets';
 import { Rng } from './rng';
 import {BoardSight} from './boardSight';
 import {Ballistics} from './projectiles';
@@ -244,15 +245,36 @@ export class SimWorld {
         this.posture = [stance(this.generals[0].trait), stance(this.generals[1].trait)];
         if (this.posture[0] === 'defend' && this.posture[1] === 'defend') this.posture[this.rng.int(0, 1)] = 'attack';
         const defender: Faction | -1 = this.posture[0] === 'defend' ? 0 : this.posture[1] === 'defend' ? 1 : -1;
-        this.layout = createCampaignLayout(this.rng, defender); if(scenario.map==='plain'){
-            const l=this.layout;
-            l.farms=[];l.farm=null;l.farmOwner=-1;l.woods=[];l.roads=[];l.bridges=[];l.river={points:[],width:0};
-            l.objectives=l.objectives.filter(o=>o.kind==='ridge').map((o,id)=>({...o,id}));
-        }
-        for(const f of [0,1]){
-            const l=this.layout,x=(d:number)=>f?l.width-d:d,y=l.height/2;
-            l.roads.push({width:110,points:[{x:x(-900),y:y+24},{x:x(0),y},{x:x(410),y},{x:x(780),y:y-35},{x:x(1400),y:y-150},{x:x(2100),y:y-180},{x:x(3200),y:y-370}]},
-                {width:65,points:[{x:x(410),y},{x:x(850),y:y+185},{x:x(1400),y:y+340},{x:x(1950),y:y+365}]});
+        if (scenario.map === 'campaign' || scenario.map === 'plain') {
+            this.layout = createCampaignLayout(this.rng, defender);
+            if (scenario.map === 'plain') {
+                const l = this.layout;
+                l.preset = 'plain';
+                l.title = '起伏大平原';
+                l.subtitle = '开阔草野 · 纯粹阵型机动对决';
+                l.farms = []; l.farm = null; l.farmOwner = -1; l.woods = []; l.roads = []; l.bridges = []; l.river = { points: [], width: 0 };
+                l.objectives = l.objectives.filter(o => o.kind === 'ridge').map((o, id) => ({ ...o, id }));
+            }
+            for (const f of [0, 1]) {
+                const l = this.layout, x = (d: number) => f ? l.width - d : d, y = l.height / 2;
+                l.roads.push({ width: 110, points: [{ x: x(-900), y: y + 24 }, { x: x(0), y }, { x: x(410), y }, { x: x(780), y: y - 35 }, { x: x(1400), y: y - 150 }, { x: x(2100), y: y - 180 }, { x: x(3200), y: y - 370 }] },
+                    { width: 65, points: [{ x: x(410), y }, { x: x(850), y: y + 185 }, { x: x(1400), y: y + 340 }, { x: x(1950), y: y + 365 }] });
+            }
+        } else {
+            this.layout = createPresetLayout(scenario.map, this.rng, defender);
+            computeZoneBboxes(this.layout);
+            for (const f of [0, 1]) {
+                const l = this.layout, x = (d: number) => f ? l.width - d : d;
+                const entry = clampToPlayable(x(180), l.height / 2, l, 140);
+                const mid = clampToPlayable(x(1400), entry.y - 110, l, 140);
+                const end = clampToPlayable(x(2800), entry.y - 220, l, 140);
+                if (!isImpassable(x(0), entry.y, l) && !isImpassable(mid.x, mid.y, l) && !isImpassable(end.x, end.y, l)) {
+                    l.roads.push({
+                        width: 90,
+                        points: [{ x: x(-900), y: entry.y }, { x: x(0), y: entry.y }, { x: x(420), y: entry.y }, mid, end]
+                    });
+                }
+            }
         }
         if(scenario.weather!=='random')this.weather=scenario.weather;
         const windRng = new Rng(this.seed ^ 0x77696e64);
@@ -364,12 +386,17 @@ export class SimWorld {
     }
 
     private deploySandbox(s:Scenario){
+        const hasImpassable = this.layout.zones.some(z => z.impassable);
         for(const [index,p] of s.placements.entries()){
             const {kind,faction:f,variant}=p, spec=unitTypes[kind];
             const battalion=(spec.group==='line'||spec.group==='guard')&&!variant;
             const count=battalion?4:1, companies:Company[]=[];
-            const x=Math.min(WIDTH-180,Math.max(180,p.x*WIDTH));
-            const y=Math.min(HEIGHT-450,Math.max(450,p.y*HEIGHT));
+            let x=Math.min(WIDTH-180,Math.max(180,p.x*WIDTH));
+            let y=Math.min(HEIGHT-450,Math.max(450,p.y*HEIGHT));
+            if(hasImpassable){
+                const safe=clampToPlayable(x,y,this.layout,120);
+                x=safe.x;y=safe.y;
+            }
             const angle=p.facing??(f?Math.PI:0);
             const label=(variant?deployableVariants[variant].name[f]:names[kind])+' '+(index+1);
             const compWidth=p.width===undefined?undefined:Math.max(26,(p.width-16*Math.max(0,count-1))/count);
@@ -388,8 +415,12 @@ export class SimWorld {
                 const offsets=battalionOffsets(companies);
                 const tx=-Math.sin(angle), ty=Math.cos(angle);
                 companies.forEach((c,i)=>{
-                    const cx=Math.min(WIDTH-80,Math.max(80,x+tx*offsets[i]));
-                    const cy=Math.min(HEIGHT-80,Math.max(80,y+ty*offsets[i]));
+                    let cx=Math.min(WIDTH-80,Math.max(80,x+tx*offsets[i]));
+                    let cy=Math.min(HEIGHT-80,Math.max(80,y+ty*offsets[i]));
+                    if(hasImpassable){
+                        const safe=clampToPlayable(cx,cy,this.layout,120);
+                        cx=safe.x;cy=safe.y;
+                    }
                     c.x=c.homeX=c.gx=cx;c.y=c.homeY=c.gy=cy;
                     formUp(c);
                     this.stations.set(c.id,{x:cx,y:cy,facing:p.facing,width:compWidth});
@@ -525,10 +556,34 @@ export class SimWorld {
             c.members.sort((a, b) => Number(isStandard(a)) - Number(isStandard(b)));
             formUp(c);
         }
+        const hasImpassable = this.layout.zones.some(z => z.impassable);
         for (const b of this.battalions) if (b.faction === f) {
             b.initialAmmo = b.companies.reduce((s, id) => s + (this.companies[id]?.ammo ?? 0), 0);
+            if (hasImpassable) {
+                const safe = clampToPlayable(b.x, b.y, this.layout, 120);
+                b.x = b.homeX = b.gx = safe.x;
+                b.y = b.homeY = b.gy = safe.y;
+            }
             alignBattalionCompanies(this, b, true);
-            for (const id of [...b.companies, ...b.skirmishers]) formUp(this.companies[id]);
+            for (const id of [...b.companies, ...b.skirmishers]) {
+                const c = this.companies[id];
+                if (hasImpassable) {
+                    const safe = clampToPlayable(c.x, c.y, this.layout, 120);
+                    c.x = c.homeX = c.gx = safe.x;
+                    c.y = c.homeY = c.gy = safe.y;
+                }
+                formUp(c);
+            }
+        }
+        if (hasImpassable) {
+            for (const c of this.companies) if (c.faction === f) {
+                const safe = clampToPlayable(c.x, c.y, this.layout, 120);
+                if (safe.x !== c.x || safe.y !== c.y) {
+                    c.x = c.homeX = c.gx = safe.x;
+                    c.y = c.homeY = c.gy = safe.y;
+                    formUp(c);
+                }
+            }
         }
         this.start[f] = total;
     }
@@ -546,6 +601,7 @@ export class SimWorld {
             const c = this.company(f, 'line_infantry', f ? `普鲁士第${num += 3}连` : `格鲁希军第${num += 3}连`, 7, n, CX - face * (250 + i * 170), y0 + ys * (i % 2) * 60, 'line', 'advance', ranks);
             born.push(c); infBorn.push(c);
         }
+        const hasImpassable = this.layout.zones.some(z => z.impassable);
         if (infBorn.length >= 2) {
             const batN = Math.max(1, Math.ceil(infBorn.length / 4));
             for (let bi = 0; bi < batN; bi++) {
@@ -554,7 +610,11 @@ export class SimWorld {
                 const chunk = infBorn.slice(start, end);
                 if (chunk.length < 2) continue;
                 const bid = this.battalions.length;
-                const bx = CX - face * (420 + bi * 260), by = y0 + ys * 60;
+                let bx = CX - face * (420 + bi * 260), by = y0 + ys * 60;
+                if (hasImpassable) {
+                    const safe = clampToPlayable(bx, by, this.layout, 120);
+                    bx = safe.x; by = safe.y;
+                }
                 const b: Battalion = {
                     id: bid, faction: f, kind: 'line_infantry',
                     name: f ? `普鲁士第${bi + 1}援军营` : `格鲁希军第${bi + 1}援军营`,
@@ -575,7 +635,16 @@ export class SimWorld {
         }
         if (cav) born.push(this.company(f, 'cuirassier', f ? '普鲁士枪骑兵团' : '格鲁希军龙骑兵团', 3, cav, CX - face * (250 + k * 170), y0, 'diamond', 'hold', 2));
         if (guns) born.push(this.company(f, 'field_cannon', f ? '普鲁士炮兵连' : '格鲁希军炮兵连', 4, guns, CX - face * 650, y0 + ys * 80, 'battery', 'hold', 1));
-        for (const c of born) { c.hx = 0; c.hy = ys; formUp(c); c.hx = face; c.hy = 0; for (const u of c.members) if (isArtillery(u)) { u.aim = Math.atan2(c.hy, c.hx); u.reaimTargetAim = u.aim; } this.reinforced[f] += c.alive; }
+        for (const c of born) {
+            if (hasImpassable) {
+                const safe = clampToPlayable(c.x, c.y, this.layout, 120);
+                c.x = c.homeX = c.gx = safe.x;
+                c.y = c.homeY = c.gy = safe.y;
+            }
+            c.hx = 0; c.hy = ys; formUp(c); c.hx = face; c.hy = 0;
+            for (const u of c.members) if (isArtillery(u)) { u.aim = Math.atan2(c.hy, c.hx); u.reaimTargetAim = u.aim; }
+            this.reinforced[f] += c.alive;
+        }
         this.logistics.sync(this);
         this.say(f ? `${r.name}从侧翼杀到！布吕歇尔兑现了诺言` : `${r.name}终于赶到战场！`, f, CX - face * 400, y0, 3);
         for (const c of this.companies) if (c.status !== 'gone') {
