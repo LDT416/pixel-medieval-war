@@ -99,56 +99,76 @@ function bake(key:EldritchKey) {
 }
 interface Art {canvas:HTMLCanvasElement;portrait:string;external?:HTMLImageElement;loading:boolean;retryAt:number;revision:number}
 const cache=new Map<EldritchKey,Art>();
-let overrideList:Set<string>|null=null;
-let manifestLoading=false;
-async function ensureOverrideManifest():Promise<Set<string>>{
-    if(overrideList)return overrideList;
-    if(typeof fetch==='undefined'||(typeof location!=='undefined'&&location.protocol==='file:')){
-        overrideList=new Set();return overrideList;
-    }
-    if(manifestLoading)return new Set();
-    manifestLoading=true;
+interface OverrideManifest {
+    overrideList: Set<string>;
+    aliases: Partial<Record<EldritchKey,string>>;
+}
+let manifestRequest: Promise<OverrideManifest> | undefined;
+const bundledAliases: Record<EldritchKey,string> = {
+    silver_guard:'silver_guard', deep_one_pack:'rose_proliferator',
+    shoggoth_titan:'reliquary_colossus', abyssal_tentacle:'ossuary_tendril',
+};
+async function readOverrideManifest():Promise<OverrideManifest>{
+    const manifest:OverrideManifest={overrideList:new Set(Object.values(bundledAliases)),aliases:bundledAliases};
+    if(typeof fetch==='undefined'||(typeof location!=='undefined'&&location.protocol==='file:'))return manifest;
     try{
         const res=await fetch(new URL('art/eldritch/manifest.json',document.baseURI).href);
         if(res.ok){
-            const data=await res.json() as {overrides?:string[]};
-            overrideList=new Set((data.overrides??[]).map(x=>x.replace(/\.png$/i,'')));
-            return overrideList;
+            const data=await res.json() as {overrides?:string[];aliases?:OverrideManifest['aliases']};
+            manifest.overrideList=new Set((data.overrides??[]).map(x=>x.replace(/\.png$/i,'')));
+            manifest.aliases=data.aliases??{};
         }
     }catch{
-        /* Keep baked pixel art when manifest is unavailable. */
-    }finally{
-        manifestLoading=false;
+        /* The bundled PNGs also work when the manifest cannot be fetched. */
     }
-    overrideList=new Set();
-    return overrideList;
+    return manifest;
 }
-function probe(key:EldritchKey,art:Art){
+async function probe(key:EldritchKey,art:Art){
     if(art.loading)return;
     art.loading=true;
-    void ensureOverrideManifest().then(list=>{
-        if(!list.has(key)){art.loading=false;art.retryAt=Infinity;return;}
-        const image=new Image(),url=new URL('art/eldritch/'+key+'.png',document.baseURI);
-        if(art.revision)url.searchParams.set('rev',String(art.revision));
-        art.revision++;
-        image.src=url.href;
-        return image.decode().then(()=>{
-            art.external=image;art.portrait=image.src;
-        }).catch(()=>{/* The baked art stays active during a missing or partial file upload. */}).finally(()=>{
-            art.loading=false;art.retryAt=performance.now()+30000;
-        });
-    });
+    try{
+        const {overrideList,aliases}=await (manifestRequest??=readOverrideManifest());
+        const candidates=new Set([aliases[key]??key,key]);
+        art.retryAt=Infinity;
+        for(const name of candidates){
+            if(!overrideList.has(name))continue;
+            const url=new URL('art/eldritch/'+name+'.png',document.baseURI);
+            if(art.revision)url.searchParams.set('rev',String(art.revision));
+            const image=new Image();
+            image.src=url.href;
+            try{
+                await image.decode();
+                art.external=image;
+                break;
+            }catch{
+                // A listed legacy slot PNG can still load if its alias is missing.
+            }finally{
+                art.retryAt=performance.now()+30000;
+            }
+        }
+        if(art.retryAt!==Infinity)art.revision++;
+        if(!art.external){
+            // Preserve the legacy fallback for deliberately empty or broken override packs.
+            const fallback=new Image();
+            fallback.src=bake(key).toDataURL();
+            await fallback.decode();
+            art.external=fallback;
+        }
+    }finally{
+        art.loading=false;
+    }
 }
 export function eldritchArt(key:EldritchKey):Art {
     let art=cache.get(key);
     if(!art){
-        const canvas=bake(key);
-        art={canvas,portrait:canvas.toDataURL(),loading:false,retryAt:0,revision:0};
+        const canvas=document.createElement('canvas');
+        canvas.width=canvas.height=1;
+        art={canvas,portrait:'./art/portrait_'+key+'.webp',loading:false,retryAt:0,revision:0};
         if(!cache.size)window.addEventListener('focus',()=>{
             for(const [id,entry] of cache)if(entry.retryAt<Infinity)probe(id,entry);
         });
         cache.set(key,art);
     }
-    if(!art.external && !art.loading && performance.now()>=art.retryAt)probe(key,art);
+    if(!art.loading && performance.now()>=art.retryAt && (!art.external || art.external.src.startsWith('data:')))probe(key,art);
     return art;
 }

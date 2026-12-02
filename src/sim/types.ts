@@ -8,7 +8,12 @@ export interface Point {
     x: number;
     y: number;
 }
-export type StructureType = 'keep' | 'barracks' | 'tree' | 'bridge' | 'farmhouse' | 'redoubt' | 'windmill' | 'church' | 'haystack' | 'ruins' | 'pond' | 'tents';
+export const battlefieldLandmarks = [
+    'hougoumont_chateau', 'la_haye_sainte', 'gothic_cathedral',
+    'command_pavilion', 'chevaux_de_frise', 'burning_ruin',
+] as const;
+export type StructureType = 'keep' | 'barracks' | 'tree' | 'bridge' | 'farmhouse' | 'redoubt' | 'windmill' | 'church' | 'haystack' | 'ruins' | 'pond' | 'tents'
+    | (typeof battlefieldLandmarks)[number];
 export interface Structure extends Point {
     id: number;
     type: StructureType;

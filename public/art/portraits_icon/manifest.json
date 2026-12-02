@@ -1,0 +1,326 @@
+[
+  {
+    "key": "portrait_abyssal_tentacle",
+    "iconPath": "./art/portraits_icon/portrait_abyssal_tentacle.webp",
+    "portraitPath": "./art/portrait_abyssal_tentacle.webp",
+    "unitName": "象牙骨蔷薇荆棘丛",
+    "faction": "eldritch",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_band_fr",
+    "iconPath": "./art/portraits_icon/portrait_band_fr.webp",
+    "portraitPath": "./art/portrait_band_fr.webp",
+    "unitName": "团旗与军鼓仪仗组",
+    "faction": "france_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_band_gb",
+    "iconPath": "./art/portraits_icon/portrait_band_gb.webp",
+    "portraitPath": "./art/portrait_band_gb.webp",
+    "unitName": "团旗与军鼓仪仗组",
+    "faction": "coalition_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_carabinier",
+    "iconPath": "./art/portraits_icon/portrait_carabinier.webp",
+    "portraitPath": "./art/portrait_carabinier.webp",
+    "unitName": "卡宾枪骑兵",
+    "faction": "france_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_cossack",
+    "iconPath": "./art/portraits_icon/portrait_cossack.webp",
+    "portraitPath": "./art/portrait_cossack.webp",
+    "unitName": "哥萨克轻骑",
+    "faction": "russia",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_cuirassier",
+    "iconPath": "./art/portraits_icon/portrait_cuirassier.webp",
+    "portraitPath": "./art/portrait_cuirassier.webp",
+    "unitName": "胸甲重骑兵",
+    "faction": "france_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_cuirassier_gb",
+    "iconPath": "./art/portraits_icon/portrait_cuirassier_gb.webp",
+    "portraitPath": "./art/portrait_cuirassier_gb.webp",
+    "unitName": "重骑兵",
+    "faction": "coalition_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_deep_one_pack",
+    "iconPath": "./art/portraits_icon/portrait_deep_one_pack.webp",
+    "portraitPath": "./art/portrait_deep_one_pack.webp",
+    "unitName": "圣膏增生兵",
+    "faction": "eldritch",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_dragoon",
+    "iconPath": "./art/portraits_icon/portrait_dragoon.webp",
+    "portraitPath": "./art/portrait_dragoon.webp",
+    "unitName": "龙骑兵",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_field_cannon",
+    "iconPath": "./art/portraits_icon/portrait_field_cannon.webp",
+    "portraitPath": "./art/portrait_field_cannon.webp",
+    "unitName": "野战炮",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_field_cannon_fr",
+    "iconPath": "./art/portraits_icon/portrait_field_cannon_fr.webp",
+    "portraitPath": "./art/portrait_field_cannon_fr.webp",
+    "unitName": "野战炮",
+    "faction": "france_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_field_cannon_gb",
+    "iconPath": "./art/portraits_icon/portrait_field_cannon_gb.webp",
+    "portraitPath": "./art/portrait_field_cannon_gb.webp",
+    "unitName": "野战炮",
+    "faction": "coalition_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_guard_grenadier",
+    "iconPath": "./art/portraits_icon/portrait_guard_grenadier.webp",
+    "portraitPath": "./art/portrait_guard_grenadier.webp",
+    "unitName": "近卫掷弹兵",
+    "faction": "france_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_guard_grenadier_gb",
+    "iconPath": "./art/portraits_icon/portrait_guard_grenadier_gb.webp",
+    "portraitPath": "./art/portrait_guard_grenadier_gb.webp",
+    "unitName": "近卫掷弹兵",
+    "faction": "coalition_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_highlander",
+    "iconPath": "./art/portraits_icon/portrait_highlander.webp",
+    "portraitPath": "./art/portrait_highlander.webp",
+    "unitName": "苏格兰高地步兵",
+    "faction": "coalition_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_hms_74gun_frigate",
+    "iconPath": "./art/portraits_icon/portrait_hms_74gun_frigate.webp",
+    "portraitPath": "./art/portrait_hms_74gun_frigate.webp",
+    "unitName": "皇家海军 74 炮战舰",
+    "faction": "coalition_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_horse_artillery",
+    "iconPath": "./art/portraits_icon/portrait_horse_artillery.webp",
+    "portraitPath": "./art/portrait_horse_artillery.webp",
+    "unitName": "骑炮兵",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_howitzer",
+    "iconPath": "./art/portraits_icon/portrait_howitzer.webp",
+    "portraitPath": "./art/portrait_howitzer.webp",
+    "unitName": "榴弹炮",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_hussar",
+    "iconPath": "./art/portraits_icon/portrait_hussar.webp",
+    "portraitPath": "./art/portrait_hussar.webp",
+    "unitName": "骠骑兵",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_lancer",
+    "iconPath": "./art/portraits_icon/portrait_lancer.webp",
+    "portraitPath": "./art/portrait_lancer.webp",
+    "unitName": "枪骑兵",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_line_fr",
+    "iconPath": "./art/portraits_icon/portrait_line_fr.webp",
+    "portraitPath": "./art/portrait_line_fr.webp",
+    "unitName": "帝国战列步兵连",
+    "faction": "france_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_line_gb",
+    "iconPath": "./art/portraits_icon/portrait_line_gb.webp",
+    "portraitPath": "./art/portrait_line_gb.webp",
+    "unitName": "皇家战列步兵连",
+    "faction": "coalition_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_peasant",
+    "iconPath": "./art/portraits_icon/portrait_peasant.webp",
+    "portraitPath": "./art/portrait_peasant.webp",
+    "unitName": "农民民兵",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_rifleman",
+    "iconPath": "./art/portraits_icon/portrait_rifleman.webp",
+    "portraitPath": "./art/portrait_rifleman.webp",
+    "unitName": "来复枪兵",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_rocket_crew",
+    "iconPath": "./art/portraits_icon/portrait_rocket_crew.webp",
+    "portraitPath": "./art/portrait_rocket_crew.webp",
+    "unitName": "康格里夫火箭队",
+    "faction": "coalition_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_sapper",
+    "iconPath": "./art/portraits_icon/portrait_sapper.webp",
+    "portraitPath": "./art/portrait_sapper.webp",
+    "unitName": "工兵",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_shoggoth_titan",
+    "iconPath": "./art/portraits_icon/portrait_shoggoth_titan.webp",
+    "portraitPath": "./art/portrait_shoggoth_titan.webp",
+    "unitName": "圣骸轿辇",
+    "faction": "eldritch",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_silver_guard",
+    "iconPath": "./art/portraits_icon/portrait_silver_guard.webp",
+    "portraitPath": "./art/portrait_silver_guard.webp",
+    "unitName": "帝国祝圣银弹近卫连",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_supply_wagon",
+    "iconPath": "./art/portraits_icon/portrait_supply_wagon.webp",
+    "portraitPath": "./art/portrait_supply_wagon.webp",
+    "unitName": "军需辎重车队",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_volley_gunner",
+    "iconPath": "./art/portraits_icon/portrait_volley_gunner.webp",
+    "portraitPath": "./art/portrait_volley_gunner.webp",
+    "unitName": "排枪炮手",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_voltigeur",
+    "iconPath": "./art/portraits_icon/portrait_voltigeur.webp",
+    "portraitPath": "./art/portrait_voltigeur.webp",
+    "unitName": "轻步兵",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "portrait_young_guard",
+    "iconPath": "./art/portraits_icon/portrait_young_guard.webp",
+    "portraitPath": "./art/portrait_young_guard.webp",
+    "unitName": "青年近卫",
+    "faction": "france_1815",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "silver_guard",
+    "iconPath": "./art/portraits_icon/silver_guard.webp",
+    "portraitPath": "./art/eldritch/silver_guard.png",
+    "unitName": "帝国祝圣银弹近卫连",
+    "faction": "shared",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "rose_proliferator",
+    "iconPath": "./art/portraits_icon/rose_proliferator.webp",
+    "portraitPath": "./art/eldritch/rose_proliferator.png",
+    "unitName": "圣膏增生兵",
+    "faction": "eldritch",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "reliquary_colossus",
+    "iconPath": "./art/portraits_icon/reliquary_colossus.webp",
+    "portraitPath": "./art/eldritch/reliquary_colossus.png",
+    "unitName": "圣骸轿辇",
+    "faction": "eldritch",
+    "width": 96,
+    "height": 96
+  },
+  {
+    "key": "ossuary_tendril",
+    "iconPath": "./art/portraits_icon/ossuary_tendril.webp",
+    "portraitPath": "./art/eldritch/ossuary_tendril.png",
+    "unitName": "象牙骨蔷薇荆棘丛",
+    "faction": "eldritch",
+    "width": 96,
+    "height": 96
+  }
+]

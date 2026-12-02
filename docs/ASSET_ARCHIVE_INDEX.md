@@ -58,4 +58,16 @@
 - `public/art/vfx/`：R5-07B 烘焙的 3 张轻量化 CC0/Public Domain 黑火药 VFX 图集（`smoke_atlas.png` 927,892 B、`explosion_atlas.png` 129,562 B、`muzzle_atlas.png` 663,138 B，合集约 1.64 MB），供 3D 枪炮火焰与体积硝烟系统使用。
 - `public/sfx/`：24 个 CC0 标准化 `.mp3` 战争音效（`cannon_fire_01~05`, `cannon_impact_01~04`, `distant_boom_01~02`, `musket_01~04`, `melee_01~03`, `bounce_01`, `hit_01`, `hoof_01~02`, `drum_01~02`），用于 3D 空间声学播放。
 - `public/art/officers/`：12 张英法日系二次元像素军官立绘（`britain_*.png` × 6, `france_*.png` × 6），规范见 `docs/ANIME_OFFICER_ART_GUIDE.md`。
-- `public/art/eldritch/`：`README.txt` 与 `manifest.json`（保留外部 PNG 覆写扩展口，默认零 404 请求使用程序化深渊像素绘制）。
+- [圣骸立牌清单](../public/art/eldritch/manifest.json) 登记了 `public/art/eldritch/` 下的四张巴洛克透明 PNG。3D 战场按下表读取立牌，UI 以槽位名读取 `public/art/portrait_<槽位>.webp` 油画兵牌。
+
+  | 战场槽位 | 3D 立牌 | 单位 |
+  |---|---|---|
+  | `silver_guard` | `silver_guard.png` | 帝国祝圣银弹近卫连 |
+  | `deep_one_pack` | `rose_proliferator.png` | 圣膏增生兵 |
+  | `shoggoth_titan` | `reliquary_colossus.png` | 圣骸轿辇 |
+  | `abyssal_tentacle` | `ossuary_tendril.png` | 象牙骨蔷薇荆棘丛 |
+
+- `public/campaign/art/portraits/` 新增 6 张将领立绘。文件以 `commander_` 开头，后缀分别为 `au_01`、`ch_01`、`pr_01`、`pr_02`、`rb_01`、`ru_01`，格式为 WebP。
+- `public/art/px_*.png` 新增 6 个战场地标，包括乌古蒙庄园（`hougoumont_chateau`）、拉海圣农庄（`la_haye_sainte`）、哥特式大教堂（`gothic_cathedral`）、指挥大帐（`command_pavilion`）、拒马（`chevaux_de_frise`）和燃烧废墟（`burning_ruin`）。
+- `public/art/portrait_*.webp` 现有 32 张。新增的 16 张包括英军近卫与重骑 2 张、英法野战炮与旗鼓仪仗 4 张、轻步兵与英国 74 炮战舰 2 张、上表圣骸单位 4 张，以及规划中的青年近卫、哥萨克轻骑、卡宾枪骑兵和军需辎重车队 4 张。
+- [微缩兵牌索引](../public/art/portraits_icon/manifest.json) 收录上述 32 张兵牌及 4 张圣骸立牌的 96×96 RGB WebP。每条记录给出单位名、阵营、尺寸、图标和原图路径。两个路径均相对于游戏入口 `index.html`。
