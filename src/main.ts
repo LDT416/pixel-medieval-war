@@ -2,6 +2,8 @@ import './client/ui/fonts.css';
 import './client/ui/napoleon-ui.css';
 import './client/campaign/campaign.css';
 import './client/ui/empire-skin.css';
+import { loadingScreen, type LoadingBeginOptions } from './client/ui/loadingScreen';
+import type { LoadingProgress } from './client/ui/loadingProgress';
 import { waitForFonts } from './client/ui/fonts';
 import { createCampaignMapScreen } from './client/campaign/campaignMap3d';
 import { nodeToScenario, type CampaignNode } from './client/campaign/campaignState';
@@ -71,68 +73,102 @@ function installViewportInputShield() {
 }
 
 async function start() {
-  installViewportInputShield();
-  await waitForFonts();
+  const noticeEl = document.getElementById('notice')!;
+  noticeEl.hidden = true;
   const params = new URLSearchParams(location.search);
+  loadingScreen.begin({
+    kind: 'startup', contextKey: 'startup', heading: '法兰西帝国 · 战略档案馆',
+    subheading: 'MDCCCXV · 一八一五年百日王朝战史卷宗',
+    minDurationMs: params.get('skipIntro') === '1' ? 0 : 1200,
+  });
+  installViewportInputShield();
+  loadingScreen.setProgress(0, '正在校订档案馆字样…');
+  await waitForFonts();
+  loadingScreen.setProgress(0.18, '馆藏字样已就绪');
   const canvas = document.querySelector<HTMLCanvasElement>('#battlefield')!;
 
   let battleReadyPromise: Promise<BattleRuntime> | null = null;
   let battleRt: BattleRuntime | null = null;
 
   interface BattleRuntime {
-    startCampaignBattle: (node: CampaignNode) => void;
+    startCampaignBattle: (node: CampaignNode) => () => void;
     openMode: (mode: Scenario['mode'] | 'menu' | 'settings') => void;
-    startEldritch: () => void;
+    startEldritch: () => () => void;
     resumeBattle: () => void;
-    replayLast: () => void;
+    replayLast: () => (() => void) | void;
+    present: () => void;
     controls: () => void;
   }
 
+  let entering = false;
+  type Prepare = (rt: BattleRuntime) => void | (() => void);
+  async function runWithBattleLoading(options: LoadingBeginOptions, prepare: Prepare) {
+    if (entering) return;
+    entering = true;
+    try {
+      noticeEl.hidden = true;
+      loadingScreen.begin({ kind: 'battle', ...options });
+      loadingScreen.setProgress(0, '正在展开三维沙盘…');
+      // Give the exhibition a paint opportunity before synchronous WebGL/world construction.
+      await new Promise<void>(resolve => setTimeout(resolve, 32));
+      const rt = await withLoadDeadline(ensureBattle,
+        (f, msg) => loadingScreen.setProgress(f * 0.90, msg));
+      loadingScreen.setProgress(0.9, '正在核定阵位与天候…');
+      const launch = prepare(rt);
+      loadingScreen.setProgress(0.96, '正在绘制沙盘首帧…');
+      rt.present();
+      loadingScreen.setProgress(0.99, '三维沙盘已就绪');
+      await loadingScreen.finish();
+      launch?.();
+    } catch (error) {
+      showLoadError(error);
+      await campaignMap.open({ showMenu: true, playIntro: false });
+    } finally {
+      entering = false;
+    }
+  }
+
   const campaignMap = createCampaignMapScreen({
-    onStartCampaignBattle: node => {
-      void ensureBattle().then(rt => rt.startCampaignBattle(node));
-    },
+    onStartCampaignBattle: node => void runWithBattleLoading({
+      contextKey: node.id, heading: node.name, subheading: `${node.nameFr} · ${node.dateLabel} · 率军出征`,
+    }, rt => rt.startCampaignBattle(node)),
     onOpenCustomCommand: () => {
-      void ensureBattle().then(rt => rt.openMode('command'));
+      if (battleRt) battleRt.openMode('command');
+      else void runWithBattleLoading({ contextKey: 'command', heading: '指挥会战', subheading: 'État-major · 战前配置简报' }, rt => rt.openMode('command'));
     },
-    onOpenSandbox: () => {
-      void ensureBattle().then(rt => rt.openMode('sandbox'));
-    },
-    onOpenSpectator: () => {
-      void ensureBattle().then(rt => rt.openMode('spectator'));
-    },
-    onStartEldritch: () => {
-      void ensureBattle().then(rt => rt.startEldritch());
-    },
+    onOpenSandbox: () => void runWithBattleLoading({ contextKey: 'sandbox', heading: '沙盒演兵' }, rt => rt.openMode('sandbox')),
+    onOpenSpectator: () => void runWithBattleLoading({ contextKey: 'spectator', heading: '会战观摩' }, rt => rt.openMode('spectator')),
+    onStartEldritch: () => void runWithBattleLoading({ contextKey: 'eldritch', heading: '旧日日蚀', subheading: 'Saint-Denis · 地下圣室密录' }, rt => rt.startEldritch()),
     onOpenSettings: () => {
-      void ensureBattle().then(rt => rt.openMode('settings'));
+      if (battleRt) battleRt.openMode('settings');
+      else void runWithBattleLoading({ contextKey: 'command', heading: '统帅部设置' }, rt => rt.openMode('settings'));
     },
     onResumeBattle: () => {
       campaignMap.close();
       battleRt?.resumeBattle();
     },
-    onReplayLast: () => {
-      void ensureBattle().then(rt => rt.replayLast());
-    },
+    onReplayLast: () => void runWithBattleLoading({ contextKey: 'default', heading: '重展会战卷宗' }, rt => rt.replayLast()),
   });
 
-  // Immediately open 1815 Europe strategic campaign map on startup (zero 3D battlefield assets loaded on first screen!)
-  await campaignMap.openFromStartup();
-  document.getElementById('notice')!.hidden = true;
+  await withLoadDeadline(report => campaignMap.openFromStartup(report),
+    (f, msg) => loadingScreen.setProgress(0.18 + f * 0.80, msg));
+  await loadingScreen.finish();
 
-  function ensureBattle(): Promise<BattleRuntime> {
-    if (battleReadyPromise) return battleReadyPromise;
-    battleReadyPromise = initBattleSubsystem();
+  function ensureBattle(onProgress?: LoadingProgress): Promise<BattleRuntime> {
+    if (battleRt) {
+      onProgress?.(1, '三维沙盘已就绪');
+      return Promise.resolve(battleRt);
+    }
+    battleReadyPromise ??= initBattleSubsystem(onProgress).catch(error => {
+      battleReadyPromise = null;
+      throw error;
+    });
     return battleReadyPromise;
   }
 
-  async function initBattleSubsystem(): Promise<BattleRuntime> {
-    const notice = document.getElementById('notice')!;
-    notice.textContent = '正在展开三维会战沙盘…';
-    notice.hidden = false;
+  async function initBattleSubsystem(onProgress?: LoadingProgress): Promise<BattleRuntime> {
     const world = new SimWorld(1200, Number(params.get('seed')) || newSeed());
-    const arena = await ArenaRenderer3d.create(canvas);
-    notice.hidden = true;
+    const arena = await ArenaRenderer3d.create(canvas, onProgress);
 
   let scenario: Scenario = freshScenario();
   let activeCampaignNode: CampaignNode | null = null;
@@ -481,6 +517,16 @@ async function start() {
       const p = world.openingOdds;
       bet = { side, stake, payout: payout(side ? 1 - p : p) };
     }
+    entryFocus();
+    launchBattle(side);
+  }
+
+  function prepareBattleLaunch() {
+    entryFocus();
+    return () => launchBattle(-1);
+  }
+
+  function launchBattle(side: Faction | -1) {
     hud.hideIntel();
     if (innerWidth <= 600 && innerHeight > innerWidth && !sessionStorage.getItem('1815-orientation')) {
       sessionStorage.setItem('1815-orientation', '1');
@@ -493,7 +539,6 @@ async function start() {
     sound.onBattleStart(side);
     deploymentPlayback = world.tick < world.deployEnd;
     paused = false;
-    entryFocus();
     const snap = world.formations;
     commands.setBattleActive(true);
     commands.update(snap, world);
@@ -723,7 +768,7 @@ async function start() {
   function frame(now: number) {
     const elapsed = Math.max(0, (now - last) / 1000);
     last = now;
-    if (campaignMap.isOpen) {
+    if (campaignMap.isOpen || loadingScreen.visible) {
       sound.update(Math.min(0.2, elapsed), true, world);
       requestAnimationFrame(frame);
       return;
@@ -847,7 +892,7 @@ async function start() {
       lastCampaignWon = false;
       scenario = nodeToScenario(node);
       reset(resolveSimScale(node.scenario.scale), node.scenario.seed);
-      placeBet(-1, 0);
+      return prepareBattleLaunch();
     },
     openMode: mode => {
       activeCampaignNode = null;
@@ -857,7 +902,7 @@ async function start() {
       activeCampaignNode = null;
       scenario = createEldritchInvasionScenario();
       reset(resolveSimScale(scenario.scale ?? 2400), world.seed);
-      placeBet(-1, 0);
+      return prepareBattleLaunch();
     },
     resumeBattle: () => {
       controls();
@@ -872,20 +917,47 @@ async function start() {
         world.replay(data.seed, data.scale, data.log);
         replaying = true;
         commands.reset([], false);
-        placeBet(-1, 0);
+        return prepareBattleLaunch();
       } catch {
         /* ignore corrupted replay */
       }
     },
+    present: () => arena.render(world, 0, 0, 0),
     controls,
   };
   return battleRt;
   }
 }
 
-start().catch((error: unknown) => {
+// A stalled request may finish later. Ignore its late reports and keep the next exhibition independent.
+async function withLoadDeadline<T>(load: (report: LoadingProgress) => Promise<T>, progress: LoadingProgress): Promise<T> {
+  let timer = 0;
+  let active = true;
+  let expire!: () => void;
+  const stalled = new Promise<never>((_, reject) => {
+    expire = () => reject(new Error('资源传输长时间无响应，请重新载入卷宗'));
+  });
+  function renew() {
+    clearTimeout(timer);
+    timer = window.setTimeout(expire, 90000);
+  }
+  renew();
+  try {
+    return await Promise.race([load((fraction, label) => {
+      if (active) { renew(); progress(fraction, label); }
+    }), stalled]);
+  } finally {
+    active = false;
+    clearTimeout(timer);
+  }
+}
+
+function showLoadError(error: unknown) {
+  loadingScreen.forceHide();
   console.error(error);
   const notice = document.getElementById('notice')!;
   notice.hidden = false;
   notice.textContent = '战场加载失败 · ' + (error instanceof Error ? error.message : String(error));
-});
+}
+
+start().catch(showLoadError);

@@ -2,6 +2,7 @@ import {CampaignMapScreen,type CampaignMapCallbacks} from './campaignMap';
 import {BriefingDossier} from './briefingDossier';
 import {triggerEldritchAwakenTease} from './eldritchTease';
 import {campaignMenuMarkup,campaignChromeMarkup,campaignHoverMarkup,mountMapSwitch,type CampaignViewState} from './campaignMapUi';
+import type {LoadingProgress} from '../ui/loadingProgress';
 import {getNodeStatus,KIND_LABEL,loadProgress,parseCampaignUrlParams,recordCampaignBattle,resetProgress,
   type CampaignProgress,type CampaignNode,type CampaignVictoryDelta,type ChapterData} from './campaignState';
 import {campaignAtlas,type Atlas} from './campaignMap3dTerrain';
@@ -82,12 +83,15 @@ export class CampaignMap3dScreen {
     else this.table.chapter(true);
     this.lastCamera='';
   }
-  async openFromStartup(){
+  async openFromStartup(onProgress?:LoadingProgress){
     const u=this.params,direct=u.viewCampaign||!!(u.focus||u.hover||u.brief||u.progress);
+    onProgress?.(0.2,'正在展开三维欧洲军机战桌…');
     await this.open({showMenu:!direct,playIntro:!direct,focusNodeId:u.focus??u.brief??u.hover});
-    if(!this.table)return;
+    onProgress?.(0.92,'三维地形与微缩棋子已落位');
+    if(!this.table){onProgress?.(1,'战略地图已就绪');return;}
     if(u.hover){this.setHover(u.hover);this.urlHover=true;}
     if(u.brief)this.brief(u.brief,true);
+    onProgress?.(1,'3D 欧洲战略沙盘已就绪');
   }
   close(){
     ++this.epoch;this.visible=false;
@@ -337,7 +341,7 @@ export class CampaignMapSwitcher {
   }
   get isOpen(){return this.active.isOpen;}
   get currentChapter(){return this.active.currentChapter;}
-  openFromStartup(){return this.withFallback(s=>s.openFromStartup());}
+  openFromStartup(onProgress?:LoadingProgress){return this.withFallback(s=>s.openFromStartup(onProgress));}
   open(options?:OpenOptions){return this.withFallback(s=>s.open(options));}
   close(){this.active.close();}
   returnFromBattle(id:string,won:boolean){return this.active.returnFromBattle(id,won);}

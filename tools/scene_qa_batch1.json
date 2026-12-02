@@ -1,0 +1,257 @@
+{
+  "batch": 1,
+  "passed": true,
+  "errors": [],
+  "units": "Saturation and pixel fractions are percentages (0-100).",
+  "processing": "Centered Lanczos fit to 1600x900, WebP quality 88, method 6; no tone curve.",
+  "scenes": [
+    {
+      "id": "scene_01_elba_return",
+      "raw": {
+        "file": "tools/_raw_scenes/scene_01_elba_return.png",
+        "width": 1672,
+        "height": 941,
+        "bytes": 2877654,
+        "metrics": {
+          "p95_sat": 27.160494,
+          "mean_sat": 13.751433,
+          "sat_over_75_pct": 0.0,
+          "pure_black_pixels": 0,
+          "pure_black_pct": 0.0,
+          "pure_white_pixels": 0,
+          "pure_white_pct": 0.0,
+          "near_black_pct": 0.0,
+          "near_white_pct": 0.0
+        },
+        "checks": {
+          "width": true,
+          "aspect": true,
+          "p95_sat": true,
+          "mean_sat": true,
+          "sat_over_75": true,
+          "pure_black": true,
+          "pure_white": true,
+          "near_black": true,
+          "near_white": true
+        },
+        "passed": true
+      },
+      "webp": {
+        "file": "public/art/scenes/scene_01_elba_return.webp",
+        "width": 1600,
+        "height": 900,
+        "bytes": 259276,
+        "metrics": {
+          "p95_sat": 27.083333,
+          "mean_sat": 14.026433,
+          "sat_over_75_pct": 0.0,
+          "pure_black_pixels": 0,
+          "pure_black_pct": 0.0,
+          "pure_white_pixels": 0,
+          "pure_white_pct": 0.0,
+          "near_black_pct": 0.0,
+          "near_white_pct": 0.0
+        },
+        "checks": {
+          "width": true,
+          "aspect": true,
+          "p95_sat": true,
+          "mean_sat": true,
+          "sat_over_75": true,
+          "pure_black": true,
+          "pure_white": true,
+          "near_black": true,
+          "near_white": true,
+          "export_size": true
+        },
+        "passed": true
+      }
+    },
+    {
+      "id": "scene_02_charleroi_crossing",
+      "raw": {
+        "file": "tools/_raw_scenes/scene_02_charleroi_crossing.png",
+        "width": 1672,
+        "height": 941,
+        "bytes": 2899420,
+        "metrics": {
+          "p95_sat": 36.220472,
+          "mean_sat": 21.80645,
+          "sat_over_75_pct": 0.0,
+          "pure_black_pixels": 0,
+          "pure_black_pct": 0.0,
+          "pure_white_pixels": 0,
+          "pure_white_pct": 0.0,
+          "near_black_pct": 0.0,
+          "near_white_pct": 0.0
+        },
+        "checks": {
+          "width": true,
+          "aspect": true,
+          "p95_sat": true,
+          "mean_sat": true,
+          "sat_over_75": true,
+          "pure_black": true,
+          "pure_white": true,
+          "near_black": true,
+          "near_white": true
+        },
+        "passed": true
+      },
+      "webp": {
+        "file": "public/art/scenes/scene_02_charleroi_crossing.webp",
+        "width": 1600,
+        "height": 900,
+        "bytes": 274154,
+        "metrics": {
+          "p95_sat": 36.734694,
+          "mean_sat": 22.124973,
+          "sat_over_75_pct": 6.944e-05,
+          "pure_black_pixels": 0,
+          "pure_black_pct": 0.0,
+          "pure_white_pixels": 0,
+          "pure_white_pct": 0.0,
+          "near_black_pct": 0.0,
+          "near_white_pct": 0.0
+        },
+        "checks": {
+          "width": true,
+          "aspect": true,
+          "p95_sat": true,
+          "mean_sat": true,
+          "sat_over_75": true,
+          "pure_black": true,
+          "pure_white": true,
+          "near_black": true,
+          "near_white": true,
+          "export_size": true
+        },
+        "passed": true
+      }
+    },
+    {
+      "id": "scene_03_ligny_storm",
+      "raw": {
+        "file": "tools/_raw_scenes/scene_03_ligny_storm.png",
+        "width": 1672,
+        "height": 941,
+        "bytes": 2813410,
+        "metrics": {
+          "p95_sat": 40.243902,
+          "mean_sat": 25.004936,
+          "sat_over_75_pct": 0.0,
+          "pure_black_pixels": 0,
+          "pure_black_pct": 0.0,
+          "pure_white_pixels": 0,
+          "pure_white_pct": 0.0,
+          "near_black_pct": 0.0,
+          "near_white_pct": 0.0
+        },
+        "checks": {
+          "width": true,
+          "aspect": true,
+          "p95_sat": true,
+          "mean_sat": true,
+          "sat_over_75": true,
+          "pure_black": true,
+          "pure_white": true,
+          "near_black": true,
+          "near_white": true
+        },
+        "passed": true
+      },
+      "webp": {
+        "file": "public/art/scenes/scene_03_ligny_storm.webp",
+        "width": 1600,
+        "height": 900,
+        "bytes": 252530,
+        "metrics": {
+          "p95_sat": 41.052632,
+          "mean_sat": 25.312754,
+          "sat_over_75_pct": 0.00055556,
+          "pure_black_pixels": 0,
+          "pure_black_pct": 0.0,
+          "pure_white_pixels": 0,
+          "pure_white_pct": 0.0,
+          "near_black_pct": 0.0,
+          "near_white_pct": 0.0
+        },
+        "checks": {
+          "width": true,
+          "aspect": true,
+          "p95_sat": true,
+          "mean_sat": true,
+          "sat_over_75": true,
+          "pure_black": true,
+          "pure_white": true,
+          "near_black": true,
+          "near_white": true,
+          "export_size": true
+        },
+        "passed": true
+      }
+    },
+    {
+      "id": "scene_04_quatre_bras",
+      "raw": {
+        "file": "tools/_raw_scenes/scene_04_quatre_bras.png",
+        "width": 1672,
+        "height": 941,
+        "bytes": 2877001,
+        "metrics": {
+          "p95_sat": 44.117647,
+          "mean_sat": 28.171877,
+          "sat_over_75_pct": 0.0,
+          "pure_black_pixels": 0,
+          "pure_black_pct": 0.0,
+          "pure_white_pixels": 0,
+          "pure_white_pct": 0.0,
+          "near_black_pct": 0.0,
+          "near_white_pct": 0.0
+        },
+        "checks": {
+          "width": true,
+          "aspect": true,
+          "p95_sat": true,
+          "mean_sat": true,
+          "sat_over_75": true,
+          "pure_black": true,
+          "pure_white": true,
+          "near_black": true,
+          "near_white": true
+        },
+        "passed": true
+      },
+      "webp": {
+        "file": "public/art/scenes/scene_04_quatre_bras.webp",
+        "width": 1600,
+        "height": 900,
+        "bytes": 285502,
+        "metrics": {
+          "p95_sat": 45.205479,
+          "mean_sat": 28.637135,
+          "sat_over_75_pct": 0.00027778,
+          "pure_black_pixels": 0,
+          "pure_black_pct": 0.0,
+          "pure_white_pixels": 0,
+          "pure_white_pct": 0.0,
+          "near_black_pct": 0.0,
+          "near_white_pct": 0.0
+        },
+        "checks": {
+          "width": true,
+          "aspect": true,
+          "p95_sat": true,
+          "mean_sat": true,
+          "sat_over_75": true,
+          "pure_black": true,
+          "pure_white": true,
+          "near_black": true,
+          "near_white": true,
+          "export_size": true
+        },
+        "passed": true
+      }
+    }
+  ]
+}

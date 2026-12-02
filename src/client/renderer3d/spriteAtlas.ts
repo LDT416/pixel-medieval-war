@@ -2,6 +2,7 @@ import { WIDTH } from '../../sim/maps';
 import * as T from 'three';
 import type { Company, ScaleTier, Soldier } from '../../sim/arenaTypes';
 import { toX, toZ, terrainHeight, getCameraView } from './terrain3d';
+import type { LoadingProgress } from '../ui/loadingProgress';
 import { loadSoldiers, groupKey, type HDClips, type Sheet } from './soldierSheets';
 import { motionFor } from './motionFor';
 export { atlasPreview } from './soldierSheets';
@@ -174,7 +175,7 @@ export class Standees {
     private unitGroups = new WeakMap<Soldier, { group: Sheet['data']['groups'][number]; clips?: HDClips; kneelAt: number }>();
     readonly ready: Promise<void>;
 
-    constructor(scene: T.Scene, maxTextureSize = 4096) {
+    constructor(scene: T.Scene, maxTextureSize = 4096, onProgress?: LoadingProgress) {
         const tex = new T.Texture();
         const g = new T.PlaneGeometry(1, 1);
         this.uv = attribute(g, 'aUvRect', CAP, 4);
@@ -248,7 +249,7 @@ export class Standees {
         scene.add(this.mesh, this.ao);
         this.mesh.count = this.ao.count = 0;
 
-        this.ready = loadSoldiers(maxTextureSize).then(sheet => {
+        this.ready = loadSoldiers(maxTextureSize, onProgress).then(sheet => {
             this.sheet = sheet;
             const enhancedTex = (sheet.data.hd76Meta?.hd76 || sheet.data.hd76) ? sheet.tex : enhanceSheetContrast(sheet);
             mat.map = depth.map = enhancedTex;

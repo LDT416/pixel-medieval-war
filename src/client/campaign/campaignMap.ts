@@ -4,6 +4,7 @@ import type { GeoProjection } from 'd3-geo';
 import { campaignMenuMarkup, campaignChromeMarkup, campaignHoverMarkup, mountMapSwitch, type CampaignViewState } from './campaignMapUi';
 import { BriefingDossier } from './briefingDossier';
 import { triggerEldritchAwakenTease } from './eldritchTease';
+import type { LoadingProgress } from '../ui/loadingProgress';
 import {
   getNodeStatus,
   KIND_LABEL,
@@ -230,17 +231,24 @@ export class CampaignMapScreen {
     return this.chapter ?? null;
   }
 
-  async init(): Promise<void> {
-    if (this.ready) return;
-
-    const [specRes, bordersRes, chapterRes] = await Promise.all([
-      fetch('./campaign/map/projection.json'),
-      fetch('./campaign/borders_1815.geojson'),
-      fetch('./campaign/chapters/ch1_belgium_1815.json'),
+  async init(onProgress?: LoadingProgress): Promise<void> {
+    if (this.ready) {
+      onProgress?.(1, '战略地图已就绪');
+      return;
+    }
+    let documents = 0;
+    async function read<T>(url: string, label: string): Promise<T> {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(label + ' · HTTP ' + response.status);
+      const data = await response.json();
+      onProgress?.(++documents / 3 * 0.25, label);
+      return data;
+    }
+    [this.spec, this.borders, this.chapter] = await Promise.all([
+      read<ProjectionSpec>('./campaign/map/projection.json', '投影底稿已校准'),
+      read<BordersGeoJSON>('./campaign/borders_1815.geojson', '欧洲国境档案已校读'),
+      read<ChapterData>('./campaign/chapters/ch1_belgium_1815.json', '比利时战区卷宗已校读'),
     ]);
-    this.spec = (await specRes.json()) as ProjectionSpec;
-    this.borders = (await bordersRes.json()) as BordersGeoJSON;
-    this.chapter = (await chapterRes.json()) as ChapterData;
 
     this.projection = geoBonne()
       .parallel(this.spec.parallel)
@@ -266,14 +274,14 @@ export class CampaignMapScreen {
       ['seal_start', './campaign/art/seal_battle_start.webp'],
     ];
 
-    const loaded = await Promise.allSettled(
-      assetPairs.map(async ([k, url]) => [k, await loadImage(url)] as const),
-    );
-    for (const r of loaded) {
-      if (r.status === 'fulfilled') {
-        this.imgs[r.value[0]] = r.value[1];
-      }
-    }
+    let layers = 0;
+    await Promise.all(assetPairs.map(async ([key, url]) => {
+      // Decorative layers already have a canvas fallback.
+      this.imgs[key] = await loadImage(url).catch(() => null);
+      layers++;
+      const stage = this.imgs[key] ? '正在裱装铜版地图图层' : '已采用备用地图底纹';
+      onProgress?.(0.25 + 0.65 * layers / assetPairs.length, `${stage} (${layers}/${assetPairs.length})`);
+    }));
 
     // Pre-project nodes and roads
     this.nodePx.clear();
@@ -298,6 +306,7 @@ export class CampaignMapScreen {
     this.compositeDirty = true;
     this.ready = true;
     this.handleResize();
+    onProgress?.(1, '战区节点与行军路线已投影');
   }
 
   project(lon: number, lat: number): [number, number] {
@@ -351,8 +360,8 @@ export class CampaignMapScreen {
   }
 
   /** Apply URL query parameters (?view=campaign&focus=...&hover=...&brief=...&progress=...&skipIntro=1) */
-  async openFromStartup(): Promise<void> {
-    await this.init();
+  async openFromStartup(onProgress?: LoadingProgress): Promise<void> {
+    await this.init(onProgress);
     const u = this.urlParams;
     const directCampaign = u.viewCampaign || !!u.focus || !!u.hover || !!u.brief || !!u.progress;
     if (directCampaign) {

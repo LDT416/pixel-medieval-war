@@ -1,3 +1,4 @@
+import type { LoadingProgress } from '../ui/loadingProgress';
 import * as T from 'three';
 import { Paths3d } from './paths3d';
 import { Scenery } from './scenery3d';
@@ -455,9 +456,10 @@ export function createTerrain(scene: T.Scene) {
         wind: time,
         updateView,
         rebuild,
-        load: async () => {
-            await scenery.load();
+        load: async (onProgress?: LoadingProgress) => {
+            await scenery.load(onProgress);
             scenery.rebuild();
+            onProgress?.(1, '地形与植被已就绪');
         },
     };
 }
