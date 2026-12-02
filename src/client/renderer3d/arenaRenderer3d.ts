@@ -356,7 +356,7 @@ export class ArenaRenderer3d {
         this.terrain.wind.value += dt;
         this.lights.update(this.target, this.distance, this.camera.aspect, dt);
         this.strategy.update(w, this.distance, realDt, this.canvas.clientHeight, performance.now());
-        this.emplacements.update(w);
+        this.emplacements.update(w, alpha);
         const soldierFade = this.strategy.soldierOpacity;
         this.smoke.setDistant(1 - soldierFade);
         this.standees.mesh.visible = this.standees.ao.visible = soldierFade > .005;
@@ -365,7 +365,7 @@ export class ArenaRenderer3d {
         spriteMaterial.opacity = soldierFade;
         spriteMaterial.alphaTest = .45 * soldierFade;
         (this.standees.ao.material as T.Material).opacity = soldierFade;
-        if (this.standees.mesh.visible) this.standees.draw(w.units, w.companies, w.tick, alpha);
+        if (this.standees.mesh.visible) this.standees.draw(w.units, w.companies, w.tick, alpha, this.emplacements.has3dCannons);
         if (w.hasEldritch) {
             (this.eldritch ??= new EldritchVisuals(this.scene)).draw(w, alpha, soldierFade > .05);
             this.dread = T.MathUtils.damp(this.dread, w.eldritchDread, 2.2, realDt);

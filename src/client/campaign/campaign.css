@@ -496,34 +496,36 @@
 .empire-menu-stack {
   pointer-events: auto;
   width: min(392px, calc(100vw - 44px));
-  max-height: calc(100dvh - 36px);
+  max-height: calc(100dvh - 28px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-right: 2px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(154, 122, 68, 0.42) transparent;
+  gap: 6px;
+  padding-right: 0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-.empire-menu-stack::-webkit-scrollbar,
+.empire-menu-stack::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 .dossier-sheet::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 
-.empire-menu-stack::-webkit-scrollbar-track,
 .dossier-sheet::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.empire-menu-stack::-webkit-scrollbar-thumb,
 .dossier-sheet::-webkit-scrollbar-thumb {
   background: rgba(154, 122, 68, 0.42);
   border-radius: 3px;
 }
 
-.empire-menu-stack::-webkit-scrollbar-thumb:hover,
 .dossier-sheet::-webkit-scrollbar-thumb:hover {
   background: rgba(182, 144, 78, 0.72);
 }
@@ -531,7 +533,7 @@
 .empire-title-cartouche {
   position: relative;
   width: 100%;
-  aspect-ratio: 1200 / 500;
+  aspect-ratio: 1200 / 485;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -588,7 +590,7 @@
 .empire-menu-slips {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .menu-slip {
@@ -597,7 +599,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 9px 14px;
+  padding: 7px 13px;
   text-align: left;
   background: var(--paper);
   border: 1px solid var(--ink-faded);
@@ -1587,9 +1589,9 @@
 .mode-3d .map-geo-label.sea .geo-cn, .mode-3d .map-geo-label.sea .geo-lat { color: #d9ceba; }
 .mode-3d .map-geo-label.country .geo-lat { letter-spacing: .13em; color: #594835; }
 .mode-3d .campaign-zoom-controls #cm-north { font: 600 14px var(--font-display); }
-.mode-3d .campaign-menu-layer { align-items: center; padding: 18px 28px; }
-.mode-3d .empire-menu-stack { width: min(356px, calc(100vw - 56px)); max-height: calc(100dvh - 36px); gap: 7px; padding-right: 2px; }
-.mode-3d .empire-title-cartouche { aspect-ratio: 1200 / 500; flex: none; container-type: inline-size; background: #e6dcc6; }
+.mode-3d .campaign-menu-layer { align-items: center; padding: 14px 28px; overflow: hidden; }
+.mode-3d .empire-menu-stack { width: min(356px, calc(100vw - 56px)); max-height: calc(100dvh - 28px); gap: 5px; padding-right: 0; }
+.mode-3d .empire-title-cartouche { aspect-ratio: 1200 / 485; flex: none; container-type: inline-size; background: #e6dcc6; }
 .mode-3d .cartouche-bg { inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .mode-3d .cartouche-text {
   position: absolute; inset: 28% 14% 16%; display: grid; align-content: center;

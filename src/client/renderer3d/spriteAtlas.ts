@@ -275,7 +275,7 @@ export class Standees {
         return 1.0;
     }
 
-    draw(units: Soldier[], companies: Company[], tick: number, alpha: number) {
+    draw(units: Soldier[], companies: Company[], tick: number, alpha: number, has3dCannons = false) {
         const sheet = this.sheet;
         if (!sheet) return;
 
@@ -318,16 +318,20 @@ export class Standees {
                 (c.formation === 'line' || c.formation === 'column');
             const ox = offset ? c.hx * 6 + c.hy * 13 : 0;
             const oy = offset ? c.hy * 6 - c.hx * 13 : 0;
-            const x = toX(ox + entryX);
-            const z = toZ(oy + u.py + (u.y - u.py) * alpha);
+            const baseX = toX(ox + entryX);
+            const baseZ = toZ(oy + u.py + (u.y - u.py) * alpha);
 
             if (cullEnabled) {
-                const vx = x - view.x;
-                const vz = z - view.z;
+                const vx = baseX - view.x;
+                const vz = baseZ - view.z;
                 if (vx * vx + vz * vz > cullRadiusSq) continue;
             }
 
-            const h = terrainHeight(x, z);
+            // When CC0 3D cannons are active, draw 2 flanking HD-76 pixel artillery crewmen beside the 3D gun instead of a flat 2D cannon!
+            const is3dCannonCrew = has3dCannons && u.kind === 'field_cannon';
+            const crewPasses = is3dCannonCrew ? 2 : 1;
+            const aimDx = is3dCannonCrew ? Math.cos(u.aim) : 0;
+            const aimDz = is3dCannonCrew ? Math.sin(u.aim) : 0;
 
             let state = this.unitGroups.get(u);
             if (!state) {
@@ -345,8 +349,9 @@ export class Standees {
                                 ? 2
                                 : 0
                           : (sheet.fallback ? u.id : c.id) % count;
+                const spriteKind = u.kind === 'field_cannon' ? 'guard_grenadier' : u.kind;
                 const group =
-                    sheet.groups.get(groupKey(u.faction, u.kind, role)) ??
+                    sheet.groups.get(groupKey(u.faction, spriteKind, role)) ??
                     sheet.groups.get(groupKey(u.faction, 'line_infantry', 0)) ??
                     sheet.data.groups[0];
                 const key = groupKey(group.f, group.kind, group.role);
@@ -379,102 +384,110 @@ export class Standees {
             const fx = tileData[4];
             const fy = tileData[5];
 
-            const uv4 = n * 4;
-            uvArr[uv4] = sx / sheetW;
-            uvArr[uv4 + 1] = 1 - (sy + hp) / sheetH;
-            uvArr[uv4 + 2] = w / sheetW;
-            uvArr[uv4 + 3] = hp / sheetH;
-
             const tintBase = sheet.fallback ? 0.9 + ((u.id * 17) % 10) * 0.01 : 0.92 + ((u.id * 17) % 8) * 0.01;
-            const t3 = n * 3;
-            tintArr[t3] = tintBase;
-            tintArr[t3 + 1] = tintBase;
-            tintArr[t3 + 2] = tintBase * 0.99;
-
             const hitAge = tick - u.hitAt;
             const hitFlash = hitAge >= 0 && hitAge < 4 ? 1 - hitAge / 4 : 0;
-            flipArr[t3] = flip ? 1 : 0;
-            flipArr[t3 + 1] = hitFlash;
-            flipArr[t3 + 2] = u.faction;
-
             const entityScale = Standees.resolveEntityScale(u, c);
             const px = baseUnitPx * (u.general && entityScale === 1 ? generalBonus : entityScale);
             const airLift = resolved.air * 2.15 * entityScale;
             const rise = (fy - hp * 0.5) * px;
-            const posX = x + (flip ? -1 : 1) * (w * 0.5 - fx) * px;
-            const posY = h + 0.045 + airLift + rise * 0.99027;
-            const posZ = z - rise * 0.13917;
             const sxW = w * px;
             const syH = hp * px;
-
-            // 手写列主序 4x4 矩阵，避免 Object3D.updateMatrix 在 3600~4800 人大场面的性能消耗
-            // Rotation = Euler(-0.139626, 0, stagger, 'XYZ') = Rx(-0.139626) * Rz(stagger)
-            const m16 = n * 16;
             const stagger = (u.hp > 0 && hitFlash > 0 ? hitFlash * u.face * 0.15 : 0) + resolved.tilt;
-            if (stagger === 0) {
-                meshMatArr[m16] = sxW;
-                meshMatArr[m16 + 1] = 0;
-                meshMatArr[m16 + 2] = 0;
-                meshMatArr[m16 + 3] = 0;
 
-                meshMatArr[m16 + 4] = 0;
-                meshMatArr[m16 + 5] = COS_TILT * syH;
-                meshMatArr[m16 + 6] = SIN_TILT * syH;
-                meshMatArr[m16 + 7] = 0;
+            for (let pass = 0; pass < crewPasses && n < cap; pass++) {
+                const side = pass === 0 ? -1 : 1;
+                const x = is3dCannonCrew ? baseX - aimDz * side * 1.35 - aimDx * 0.72 : baseX;
+                const z = is3dCannonCrew ? baseZ + aimDx * side * 1.35 - aimDz * 0.72 : baseZ;
+                const h = terrainHeight(x, z);
 
-                meshMatArr[m16 + 8] = 0;
-                meshMatArr[m16 + 9] = -SIN_TILT;
-                meshMatArr[m16 + 10] = COS_TILT;
-                meshMatArr[m16 + 11] = 0;
-            } else {
-                const cz = Math.cos(stagger);
-                const sz = Math.sin(stagger);
-                meshMatArr[m16] = cz * sxW;
-                meshMatArr[m16 + 1] = COS_TILT * sz * sxW;
-                meshMatArr[m16 + 2] = SIN_TILT * sz * sxW;
-                meshMatArr[m16 + 3] = 0;
+                const uv4 = n * 4;
+                uvArr[uv4] = sx / sheetW;
+                uvArr[uv4 + 1] = 1 - (sy + hp) / sheetH;
+                uvArr[uv4 + 2] = w / sheetW;
+                uvArr[uv4 + 3] = hp / sheetH;
 
-                meshMatArr[m16 + 4] = -sz * syH;
-                meshMatArr[m16 + 5] = COS_TILT * cz * syH;
-                meshMatArr[m16 + 6] = SIN_TILT * cz * syH;
-                meshMatArr[m16 + 7] = 0;
+                const t3 = n * 3;
+                tintArr[t3] = tintBase;
+                tintArr[t3 + 1] = tintBase;
+                tintArr[t3 + 2] = tintBase * 0.99;
 
-                meshMatArr[m16 + 8] = 0;
-                meshMatArr[m16 + 9] = -SIN_TILT;
-                meshMatArr[m16 + 10] = COS_TILT;
-                meshMatArr[m16 + 11] = 0;
+                flipArr[t3] = flip ? 1 : 0;
+                flipArr[t3 + 1] = hitFlash;
+                flipArr[t3 + 2] = u.faction;
+
+                const posX = x + (flip ? -1 : 1) * (w * 0.5 - fx) * px;
+                const posY = h + 0.045 + airLift + rise * 0.99027;
+                const posZ = z - rise * 0.13917;
+
+                // 手写列主序 4x4 矩阵，避免 Object3D.updateMatrix 在 3600~4800 人大场面的性能消耗
+                // Rotation = Euler(-0.139626, 0, stagger, 'XYZ') = Rx(-0.139626) * Rz(stagger)
+                const m16 = n * 16;
+                if (stagger === 0) {
+                    meshMatArr[m16] = sxW;
+                    meshMatArr[m16 + 1] = 0;
+                    meshMatArr[m16 + 2] = 0;
+                    meshMatArr[m16 + 3] = 0;
+
+                    meshMatArr[m16 + 4] = 0;
+                    meshMatArr[m16 + 5] = COS_TILT * syH;
+                    meshMatArr[m16 + 6] = SIN_TILT * syH;
+                    meshMatArr[m16 + 7] = 0;
+
+                    meshMatArr[m16 + 8] = 0;
+                    meshMatArr[m16 + 9] = -SIN_TILT;
+                    meshMatArr[m16 + 10] = COS_TILT;
+                    meshMatArr[m16 + 11] = 0;
+                } else {
+                    const cz = Math.cos(stagger);
+                    const sz = Math.sin(stagger);
+                    meshMatArr[m16] = cz * sxW;
+                    meshMatArr[m16 + 1] = COS_TILT * sz * sxW;
+                    meshMatArr[m16 + 2] = SIN_TILT * sz * sxW;
+                    meshMatArr[m16 + 3] = 0;
+
+                    meshMatArr[m16 + 4] = -sz * syH;
+                    meshMatArr[m16 + 5] = COS_TILT * cz * syH;
+                    meshMatArr[m16 + 6] = SIN_TILT * cz * syH;
+                    meshMatArr[m16 + 7] = 0;
+
+                    meshMatArr[m16 + 8] = 0;
+                    meshMatArr[m16 + 9] = -SIN_TILT;
+                    meshMatArr[m16 + 10] = COS_TILT;
+                    meshMatArr[m16 + 11] = 0;
+                }
+                meshMatArr[m16 + 12] = posX;
+                meshMatArr[m16 + 13] = posY;
+                meshMatArr[m16 + 14] = posZ;
+                meshMatArr[m16 + 15] = 1;
+
+                const big = u.kind === 'cuirassier' || u.kind === 'field_cannon';
+                const giant = entityScale > 1.5;
+                if (!denseCrowd || big || giant || (u.id & 1) === 0) {
+                    const ao16 = aoCount * 16;
+                    const aoW = (is3dCannonCrew ? 1.35 : u.kind === 'field_cannon' ? 1.65 : big ? 2.75 : 1.45) * entityScale;
+                    const aoD = (is3dCannonCrew ? 0.72 : u.kind === 'field_cannon' ? 0.65 : big ? 1.15 : 0.78) * entityScale;
+                    aoMatArr[ao16] = aoW;
+                    aoMatArr[ao16 + 1] = 0;
+                    aoMatArr[ao16 + 2] = 0;
+                    aoMatArr[ao16 + 3] = 0;
+                    aoMatArr[ao16 + 4] = 0;
+                    aoMatArr[ao16 + 5] = 1;
+                    aoMatArr[ao16 + 6] = 0;
+                    aoMatArr[ao16 + 7] = 0;
+                    aoMatArr[ao16 + 8] = 0;
+                    aoMatArr[ao16 + 9] = 0;
+                    aoMatArr[ao16 + 10] = aoD;
+                    aoMatArr[ao16 + 11] = 0;
+                    aoMatArr[ao16 + 12] = x;
+                    aoMatArr[ao16 + 13] = h + 0.045;
+                    aoMatArr[ao16 + 14] = z;
+                    aoMatArr[ao16 + 15] = 1;
+                    aoCount++;
+                }
+
+                n++;
             }
-            meshMatArr[m16 + 12] = posX;
-            meshMatArr[m16 + 13] = posY;
-            meshMatArr[m16 + 14] = posZ;
-            meshMatArr[m16 + 15] = 1;
-
-            const big = u.kind === 'cuirassier' || u.kind === 'field_cannon';
-            const giant = entityScale > 1.5;
-            if (!denseCrowd || big || giant || (u.id & 1) === 0) {
-                const ao16 = aoCount * 16;
-                const aoW = (u.kind === 'field_cannon' ? 1.65 : big ? 2.75 : 1.45) * entityScale;
-                const aoD = (u.kind === 'field_cannon' ? 0.65 : big ? 1.15 : 0.78) * entityScale;
-                aoMatArr[ao16] = aoW;
-                aoMatArr[ao16 + 1] = 0;
-                aoMatArr[ao16 + 2] = 0;
-                aoMatArr[ao16 + 3] = 0;
-                aoMatArr[ao16 + 4] = 0;
-                aoMatArr[ao16 + 5] = 1;
-                aoMatArr[ao16 + 6] = 0;
-                aoMatArr[ao16 + 7] = 0;
-                aoMatArr[ao16 + 8] = 0;
-                aoMatArr[ao16 + 9] = 0;
-                aoMatArr[ao16 + 10] = aoD;
-                aoMatArr[ao16 + 11] = 0;
-                aoMatArr[ao16 + 12] = x;
-                aoMatArr[ao16 + 13] = h + 0.045;
-                aoMatArr[ao16 + 14] = z;
-                aoMatArr[ao16 + 15] = 1;
-                aoCount++;
-            }
-
-            n++;
         }
 
         this.mesh.count = n;
