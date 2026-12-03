@@ -18,7 +18,7 @@ import { Rng } from './rng';
 import {BoardSight} from './boardSight';
 import {Ballistics} from './projectiles';
 import {Earthworks} from './emplacements';
-import {Crowd} from './crowd';
+import {Crowd, type VisualObstacle} from './crowd';
 import {MarchCohesion} from './marchCohesion';
 import {MarchRoutes} from './marchRoutes';
 import { SpatialHash } from './spatialHash';
@@ -113,6 +113,26 @@ export class SimWorld {
     }
 
     stateHash() { return stateHash(this); }
+
+    setVisualObstacles(obs: readonly VisualObstacle[]) {
+        this.crowd.setVisualObstacles(obs);
+        for (const c of this.companies) {
+            const center = this.crowd.evictPoint(c.x, c.y, c.faction);
+            const goal = this.crowd.evictPoint(c.gx, c.gy, c.faction);
+            const home = this.crowd.evictPoint(c.homeX, c.homeY, c.faction);
+            if (center) { c.x = center.x; c.y = center.y; }
+            if (goal) { c.gx = goal.x; c.gy = goal.y; }
+            if (home) { c.homeX = home.x; c.homeY = home.y; }
+            const station = this.stations.get(c.id);
+            if (station) Object.assign(station, this.crowd.evictPoint(station.x, station.y, c.faction));
+        }
+        for (const plan of this.plans) {
+            for (const d of plan.destinations) Object.assign(d, this.crowd.evictPoint(d.x, d.y, plan.faction));
+        }
+        this.crowd.step(this); // Include stationary troops and parked guns in the initial placement.
+        for (const u of this.units) if (u.hp > 0) { u.px = u.x; u.py = u.y; }
+        this.hash.rebuild(this.units);
+    }
 
     static replay(seed: number, scale: Scale, log: readonly CommandRecord[], scenario:Scenario=freshScenario()) {
         const world = new SimWorld(scale, seed);

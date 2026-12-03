@@ -32,6 +32,7 @@ export interface RampartSlot {
 
 type XZ = [number, number];
 const stone = 0xe8ddc6, cap = 0xf1e6cf, iron = 0x535455, turf = 0x828064, bronze = 0x99855c;
+const cannonBronze = 0xc9a86a;
 function inFrame(batch: PixelBatch, x: number, y: number, z: number, yaw: number, draw: () => void) {
     const old = batch.frame;
     batch.frame = old.clone().multiply(frameAt(x, y, z, yaw));
@@ -151,8 +152,9 @@ function magazine(batch: PixelBatch) {
 const parapetDepth = .6;
 const parapetHeight = 1.35;
 const muzzle = new T.Vector3(0, 1.22, 1.08);
-type DefendFace = (length: number, gun: boolean) => void;
+type DefendFace = (length: number, gun: boolean, braziers?: readonly XZ[]) => void;
 type GateBrazier = (x: number, z: number) => void;
+type BastionFlag = (x: number, y: number, z: number) => void;
 
 function parapet(batch: PixelBatch, length: number, gunX?: number) {
     const left = -length / 2, right = length / 2;
@@ -192,16 +194,16 @@ function carriageGeometry(): T.Mesh {
     b.box([0, .51, -1.29], [.94, .23, 1.63], 'agedWood');
     b.beam([-.54, .95, -.87], [.54, .95, -.87], .15, .15, 'plain', bronze);
     const axis = (z: number) => muzzle.y + (z - muzzle.z) * .067;
-    const barrel = (z0: number, z1: number, r0: number, r1: number, tint = bronze) =>
+    const barrel = (z0: number, z1: number, r0: number, r1: number, tint = cannonBronze) =>
         b.beam([0, axis(z0), z0], [0, axis(z1), z1], r0, r1, 'plain', tint, 16);
-    barrel(-2.16, .885, .36, .245, 0xaa8955);
+    barrel(-2.16, .885, .36, .245);
     barrel(-2.38, -2.15, .15, .26);
-    for (const [z, r] of [[-2.12, .39], [-1.36, .35], [-.63, .32], [.79, .28]]) barrel(z, z + .09, r, r);
+    for (const [z, r] of [[-2.12, .39], [-1.36, .35], [-.63, .32], [.79, .28]]) barrel(z, z + .09, r, r, 0xd4b57b);
     // Open bell and recessed dark bore, visible head-on.
     const bell = new T.LatheGeometry([new T.Vector2(.245, -.18), new T.Vector2(.32, -.045),
         new T.Vector2(.32, 0), new T.Vector2(.19, 0), new T.Vector2(.17, -.18)], 16)
         .rotateX(Math.PI / 2 - .067).translate(muzzle.x, muzzle.y, muzzle.z);
-    b.add(bell, 'plain', 0xc29d64);
+    b.add(bell, 'plain', 0xd9b77a);
     barrel(.895, .903, .177, .177, 0x292521);
     return b.finish(new T.Group())!;
 }
@@ -229,7 +231,7 @@ function curtain(batch: PixelBatch, length: number, depth: number, height: numbe
     batch.box([0, height + .12, -depth / 2], [length, .24, depth], 'stoneAshlar', cap);
 }
 
-function starfort(batch: PixelBatch, defend: DefendFace, fire: GateBrazier) {
+function starfort(batch: PixelBatch, defend: DefendFace, flag: BastionFlag) {
     const rampartY = 7.5;
     const tip: XZ[] = [[8, 8], [8, 16], [21, 21], [16, 8]];
     const glacis: XZ[] = [[7, 7], [7, 17], [23, 23], [17, 7]];
@@ -242,8 +244,10 @@ function starfort(batch: PixelBatch, defend: DefendFace, fire: GateBrazier) {
         const flank: XZ[] = [[8, 12.5], tip[1], tip[2], tip[3], [12.5, 8]];
         for (let j = 0; j + 1 < flank.length; j++) {
             const a = flank[j], b = flank[j + 1], dx = b[0] - a[0], dz = b[1] - a[1];
+            const length = Math.hypot(dx, dz);
+            // The clockwise deck outline puts the left normal of each edge outside.
             inFrame(batch, (a[0] + b[0]) / 2, rampartY, (a[1] + b[1]) / 2, -Math.atan2(dz, dx),
-                () => defend(Math.hypot(dx, dz), j === 1));
+                () => defend(length, j === 1, j === 1 ? [[length * .17, -2.15]] : undefined));
         }
         inFrame(batch, 0, 0, 12.5, 0, () => {
             curtain(batch, 16, 4.25, rampartY - .24, i === 0);
@@ -251,10 +255,11 @@ function starfort(batch: PixelBatch, defend: DefendFace, fire: GateBrazier) {
             for (const [a, b] of shoulders) {
                 batter(batch, [[a, -.18], [b, -.18], [b, .85], [a, .85]], -3, 1.62, 1.18, 'plain', turf);
             }
-            inFrame(batch, 0, rampartY, 0, 0, () => defend(16, true));
+            inFrame(batch, 0, rampartY, 0, 0,
+                () => defend(16, true, i === 0 ? [[-3.25, -2.15], [3.25, -2.15]] : undefined));
         });
     });
-    for (const s of [-1, 1]) fire(s * 3.25, 13.85);
+    for (const s of [-1, 1]) flag(s * 18.1, rampartY, 18.1);
     keep(batch, 7.3, 6.7, 15); // slate ridge at 17
     inFrame(batch, 5.7, -.12, -4.9, Math.PI * .5, () => magazine(batch));
 }
@@ -366,9 +371,11 @@ interface Flag {
     phase: number;
 }
 
-function battleFlag(batch: PixelBatch, group: T.Group, x: number, y: number, z: number, coalition: boolean): Flag {
-    batch.beam([x, y - .55, z], [x, y + 3.78, z], .084, .060, 'agedWood');
-    batch.beam([x, y + 3.78, z], [x, y + 4.1, z], .14, .014, 'plain', bronze, 6);
+function battleFlag(batch: PixelBatch, group: T.Group, x: number, y: number, z: number, coalition: boolean,
+    clothScale = 1, poleHeight = 4.1): Flag {
+    const finial = y + poleHeight - .32 * clothScale;
+    batch.beam([x, y - .55, z], [x, finial, z], .084 * clothScale, .060 * clothScale, 'agedWood');
+    batch.beam([x, finial, z], [x, y + poleHeight, z], .14 * clothScale, .014, 'plain', bronze, 6);
     const w = 2.62, h = 1.51;
     const geom = new T.BoxGeometry(w, h, .036, 36, 24, 1).translate(w / 2, -h / 2, 0);
     const pos = geom.getAttribute('position') as T.BufferAttribute;
@@ -391,7 +398,7 @@ function battleFlag(batch: PixelBatch, group: T.Group, x: number, y: number, z: 
     const mat = createPixel3dMaterial({ surface: 'plain', baseAo: false });
     mat.vertexColors = true;
     const mesh = new T.Mesh(geom, mat);
-    mesh.applyMatrix4(batch.frame.clone().multiply(frameAt(x, y + 3.58, z)));
+    mesh.applyMatrix4(batch.frame.clone().multiply(frameAt(x, finial - .20 * clothScale, z, 0, clothScale)));
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
     // Extend the undeformed bound to encompass the free edge in wind.
@@ -422,12 +429,16 @@ export class Fortifications3d {
     readonly group = new T.Group();
     private flags: Flag[] = [];
     private slots: RampartSlot[] = [];
+    private parapets: { toLocal: T.Matrix4; halfLength: number; scale: number }[] = [];
     private guns: GunStation[] = [];
     private bowls: T.Matrix4[] = [];
+    private brazierBases: T.Matrix4[] = [];
     private carriages?: T.InstancedMesh;
     private flashes?: T.InstancedMesh;
     private flames?: T.InstancedMesh;
+    private glow?: T.InstancedMesh;
     private ember?: T.MeshStandardMaterial;
+    private readonly nightGlow = { value: 0 };
     private readonly transform = new T.Matrix4();
     private readonly offset = new T.Matrix4();
     private readonly point = new T.Vector3();
@@ -443,7 +454,8 @@ export class Fortifications3d {
         return this.slots;
     }
 
-    private addBrazier(batch: PixelBatch, x: number, y: number, z: number) {
+    private addBrazier(batch: PixelBatch, x: number, y: number, z: number, glowY = y) {
+        this.brazierBases.push(batch.frame.clone().multiply(frameAt(x, glowY, z)));
         inFrame(batch, x, y, z, 0, () => {
             for (let i = 0; i < 3; i++) {
                 const a = i * Math.PI * 2 / 3, dx = Math.cos(a), dz = Math.sin(a);
@@ -455,11 +467,16 @@ export class Fortifications3d {
         });
     }
 
-    private outfitFace(batch: PixelBatch, length: number, gun: boolean, scale: number, faction: RampartSlot['faction']) {
+    private outfitFace(batch: PixelBatch, length: number, gun: boolean, scale: number, faction: RampartSlot['faction'],
+        braziers: readonly XZ[] = length >= 9 ? [[length * .29, -2.55]] : []) {
         parapet(batch, length, gun ? 0 : undefined);
+        this.parapets.push({ toLocal: batch.frame.clone().invert(), halfLength: length / 2, scale });
         const m = batch.frame.elements;
-        const yaw = Math.atan2(m[8], m[10]);
+        const yaw = Math.atan2(m[8], m[10]); // The face frame's +Z axis is the outward normal.
         const slot = (x: number, role: RampartSlot['role']) => {
+            // The merlons occupy the outer .6 local units. Leave .55 world units
+            // of walkable paving behind them, including at the ends of short faces.
+            if (Math.abs(x) + .55 / scale > length / 2) return;
             const p = this.point.set(x, 0, -parapetDepth - .55 / scale).applyMatrix4(batch.frame);
             this.slots.push({ x: p.x, y: p.y, z: p.z, yaw, role, faction });
         };
@@ -468,12 +485,12 @@ export class Fortifications3d {
             for (const s of [-1, 1]) {
                 batch.add(new T.BoxGeometry(.26, .13, 2.84).rotateX(.045)
                     .translate(s * .60, .102, -1.56), 'agedWood', 0xb19370);
-                slot(s * 1.40, 'gunner');
+                slot(s * 2.15 / scale, 'gunner');
             }
             const phase = (this.guns.length * .618034 + Math.abs(m[12] * .021 + m[14] * .037)) % 1;
             this.guns.push({ frame: batch.frame.clone(), scale, period: 5.4 + phase * 2.3,
                 nextShot: .45 + phase * 4.9, lastShot: -Infinity });
-            if (length >= 9) this.addBrazier(batch, length * .29, 0, -2.55);
+            for (const [x, z] of braziers) this.addBrazier(batch, x, 0, z);
         }
         const n = length >= 9 && !gun ? 3 : 2;
         for (let i = 0; i < n; i++) slot(((i + .5) / n - .5) * length * (gun ? 1.42 : 1), 'infantry');
@@ -498,20 +515,28 @@ export class Fortifications3d {
             const yaw = end ? -Math.atan2(dz, dx) : p.yaw ?? 0;
             batch.place(x, ground, z, yaw, scale);
             const bed = (u: number) => (terrainHeight(x + u * scale * Math.cos(yaw), z - u * scale * Math.sin(yaw)) - ground) / scale;
-            const defend: DefendFace = (length, gun) => this.outfitFace(batch, length, gun, scale, p.faction ?? 'imperial');
+            const defend: DefendFace = (length, gun, braziers) =>
+                this.outfitFace(batch, length, gun, scale, p.faction ?? 'imperial', braziers);
             const fire: GateBrazier = (bx, bz) => {
                 const p = this.point.set(bx, 0, bz).applyMatrix4(batch.frame);
                 const base = (terrainHeight(p.x, p.z) - ground) / scale;
                 batch.box([bx, base - .05, bz], [1.24, .78, 1.24], 'stoneAshlar', cap);
-                this.addBrazier(batch, bx, base + .34, bz);
+                this.addBrazier(batch, bx, base + .34, bz, base);
             };
             switch (p.kind) {
-                case 'vauban_starfort':
+                case 'vauban_starfort': {
+                    const coalition = p.faction === 'coalition';
+                    starfort(batch, defend, (x, y, z) =>
+                        this.flags.push(battleFlag(batch, this.group, x, y, z, coalition, 1.7, 6.5)));
+                    // Anchor to the south-facing roof walk, including on rotated forts.
+                    const fx = -Math.sign(Math.sin(yaw)) * 3.55, fz = Math.sign(Math.cos(yaw)) * 3.52;
+                    inFrame(batch, fx, 14.35, fz, -yaw, () =>
+                        this.flags.push(battleFlag(batch, this.group, 0, 0, 0, coalition, 1.35, 2.2)));
+                    break;
+                }
                 case 'castle_citadel': {
-                    const star = p.kind === 'vauban_starfort';
-                    if (star) starfort(batch, defend, fire);
-                    else castle(batch, defend, fire);
-                    inFrame(batch, 0, star ? 17 : 15, 0, 0, () => {
+                    castle(batch, defend, fire);
+                    inFrame(batch, 0, 15, 0, 0, () => {
                         batch.frame.scale(new T.Vector3(1.6, 1.6, 1.6));
                         this.flags.push(battleFlag(batch, this.group, 0, 0, 0, p.faction === 'coalition'));
                     });
@@ -522,6 +547,23 @@ export class Fortifications3d {
                 case 'palisade_fence': fence(batch, length, p.fence, bed); break;
             }
         }
+        // Check all faces and all placements after their transforms are known.
+        // Cover the gun mount and the carriage center through its full recoil stroke.
+        this.slots = this.slots.filter(({ x, y, z }) => this.parapets.every(({ toLocal, halfLength, scale }) => {
+            const p = this.point.set(x, y, z).applyMatrix4(toLocal);
+            if (p.y > parapetHeight || p.y * scale < -3.2) return true;
+            // At an acute bastion corner the adjacent face can be closer than
+            // the one that generated the slot. Measure against its entire stone lip.
+            const dx = Math.max(0, Math.abs(p.x) - halfLength);
+            const dz = Math.max(0, p.z, -parapetDepth - p.z);
+            return Math.hypot(dx, dz) * scale >= .55 - 1e-9;
+        }) && this.brazierBases.every(({ elements: m }) =>
+            (x - m[12]) ** 2 + (z - m[14]) ** 2 >= 2.25 ** 2) && this.guns.every(({ frame, scale }) => {
+            const m = frame.elements, dx = x - m[12], dz = z - m[14];
+            const nx = m[8] / scale, nz = m[10] / scale;
+            const t = T.MathUtils.clamp(dx * nx + dz * nz, -1.29 * scale - .55, 0);
+            return (dx - t * nx) ** 2 + (dz - t * nz) ** 2 >= 1.95 ** 2;
+        }));
         batch.finish(this.group);
         if (this.guns.length) {
             this.carriages = instances(carriageGeometry(), this.guns.length, '24-pounder garrison carriages');
@@ -544,16 +586,44 @@ export class Fortifications3d {
         }
         if (this.bowls.length) {
             const coal = new T.IcosahedronGeometry(1, 0).scale(.48, .18, .47);
-            const flame = new T.ConeGeometry(.30, .83, 5).translate(.07, .35, 0);
             const fuel = new PixelBatch();
             fuel.add(coal, 'plain', 0xe14b1e);
-            fuel.add(flame, 'plain', 0xffce70);
+            fuel.add(new T.IcosahedronGeometry(1, 0).scale(.29, .50, .22)
+                .rotateZ(-.21).translate(.04, .40, 0), 'plain', 0xff9e3f);
+            fuel.add(new T.OctahedronGeometry(1).scale(.16, .35, .13)
+                .rotateZ(.24).translate(-.16, .27, .12), 'plain', 0xffcd73);
             const source = fuel.finish(new T.Group())!;
             this.ember = source.material as T.MeshStandardMaterial;
             this.ember.emissive.setHex(0xff7c24);
             this.flames = instances(source, this.bowls.length, 'Brazier embers and flames');
             this.flames.castShadow = false;
-            this.group.add(this.flames);
+            const patch = new T.PlaneGeometry(2.36, 2.36).rotateX(-Math.PI / 2).translate(0, .016, 0);
+            const glowMaterial = new T.ShaderMaterial({
+                uniforms: { uNightGlow: this.nightGlow, uTint: { value: new T.Color(0xff932f) } },
+                transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+                vertexShader: `
+                    varying vec2 vGlowUv;
+                    void main() {
+                        vGlowUv = uv;
+                        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+                    }`,
+                fragmentShader: `
+                    uniform float uNightGlow;
+                    uniform vec3 uTint;
+                    varying vec2 vGlowUv;
+                    void main() {
+                        float falloff = 1.0 - smoothstep(0.05, 0.5, distance(vGlowUv, vec2(0.5)));
+                        gl_FragColor = vec4(uTint, falloff * falloff * uNightGlow);
+                        #include <tonemapping_fragment>
+                        #include <colorspace_fragment>
+                    }`,
+            });
+            const glow = new T.InstancedMesh(patch, glowMaterial, this.brazierBases.length);
+            glow.name = 'Brazier paving glow';
+            this.brazierBases.forEach((frame, i) => glow.setMatrixAt(i, frame));
+            glow.instanceMatrix.needsUpdate = true;
+            this.glow = glow;
+            this.group.add(this.flames, glow);
         }
         this.update(0);
         for (const mesh of [this.carriages, this.flames]) {
@@ -568,6 +638,7 @@ export class Fortifications3d {
         const atmosphere = getAtmosphereState();
         const dark = atmosphere.timeOfDay === 'evening' || atmosphere.mode === 'storm' || atmosphere.mode === 'eldritch_eclipse';
         if (this.ember && this.flames) {
+            this.nightGlow.value = dark ? .46 : .09;
             this.ember.emissiveIntensity = dark ? 2.3 : .76;
             for (let i = 0; i < this.bowls.length; i++) {
                 const t = this.time * 6.7 + i * 2.4;
@@ -621,11 +692,13 @@ export class Fortifications3d {
     }
 
     clear(): void {
-        for (const mesh of [this.carriages, this.flashes, this.flames]) mesh?.dispose();
+        for (const mesh of [this.carriages, this.flashes, this.flames, this.glow]) mesh?.dispose();
         clearPixelMeshes(this.group);
         this.carriages = this.flashes = this.flames = undefined;
+        this.glow = undefined;
         this.ember = undefined;
-        this.guns.length = this.bowls.length = this.slots.length = 0;
+        this.guns.length = this.bowls.length = this.brazierBases.length = this.slots.length = 0;
+        this.parapets.length = 0;
         this.flags.length = 0;
         this.time = 0;
     }

@@ -219,6 +219,10 @@ async function start() {
   async function initBattleSubsystem(onProgress?: LoadingProgress): Promise<BattleRuntime> {
     const world = new SimWorld(1200, Number(params.get('seed')) || newSeed());
     const arena = await ArenaRenderer3d.create(canvas, onProgress);
+    function resetBattleScenery() {
+      arena.reset();
+      world.setVisualObstacles(arena.getVisualObstacles());
+    }
 
   let scenario: Scenario = freshScenario();
   let activeCampaignNode: CampaignNode | null = null;
@@ -345,7 +349,7 @@ async function start() {
       const prevCam = sandboxEditor.isOpen ? arena.cameraInfo : null;
       scenario = structuredClone(nextScenario);
       world.reset(resolveSimScale(nextScenario.scale ?? 2400), nextSeed, scenario);
-      arena.reset();
+      resetBattleScenery();
       if (prevCam) {
         arena.entryCamera(prevCam.x, prevCam.y, prevCam.desired);
         arena.rotateBy(prevCam.yaw);
@@ -409,6 +413,7 @@ async function start() {
         scenario = data.scenario;
         reset(data.scale, data.seed);
         world.replay(data.seed, data.scale, data.log);
+        world.setVisualObstacles(arena.getVisualObstacles());
         replaying = true;
         commands.reset([], false);
         placeBet(-1, 0);
@@ -463,6 +468,7 @@ async function start() {
     const record = structuredClone(world.commandLog);
     reset(world.scale, world.seed);
     world.replay(world.seed, world.scale, record);
+    world.setVisualObstacles(arena.getVisualObstacles());
     replaying = true;
     commands.reset([], false);
     placeBet(-1, 0);
@@ -498,7 +504,7 @@ async function start() {
     replaying = false;
     skipping = false;
     world.reset(scale, seed, scenario);
-    arena.reset();
+    resetBattleScenery();
     hud.hideVictory();
     hud.closeNews();
 
@@ -1023,6 +1029,7 @@ async function start() {
         scenario = data.scenario;
         reset(data.scale, data.seed);
         world.replay(data.seed, data.scale, data.log);
+        world.setVisualObstacles(arena.getVisualObstacles());
         replaying = true;
         commands.reset([], false);
         return prepareBattleLaunch();

@@ -7,6 +7,7 @@ const surfaces = ['stoneAshlar', 'plasterTimber', 'terracottaRoof', 'slateRoof',
     'brickBastion', 'sandbagWicker', 'plain'] as const;
 export type PixelSurface = typeof surfaces[number];
 export const pixelLayer = Object.fromEntries(surfaces.map((name, index) => [name, index])) as Record<PixelSurface, number>;
+export const pitchedRoofSnowMinUp = 0.42;
 
 const SIZE = 64;
 function grain(x: number, y: number): number {
@@ -121,23 +122,24 @@ export function createPixel3dMaterial(opts: Pixel3dMaterialOptions = {}): T.Mesh
             uPigments: { value: architecturalTextures() }, uSnowAmount: snow, uNightGlow: glow,
             uLayer: { value: surfaces.indexOf(opts.surface ?? 'stoneAshlar') },
             uWindow: { value: Number(!!opts.window) }, uDensity: { value: opts.density ?? 0.48 },
-            uSnowTint: { value: new T.Color(0xcfd8e2) }, uGlowTint: { value: new T.Color(0xf2b85c) },
+            uSnowTint: { value: new T.Color(0xcfd8e2) }, uSnowCeiling: { value: new T.Color(0xe4e9ef) },
+            uGlowTint: { value: new T.Color(0xf2b85c) },
             uInk: { value: new T.Color(0x171a20) },
             uMeanPigments: { value: meanPigments }, uBaseAo: { value: Number(opts.baseAo !== false) },
         });
-        const varyings = 'varying vec3 vPaintPos, vPaintN, vUprightN, vSurfaceInfo;\n';
+        const varyings = 'varying vec3 vPaintPos, vPaintN, vUprightN;\nvarying vec4 vSurfaceInfo;\n';
         shader.vertexShader = varyings + (opts.batch
             ? 'attribute vec3 paintPos, paintNormal, surfaceInfo;\n'
-            : 'uniform float uLayer, uWindow;\n' + (kit ? 'attribute vec2 kitPaint;\n' : '')) +
+            : 'uniform float uLayer, uWindow;\n' + (kit ? 'attribute vec3 kitPaint;\n' : '')) +
             shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
                 vUprightN = transformNormalByInverseViewMatrix(transformedNormal, viewMatrix);
-                ${opts.batch ? 'vPaintPos = paintPos; vPaintN = paintNormal; vSurfaceInfo = surfaceInfo;'
+                ${opts.batch ? 'vPaintPos = paintPos; vPaintN = paintNormal; vSurfaceInfo = vec4(surfaceInfo, 0.);'
                     : `vPaintPos = position; vPaintN = normal;
-                       vSurfaceInfo = vec3(${kit ? 'kitPaint' : 'uLayer, uWindow'}, position.y);`}`);
+                       vSurfaceInfo = vec4(${kit ? 'kitPaint.xy' : 'uLayer, uWindow'}, position.y, ${kit ? 'kitPaint.z' : '0.'});`}`);
         shader.fragmentShader = varyings + `
             uniform highp sampler2DArray uPigments;
             uniform float uSnowAmount, uNightGlow, uDensity;
-            uniform vec3 uSnowTint, uGlowTint, uInk;
+            uniform vec3 uSnowTint, uSnowCeiling, uGlowTint, uInk;
             uniform vec3 uMeanPigments[8];
             uniform float uBaseAo;
         ` + shader.fragmentShader.replace('#include <map_fragment>', `
@@ -173,9 +175,32 @@ export function createPixel3dMaterial(opts: Pixel3dMaterialOptions = {}): T.Mesh
             float baseAo = 1. - uBaseAo * .28 * (1. - smoothstep(-.12, 1.65, vSurfaceInfo.z));
             diffuseColor.rgb *= pigment * dye * baseAo;
         `).replace('#include <color_fragment>', `#include <color_fragment>
-            float fleck = fract(dot(mod(floor(vPaintPos * 12.), 17.), vec3(.313,.719,.537)));
-            float cover = smoothstep(.62,.76,normalize(vUprightN).y) * uSnowAmount;
-            diffuseColor.rgb = mix(diffuseColor.rgb, uSnowTint * (.85 + .15 * fleck), cover * (.87 + .13 * fleck));
+            float snowCover = 0.;
+            if (uSnowAmount > 0.) {
+                float fleck = fract(dot(mod(floor(vPaintPos * 12.), 17.), vec3(.313,.719,.537)));
+                float up = normalize(vUprightN).y;
+                bool tiledRoof = layer == ${pixelLayer.terracottaRoof}. || layer == ${pixelLayer.slateRoof}.;
+                bool masonry = layer == ${pixelLayer.stoneAshlar}. || layer == ${pixelLayer.brickBastion}.;
+                float roofSlope = step(${pitchedRoofSnowMinUp}, up);
+                vec3 snowColor = uSnowTint * (.85 + .15 * fleck);
+                snowCover = (tiledRoof ? roofSlope : smoothstep(.62, .76, up)) * (.87 + .13 * fleck);
+                if (tiledRoof && vSurfaceInfo.w >= 1.) {
+                    // Quantized drift edges keep the lower roof courses visible.
+                    vec2 cell = floor(vPaintPos.xz * 8.);
+                    float drift = fract(dot(mod(floor(cell / 4.), 17.), vec2(.317, .613)));
+                    float chip = fract(dot(mod(cell, 17.), vec2(.737, .421)));
+                    float snowline = .22 + .08 * drift + .03 * chip;
+                    snowCover = roofSlope * step(snowline, vSurfaceInfo.w - 1.);
+                    snowColor = uSnowCeiling * (.89 + .11 * fleck);
+                } else if (masonry) {
+                    // Copings and paving have a continuous cap on their flat tops.
+                    float cap = smoothstep(.9, .99, up);
+                    snowCover = mix(snowCover, 1., cap);
+                    snowColor = mix(snowColor, uSnowCeiling * (.94 + .06 * fleck), cap);
+                }
+                snowCover *= uSnowAmount;
+                diffuseColor.rgb = mix(diffuseColor.rgb, snowColor, snowCover);
+            }
             totalEmissiveRadiance += uGlowTint * windowMask * uNightGlow * .94;`)
                 .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             // Quantize incident irradiance, preserving the hue, range and attenuation of real lights.
@@ -187,7 +212,11 @@ export function createPixel3dMaterial(opts: Pixel3dMaterialOptions = {}): T.Mesh
             float grazing = pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.);
             float crease = clamp(length(fwidth(normal)), 0., 1.);
             outgoingLight = mix(outgoingLight, uInk, min(.28, .20 * crease + .10 * grazing));
-            #include <opaque_fragment>`);
+            #include <opaque_fragment>`)
+                .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+            if (snowCover > 0.) {
+                gl_FragColor.rgb = min(gl_FragColor.rgb, linearToOutputTexel(vec4(uSnowCeiling, 1.)).rgb);
+            }`);
     };
     return mat;
 }

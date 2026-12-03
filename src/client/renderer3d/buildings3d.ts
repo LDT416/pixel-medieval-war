@@ -6,7 +6,7 @@ import type { BiomeId } from '../../sim/maps';
 import { Rng } from '../../sim/rng';
 import { getAtmosphereState } from './lightingPresets';
 import { getCameraView, terrainHeight } from './terrain3d';
-import { createPixel3dMaterial, pixelLayer, updatePixel3dAtmosphere } from './pixel3dSceneStyle';
+import { createPixel3dMaterial, pitchedRoofSnowMinUp, pixelLayer, updatePixel3dAtmosphere } from './pixel3dSceneStyle';
 import { Fortifications3d, type FortKind, type FortPlacement } from './fortifications3d';
 
 export type BuildingKind =
@@ -181,7 +181,7 @@ function extractGlbGeometry(root: T.Object3D): { geom: T.BufferGeometry | null; 
 /** UV columns identify faces in the original Kenney palette even before its image loads. */
 function preparePart(g: T.BufferGeometry, kit: Kit, name: string): T.BufferGeometry {
     const uv = g.getAttribute('uv');
-    const paint = new Float32Array(uv.count * 2);
+    const paint = new T.BufferAttribute(new Float32Array(uv.count * 3), 3);
     for (let i = 0; i < uv.count; i++) {
         const column = Math.floor(uv.getX(i) * 16), row = Math.floor(uv.getY(i) * 4);
         let layer = -1;
@@ -189,7 +189,7 @@ function preparePart(g: T.BufferGeometry, kit: Kit, name: string): T.BufferGeome
             if (row === 2 && name.includes('roof')) layer = pixelLayer.slateRoof;
             else if (name === 'gate' && column === 9) layer = pixelLayer.agedWood;
             else layer = pixelLayer.stoneAshlar;
-            if (name === 'tower-square-mid-windows' && column === 1) paint[i * 2 + 1] = 2;
+            if (name === 'tower-square-mid-windows' && column === 1) paint.setY(i, 2);
         } else if (name.startsWith('wall')) {
             layer = column === 9 ? pixelLayer.agedWood : column === 15 ? pixelLayer.stoneAshlar : pixelLayer.plasterTimber;
             if (name.includes('door') && column === 11) layer = pixelLayer.agedWood;
@@ -200,9 +200,30 @@ function preparePart(g: T.BufferGeometry, kit: Kit, name: string): T.BufferGeome
         } else if (name === 'chimney' || name.startsWith('fountain')) layer = pixelLayer.stoneAshlar;
         else if (name === 'windmill' || name === 'blade') layer = column === 5 ? pixelLayer.plain : pixelLayer.agedWood;
         else if (name === 'cart' || name.startsWith('fence')) layer = pixelLayer.agedWood;
-        paint[i * 2] = layer;
+        paint.setX(i, layer);
     }
-    g.setAttribute('kitPaint', new T.BufferAttribute(paint, 2));
+    if (kit === 'town' && name.startsWith('roof') && name !== 'roof-flat') {
+        const positions = g.getAttribute('position');
+        const normals = g.getAttribute('normal');
+        let eave = Infinity, ridge = -Infinity;
+        for (let i = 0; i < paint.count; i++) {
+            const layer = paint.getX(i), up = normals.getY(i);
+            if (layer !== pixelLayer.terracottaRoof && layer !== pixelLayer.slateRoof) continue;
+            if (up < pitchedRoofSnowMinUp || up >= .9) continue;
+            const y = positions.getY(i);
+            eave = Math.min(eave, y);
+            ridge = Math.max(ridge, y);
+        }
+        // Store 1 at the eave and 2 at the ridge. Zero marks ordinary surfaces.
+        if (ridge > eave) {
+            for (let i = 0; i < paint.count; i++) {
+                const layer = paint.getX(i);
+                if (layer !== pixelLayer.terracottaRoof && layer !== pixelLayer.slateRoof) continue;
+                paint.setZ(i, 1 + T.MathUtils.clamp((positions.getY(i) - eave) / (ridge - eave), 0, 1));
+            }
+        }
+    }
+    g.setAttribute('kitPaint', paint);
     const stoneWindow = name === 'wall-window-stone';
     const dormer = name === 'roof-high-window';
     if (!stoneWindow && !dormer && name !== 'wall-wood-window-shutters') return g;
@@ -221,12 +242,11 @@ function preparePart(g: T.BufferGeometry, kit: Kit, name: string): T.BufferGeome
         : new T.BoxGeometry(.012, .50, stoneWindow ? .414 : .40).translate(.410, .50, 0);
     const pane = box.toNonIndexed();
     box.dispose();
-    const tag = new Float32Array(pane.getAttribute('position').count * 2);
-    for (let i = 0; i < tag.length; i += 2) {
-        tag[i] = pixelLayer.plain;
-        tag[i + 1] = 2;
+    const tag = new T.BufferAttribute(new Float32Array(pane.getAttribute('position').count * 3), 3);
+    for (let i = 0; i < tag.count; i++) {
+        tag.setXYZ(i, pixelLayer.plain, 2, 0);
     }
-    pane.setAttribute('kitPaint', new T.BufferAttribute(tag, 2));
+    pane.setAttribute('kitPaint', tag);
     const merged = mergeGeometries([g, pane], false)!;
     g.dispose();
     pane.dispose();
@@ -581,7 +601,8 @@ export class Buildings3d {
             p.push({ kit: 'castle', name: 'tower-hexagon-base', x: 0, y: 1.46, z: 0, sx: 1.16, sy: 1.05, sz: 1.16 });
             p.push({ kit: 'castle', name: 'tower-hexagon-roof', x: 0, y: 2.78, z: 0, sx: 1.22, sy: 1.12, sz: 1.22 });
             p.push({ kit: 'castle', name: 'gate', x: 0.62, y: 0, z: 0, ry: 0, sx: 1.0, sy: 0.95, sz: 0.95 });
-            p.push({ kit: 'town', name: 'cart', x: 1.18, y: 0, z: 0.72, ry: 0.85, sx: 0.92, sy: 0.92, sz: 0.92 });
+            // Park on the rear side, clear of the rotor's full sweep on the +X face.
+            p.push({ kit: 'town', name: 'cart', x: -1.35, y: 0, z: 0.95, ry: 0.85, sx: 0.92, sy: 0.92, sz: 0.92 });
 
             this.compilePrefab(
                 'windmill',

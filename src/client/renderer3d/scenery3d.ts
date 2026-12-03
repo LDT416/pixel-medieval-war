@@ -1,6 +1,6 @@
 import type { LoadingProgress } from '../ui/loadingProgress';
 import * as T from 'three';
-import { Tree, TreePreset } from '@dgreenheck/ez-tree';
+export type TreeKit = Pick<typeof import('@dgreenheck/ez-tree'), 'Tree' | 'TreePreset'>;
 import {
     layout,
     WIDTH,
@@ -20,6 +20,9 @@ import { Rng } from '../../sim/rng';
 import { toX, toZ, fromX, fromZ, SCALE, terrainHeight } from './terrain3d';
 import { attribute, upload } from './spriteAtlas';
 import { Buildings3d, type BuildingKind, type BuildingPlacement } from './buildings3d';
+import { Fortifications3d, type FortPlacement, type RampartSlot } from './fortifications3d';
+import type { VisualObstacle } from '../../sim/crowd';
+import type { FortExclusion } from './paths3d';
 
 type TreeSpecies = 'oak' | 'beech' | 'spruce' | 'bush';
 type LightPropArt = 'haystack' | 'hedge' | 'tents' | 'pond';
@@ -124,10 +127,24 @@ function pickBiomeTree(biome: BiomeId, rng: Rng, crownHint?: number): Exclude<Tr
     return r < 0.4 ? 'oak' : r < 0.76 ? 'beech' : 'spruce';
 }
 
-function inWaterOrIce(sx: number, sy: number): boolean {
+function inWaterOrIce(sx: number, sy: number, marginPx = 85): boolean {
     if (!layout.zones.length) return false;
-    const zn = zoneAt(sx, sy);
-    return zn !== null && (zn.kind === 'sea' || zn.kind === 'ice_lake');
+    const isWet = (x: number, y: number) => {
+        const zn = zoneAt(x, y);
+        return zn !== null && (zn.kind === 'sea' || zn.kind === 'ice_lake');
+    };
+    if (isWet(sx, sy)) return true;
+    if (marginPx > 0) {
+        if (
+            isWet(sx + marginPx, sy) ||
+            isWet(sx - marginPx, sy) ||
+            isWet(sx, sy + marginPx) ||
+            isWet(sx, sy - marginPx)
+        ) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function distToPointSeg(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
@@ -168,6 +185,7 @@ function sanitizeBottomShadow(canvas: HTMLCanvasElement, cx: number, cy: number,
  * via @dgreenheck/ez-tree, and wraps it in 2 instancing-safe Three.js InstancedMeshes (trunk + leaves).
  */
 function buildEzTreePool(
+    { Tree, TreePreset }: TreeKit,
     species: TreeSpecies,
     capacity: number,
     wind: { value: number },
@@ -365,13 +383,17 @@ class SceneryVistaBatch {
     private rects = new Map<LightPropArt, { u: number; v: number; uw: number; vh: number; aspect: number }>();
     private treePools = new Map<TreeSpecies, TreeSpeciesPool>();
     private buildings: Buildings3d;
+    private fortifications: Fortifications3d;
+    visualObstacles: VisualObstacle[] = [];
+    fortExclusions: FortExclusion[] = [];
     private loaded = false;
 
     constructor(private scene: T.Scene, private wind: { value: number }) {
         this.buildings = new Buildings3d(scene);
+        this.fortifications = new Fortifications3d(scene);
     }
 
-    async load(onProgress?: LoadingProgress) {
+    async load(treeKit: TreeKit, onProgress?: LoadingProgress) {
         // 1. Load true 3D modular European buildings + lightweight pixel prop sprites in parallel
         let bldgProg = 0;
         let propProg = 0;
@@ -500,7 +522,7 @@ class SceneryVistaBatch {
         ];
         for (const item of speciesList) {
             try {
-                const pool = buildEzTreePool(item.species, item.cap, this.wind);
+                const pool = buildEzTreePool(treeKit, item.species, item.cap, this.wind);
                 this.treePools.set(item.species, pool);
                 this.scene.add(pool.trunkMesh, pool.leavesMesh);
             } catch {
@@ -535,8 +557,17 @@ class SceneryVistaBatch {
         this.loaded = true;
     }
 
-    update(dt: number) {
+    update(dt: number, _cameraYaw = 0) {
         this.buildings.update(dt);
+        this.fortifications.update(dt);
+    }
+
+    damageBuildingsNear(_wx: number, _wz: number, _radius = 10) {
+        // Reserved for future 3D structural breach states
+    }
+
+    getRampartSlots(): readonly RampartSlot[] {
+        return this.fortifications.getRampartSlots();
     }
 
     rebuild(includeCoreProps: boolean) {
@@ -595,8 +626,34 @@ class SceneryVistaBatch {
             wz: number,
             opts?: { scale?: number; yaw?: number; flip?: boolean; minDistPx?: number; force?: boolean },
         ): boolean => {
-            const sx = fromX(wx);
-            const sy = fromZ(wz);
+            let sx = fromX(wx);
+            let sy = fromZ(wz);
+            const isMajorFort = kind === 'starfort' || kind === 'redoubt';
+            const riverPad = hasRiver ? layout.river.width * 0.72 + (isMajorFort ? 240 : 175) : 0;
+            const isWetSpot = (px: number, py: number) =>
+                inWaterOrIce(px, py, isMajorFort ? 140 : 95) || (hasRiver && riverDistAt(px, py) < riverPad);
+
+            if (isWetSpot(sx, sy)) {
+                if (!opts?.force) return false;
+                // Spiral search for nearest dry ground clear of riverbanks & sea so forced landmarks NEVER sit half-submerged!
+                let rescued = false;
+                for (let rad = 140; rad <= 560 && !rescued; rad += 70) {
+                    for (let k = 0; k < 12; k++) {
+                        const a = (k / 12) * Math.PI * 2;
+                        const cx = Math.max(260, Math.min(WIDTH - 260, sx + Math.cos(a) * rad));
+                        const cy = Math.max(260, Math.min(HEIGHT - 260, sy + Math.sin(a) * rad));
+                        if (!isWetSpot(cx, cy) && !onRoad(cx, cy)) {
+                            sx = cx;
+                            sy = cy;
+                            wx = toX(sx);
+                            wz = toZ(sy);
+                            rescued = true;
+                            break;
+                        }
+                    }
+                }
+                if (!rescued) return false;
+            }
             if (!opts?.force && hasBuildingConflict(sx, sy, kind, opts?.minDistPx ?? 140)) {
                 return false;
             }
@@ -1189,8 +1246,181 @@ class SceneryVistaBatch {
             push3dTree(species, toX(sx), toZ(sy), isBush ? 2.0 + rng.next() * 1.0 : 6.4 + rng.next() * 4.0);
         }
 
-        // 4. Rebuild true 3D Buildings & Diorama Props (instanced per architectural prefab)
-        this.buildings.rebuild(buildingList, biome);
+        // 4. Rebuild True 3D Pixel-Style Buildings & Fortifications (Vauban Starfort, Castle Walls, Bunkers, Fences!)
+        const fortList: FortPlacement[] = [];
+        for (let i = 0; i < buildingList.length; i++) {
+            const b = buildingList[i];
+            if (b.kind === 'starfort') {
+                fortList.push({
+                    kind: 'vauban_starfort',
+                    x: b.x,
+                    z: b.z,
+                    yaw: b.yaw ?? -Math.PI * 0.25,
+                    scale: b.scale ?? 1.0,
+                    faction: b.x > 0 ? 'coalition' : 'imperial',
+                });
+                // Flanking stone curtain walls & palisade stakes around starfort approach
+                fortList.push({
+                    kind: 'palisade_fence',
+                    x: b.x - 16,
+                    z: b.z + 15,
+                    length: 11,
+                    yaw: 0.22,
+                    fence: 'cheval_de_frise',
+                });
+                fortList.push({
+                    kind: 'palisade_fence',
+                    x: b.x + 16,
+                    z: b.z + 15,
+                    length: 11,
+                    yaw: -0.22,
+                    fence: 'cheval_de_frise',
+                });
+            } else if (b.kind === 'redoubt') {
+                const isCitadel = i % 2 === 0;
+                fortList.push({
+                    kind: isCitadel ? 'castle_citadel' : 'field_bunker',
+                    x: b.x,
+                    z: b.z,
+                    yaw: b.yaw ?? 0,
+                    scale: isCitadel ? (b.scale ?? 1) * 0.92 : (b.scale ?? 1) * 1.12,
+                    faction: b.x > 0 ? 'coalition' : 'imperial',
+                });
+                fortList.push({
+                    kind: 'palisade_fence',
+                    x: b.x,
+                    z: b.z + (isCitadel ? 10.5 : 6.2),
+                    length: isCitadel ? 12 : 9,
+                    yaw: b.yaw ?? 0,
+                    fence: isCitadel ? 'dry_stone' : 'stakes',
+                });
+            }
+        }
+        // Upgrade layout.walls into true 3D stone curtain wall lines (skipping any water-overlapping walls!)
+        for (const w of layout.walls) {
+            const mx = (w.x1 + w.x2) * 0.5;
+            const my = (w.y1 + w.y2) * 0.5;
+            if (inWaterOrIce(mx, my, 40) || inWaterOrIce(w.x1, w.y1, 20) || inWaterOrIce(w.x2, w.y2, 20)) continue;
+            fortList.push({
+                kind: 'stone_wall_line',
+                x: toX(w.x1),
+                z: toZ(w.y1),
+                end: { x: toX(w.x2), z: toZ(w.y2) },
+                faction: mx > WIDTH * 0.5 ? 'coalition' : 'imperial',
+            });
+        }
+        // Ensure every major battlefield showcases an iconic Vauban Starfort or Castle Citadel with rampart guns on safe high ground!
+        const hasGrandFort = fortList.some(f => f.kind === 'vauban_starfort' || f.kind === 'castle_citadel');
+        if (!hasGrandFort) {
+            const candidates: [number, number, 'coalition' | 'imperial'][] = [
+                [WIDTH * 0.72, HEIGHT * 0.24, 'coalition'],
+                [WIDTH * 0.28, HEIGHT * 0.24, 'imperial'],
+                [WIDTH * 0.74, HEIGHT * 0.76, 'coalition'],
+                [WIDTH * 0.50, HEIGHT * 0.18, 'coalition'],
+            ];
+            for (const [cx, cy, fac] of candidates) {
+                const riverClear = !hasRiver || riverDistAt(cx, cy) > layout.river.width * 0.9 + 260;
+                if (!inWaterOrIce(cx, cy, 180) && riverClear && !onRoad(cx, cy)) {
+                    const fx = toX(cx);
+                    const fz = toZ(cy);
+                    fortList.push({
+                        kind: 'vauban_starfort',
+                        x: fx,
+                        z: fz,
+                        yaw: fac === 'coalition' ? Math.PI * 0.75 : -Math.PI * 0.25,
+                        scale: 1.0,
+                        faction: fac,
+                    });
+                    fortList.push({
+                        kind: 'stone_wall_line',
+                        x: fx - 26,
+                        z: fz + 22,
+                        end: { x: fx - 10, z: fz + 25 },
+                        faction: fac,
+                    });
+                    fortList.push({
+                        kind: 'palisade_fence',
+                        x: fx + 18,
+                        z: fz + 23,
+                        length: 13,
+                        yaw: -0.18,
+                        fence: 'cheval_de_frise',
+                    });
+                    break;
+                }
+            }
+        }
+        // All stone walls here have explicit endpoints, including the fallback curtain wall.
+        const regularBuildings: BuildingPlacement[] = [];
+        const fortClearance = { vauban_starfort: 29, castle_citadel: 16, field_bunker: 9 };
+        for (const [i, b] of buildingList.entries()) {
+            if (b.kind === 'starfort' || b.kind === 'redoubt') continue;
+            const wallGap = b.kind === 'church' || b.kind === 'windmill' ? 11.5 : 10.5;
+            const blocked = fortList.some(f => {
+                if (f.kind === 'palisade_fence') return false;
+                if (f.kind === 'stone_wall_line') {
+                    return distToPointSeg(b.x, b.z, f.x, f.z, f.end!.x, f.end!.z) < wallGap;
+                }
+                return Math.hypot(b.x - f.x, b.z - f.z) < fortClearance[f.kind];
+            });
+            if (blocked) continue;
+            if (b.kind === 'fence3d') {
+                fortList.push({
+                    kind: 'palisade_fence', x: b.x, z: b.z, length: 7.5 * (b.scale ?? 1),
+                    yaw: b.yaw ?? 0, fence: i % 3 === 0 ? 'dry_stone' : 'stakes',
+                });
+            } else {
+                regularBuildings.push(b);
+            }
+        }
+        // Use only final placements: forced landmarks may have moved and fallback forts
+        // and their curtain walls do not exist in the simulation's source layout.
+        this.visualObstacles = [];
+        this.fortExclusions = [];
+        const circle = (x: number, z: number, r: number) => {
+            this.visualObstacles.push({ x: fromX(x), y: fromZ(z), halfX: r / SCALE, halfY: r / SCALE, round: true });
+        };
+        const box = (x: number, z: number, length: number, width: number, yaw: number) => {
+            this.visualObstacles.push({ x: fromX(x), y: fromZ(z), halfX: length / (2 * SCALE),
+                halfY: width / (2 * SCALE), round: false, yaw });
+        };
+        for (const b of regularBuildings) {
+            const scale = b.scale ?? 1;
+            if (b.kind === 'hedge3d') {
+                box(b.x, b.z, 5 * scale, 1.6 * scale, b.yaw ?? 0);
+                continue;
+            }
+            const radius = b.kind === 'church' ? 8 : b.kind === 'windmill' ? 7.75 :
+                ['cart', 'stall', 'fountain'].includes(b.kind) ? 3.25 : 6.75;
+            circle(b.x, b.z, radius * scale);
+        }
+        for (const f of fortList) {
+            if (f.kind === 'stone_wall_line' || f.kind === 'palisade_fence') {
+                const dx = f.end ? f.end.x - f.x : 0, dz = f.end ? f.end.z - f.z : 0;
+                const length = f.end ? Math.hypot(dx, dz) : f.length ?? 8;
+                const width = f.kind === 'stone_wall_line' ? 3.8 : f.fence === 'cheval_de_frise' ? 2.4 : .72;
+                box(f.x + dx / 2, f.z + dz / 2, length, width, f.end ? -Math.atan2(dz, dx) : f.yaw ?? 0);
+            } else if (f.kind === 'field_bunker') {
+                circle(f.x, f.z, 5.75 * (f.scale ?? 1));
+            } else {
+                const star = f.kind === 'vauban_starfort';
+                circle(f.x, f.z, star ? 26.5 : 13.75);
+                this.fortExclusions.push({ x: f.x, z: f.z, radius: star ? 26.5 : 14.5 });
+                // The four pointed bastions / corner turrets extend beyond the central circle.
+                const scale = T.MathUtils.clamp(f.scale ?? 1, .96, 1.04);
+                for (let i = 0; i < 4; i++) {
+                    const a = Math.PI / 4 + i * Math.PI / 2 - (f.yaw ?? 0);
+                    const d = (star ? 17.8 : 9) * Math.SQRT2 * scale;
+                    const x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d;
+                    const tipRadius = (star ? 5.1 : 2.1) * scale;
+                    circle(x, z, tipRadius);
+                    this.fortExclusions.push({ x, z, radius: tipRadius + 1 });
+                }
+            }
+        }
+        this.buildings.setVisible(true);
+        this.buildings.rebuild(regularBuildings, biome);
+        this.fortifications.rebuild(fortList, biome);
 
         // 4b. Upload weathered 3D limestone field boulders & milestones (1 draw call)
         if (this.rockMesh && this.rockMat) {
@@ -1223,14 +1453,58 @@ class SceneryVistaBatch {
             }
         }
 
-        // 5. Upload lightweight pixel-art prop sprite batch (haystacks, hedges, tents, ponds)
+        // 5. Global clearance sanitizer + upload lightweight pixel-art prop sprite batch (eliminates river haystacks & bridge/building overlap!)
+        const nearAnyBridgePx = (sx: number, sy: number, padPx: number) => {
+            for (let bi = 0; bi < layout.bridges.length; bi++) {
+                const br = layout.bridges[bi];
+                if (Math.hypot(sx - br.x, sy - br.y) < Math.max(br.w, br.h) * 0.78 + padPx) return true;
+            }
+            return false;
+        };
+        const nearAnyBuildingPx = (sx: number, sy: number, treePadPx: number) => {
+            for (let bi = 0; bi < placedBuildings.length; bi++) {
+                const pb = placedBuildings[bi];
+                const r =
+                    pb.kind === 'starfort'
+                        ? 540
+                        : pb.kind === 'windmill' || pb.kind === 'church' || pb.kind === 'redoubt'
+                          ? 235
+                          : pb.kind === 'farmhouse' || pb.kind === 'barracks' || pb.kind === 'townhouse'
+                            ? 200
+                            : 120;
+                const courtyard = pb.kind === 'farmhouse' || pb.kind === 'townhouse' || pb.kind === 'church' ||
+                    pb.kind === 'barracks' || pb.kind === 'windmill' || pb.kind === 'ruins';
+                const clearance = Math.max(r + treePadPx, courtyard ? 9.5 / SCALE : 0);
+                if (Math.hypot(sx - pb.sx, sy - pb.sy) < clearance) return true;
+            }
+            for (let fi = 0; fi < fortList.length; fi++) {
+                const fl = fortList[fi];
+                if (fl.kind !== 'vauban_starfort' && fl.kind !== 'castle_citadel') continue;
+                const fsx = fromX(fl.x);
+                const fsy = fromZ(fl.z);
+                const r = fl.kind === 'vauban_starfort' ? 560 : 280;
+                if (Math.hypot(sx - fsx, sy - fsy) < r + treePadPx) return true;
+            }
+            return false;
+        };
+
+        const cleanProps = props.filter(p => {
+            if (p.name === 'pond') return true;
+            const sx = fromX(p.x);
+            const sy = fromZ(p.z);
+            if (inWaterOrIce(sx, sy, 90)) return false;
+            if (hasRiver && riverDistAt(sx, sy) < layout.river.width * 1.08 + 115) return false;
+            if (nearAnyBridgePx(sx, sy, 145)) return false;
+            return true;
+        });
+
         if (this.propMesh && this.propUv) {
-            props.sort((a, b) => a.z - b.z);
+            cleanProps.sort((a, b) => a.z - b.z);
             const cap = this.propMesh.instanceMatrix.count;
-            const count = Math.min(cap, props.length);
+            const count = Math.min(cap, cleanProps.length);
             const o = new T.Object3D();
             for (let i = 0; i < count; i++) {
-                const p = props[i];
+                const p = cleanProps[i];
                 const rect = this.rects.get(p.name) ?? this.rects.values().next().value;
                 if (!rect) continue;
                 o.position.set(p.x, terrainHeight(p.x, p.z) - 0.14, p.z);
@@ -1245,7 +1519,7 @@ class SceneryVistaBatch {
             upload(this.propUv, count);
         }
 
-        // 6. Upload all 4 true 3D ez-tree species InstancedMesh pools (only 8 draw calls total!)
+        // 6. Upload all 4 true 3D ez-tree species InstancedMesh pools (strictly sanitized against river, bridges & buildings!)
         const bySpecies: Record<TreeSpecies, TreePlacement[]> = {
             oak: [],
             beech: [],
@@ -1253,7 +1527,15 @@ class SceneryVistaBatch {
             bush: [],
         };
         for (let i = 0; i < trees.length; i++) {
-            bySpecies[trees[i].species].push(trees[i]);
+            const tr = trees[i];
+            const sx = fromX(tr.x);
+            const sy = fromZ(tr.z);
+            if (inWaterOrIce(sx, sy, 95)) continue;
+            if (hasRiver && riverDistAt(sx, sy) < layout.river.width * 1.04 + 100) continue;
+            if (nearAnyBridgePx(sx, sy, 175)) continue;
+            if (tr.species !== 'bush' && nearAnyBuildingPx(sx, sy, 25)) continue;
+            if (tr.species === 'bush' && nearAnyBuildingPx(sx, sy, -55)) continue;
+            bySpecies[tr.species].push(tr);
         }
 
         const o = new T.Object3D();
@@ -1313,15 +1595,26 @@ export class Scenery {
         this.vista = new SceneryVistaBatch(scene, wind);
     }
 
-    async load(onProgress?: LoadingProgress) {
-        await this.vista.load(onProgress);
+    async load(treeKit: TreeKit, onProgress?: LoadingProgress) {
+        await this.vista.load(treeKit, onProgress);
     }
 
     rebuild() {
         this.vista.rebuild(true);
     }
 
-    update(dt: number) {
-        this.vista.update(dt);
+    getVisualObstacles(): readonly VisualObstacle[] { return this.vista.visualObstacles; }
+    getFortExclusions(): readonly FortExclusion[] { return this.vista.fortExclusions; }
+
+    update(dt: number, cameraYaw = 0) {
+        this.vista.update(dt, cameraYaw);
+    }
+
+    damageBuildingsNear(wx: number, wz: number, radius = 10) {
+        this.vista.damageBuildingsNear(wx, wz, radius);
+    }
+
+    getRampartSlots(): readonly RampartSlot[] {
+        return this.vista.getRampartSlots();
     }
 }

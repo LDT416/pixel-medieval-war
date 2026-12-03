@@ -13,7 +13,17 @@ for(let i=0;i<anchorX.length;i++){
     const radius=3*Math.sqrt(i),angle=i*2.399963;
     anchorX[i]=Math.cos(angle)*radius;anchorY[i]=Math.sin(angle)*radius;
 }
-type Obstacle={x:number;y:number;halfX:number;halfY:number;round:boolean};
+/** Sim pixels. Boxes use the same yaw as their rendered X axis (cos yaw, -sin yaw). */
+export type VisualObstacle={x:number;y:number;halfX:number;halfY:number;round:boolean;yaw?:number};
+type Obstacle=VisualObstacle & {cos?:number;sin?:number;visual?:boolean};
+const HORSE_GAP=.75;
+const EVICTION_GAP=28;
+function isGrandFort(o:Obstacle){return o.visual && o.round && o.halfX>=200;}
+function personalGap(u:Soldier,v:Soldier){return u.kind==='cuirassier' && v.kind==='cuirassier'?HORSE_GAP:0;}
+const detourAngles=Array.from({length:24},(_,i)=>{
+    const angle=i*Math.PI/12;
+    return {cos:Math.cos(angle),sin:Math.sin(angle)};
+});
 import {footprints as shapes} from './units/unitTypes';
 function extent(u:Soldier,c:Company,nx:number,ny:number){
     const {a,b}=u.body;
@@ -35,6 +45,7 @@ export class Crowd {
     private columns=1;
     private layout!:Layout;
     private slide:number[]=[];
+    private detours:{side:number;tick:number;dx:number;dy:number}[]=[];
     private lastX:number[]=[];private lastY:number[]=[];
     // A stationary solver result remains valid until a body in its neighbourhood changes.
     private changed:Float64Array=new Float64Array();
@@ -46,20 +57,32 @@ export class Crowd {
     private nearWall:Uint8Array=new Uint8Array();
     private hasImpassable=false;
     private hasLandmarksOrWalls=false;
-    reset(l:Layout){
+    private hasVisual=false;
+    private visual:readonly VisualObstacle[]=[];
+    private normalX=0;private normalY=0;
+    setVisualObstacles(obs:readonly VisualObstacle[]){
+        this.reset(this.layout,obs);
+    }
+    reset(l:Layout,visual:readonly VisualObstacle[]=l===this.layout?this.visual:[]){
+        this.visual=visual;
         this.layout=l;this.columns=Math.ceil(l.width/CELL)+2+2*ENTRY_COLUMNS;
         this.changed=new Float64Array(this.columns*(Math.ceil(l.height/CELL)+2));
         this.nearWall=new Uint8Array(this.changed.length);this.clock=0;
         this.hasImpassable=false;this.hasLandmarksOrWalls=false;
+        this.hasVisual=visual.length>0;
         this.fixedAt=[];this.fixedGoalX=[];this.fixedGoalY=[];this.fixedLimit=[];this.blockers=[];
         this.bodyVersion=[];this.solvedAt=[];this.witnessMask=[];
         this.bodyHeadingX=[];this.bodyHeadingY=[];this.occupiedByUnit=[];this.restCheckedAt=[];
         this.slide=[];this.bins=new Array(this.changed.length);this.diagnostics=new Array(this.changed.length);
+        this.detours=[];
         this.occupied=[];this.lastX=[];this.lastY=[];this.scenery=new Array(this.changed.length);this.nearby.length=0;
         const maxCells=this.changed.length;
         const add=(o:Obstacle)=>{
-            for(let j=Math.floor((o.y-o.halfY-14)/CELL);j<=Math.floor((o.y+o.halfY+14)/CELL);j++)
-                for(let i=Math.floor((o.x-o.halfX-14)/CELL);i<=Math.floor((o.x+o.halfX+14)/CELL);i++){
+            const cos=Math.abs(o.cos??1),sin=Math.abs(o.sin??0);
+            const pad=isGrandFort(o)?EVICTION_GAP:14;
+            const rx=cos*o.halfX+sin*o.halfY+pad,ry=sin*o.halfX+cos*o.halfY+pad;
+            for(let j=Math.max(0,Math.floor((o.y-ry)/CELL));j<=Math.min(maxCells/this.columns-1,Math.floor((o.y+ry)/CELL));j++)
+                for(let i=Math.max(-ENTRY_COLUMNS,Math.floor((o.x-rx)/CELL));i<=Math.min(this.columns-ENTRY_COLUMNS-1,Math.floor((o.x+rx)/CELL));i++){
                     const key=j*this.columns+i+ENTRY_COLUMNS;
                     if(key<0||key>=maxCells)continue;
                     const list=this.scenery[key];
@@ -101,6 +124,8 @@ export class Crowd {
                 }
             }
         }
+        for(const o of visual)add({...o,visual:true,cos:Math.cos(o.yaw??0),sin:Math.sin(o.yaw??0)});
+        if(visual.length)this.hasLandmarksOrWalls=true;
         if(l.zones.length){
             const maxRow=Math.ceil(l.height/CELL)+1;
             for(const z of l.zones){
@@ -127,29 +152,123 @@ export class Crowd {
         }
     }
     private key(x:number,y:number){return Math.floor(y/CELL)*this.columns+Math.floor(x/CELL)+ENTRY_COLUMNS;}
+    evictPoint(x:number,y:number,faction:Company['faction']){
+        let nx=0,ny=0,moved=false;
+        for(;;){
+            const nearby=this.scenery[this.key(x,y)];
+            let hit:Obstacle|undefined;
+            if(nearby)for(const o of nearby){
+                if(!o.visual)continue;
+                const dx=x-o.x,dy=y-o.y,cs=o.cos!,sn=o.sin!;
+                const inside=o.round ? dx*dx+dy*dy<o.halfX*o.halfX :
+                    Math.abs(dx*cs-dy*sn)<o.halfX && Math.abs(dx*sn+dy*cs)<o.halfY;
+                if(!inside)continue;
+                hit=o;
+                if(isGrandFort(o))break;
+            }
+            if(!hit)return moved?{x,y}:undefined;
+            const dx=x-hit.x,dy=y-hit.y;
+            if(!moved){
+                const d=Math.hypot(dx,dy);
+                nx=d?dx/d:faction?1:-1;ny=d?dy/d:0;
+            }
+            // Keep the original ray through overlapping bastions and walls. Each step
+            // exits a convex footprint permanently, so two projections cannot oscillate.
+            let exit:number;
+            if(hit.round){
+                const along=dx*nx+dy*ny,across=dx*ny-dy*nx;
+                exit=Math.sqrt(Math.max(0,hit.halfX*hit.halfX-across*across))-along;
+            }else{
+                const cs=hit.cos!,sn=hit.sin!,vx=nx*cs-ny*sn,vy=nx*sn+ny*cs;
+                const tx=vx?(Math.sign(vx)*hit.halfX-(dx*cs-dy*sn))/vx:Infinity;
+                const ty=vy?(Math.sign(vy)*hit.halfY-(dx*sn+dy*cs))/vy:Infinity;
+                exit=Math.min(tx,ty);
+            }
+            x+=nx*(exit+EVICTION_GAP);y+=ny*(exit+EVICTION_GAP);moved=true;
+        }
+    }
     private invalidate(key:number){
         const version=++this.clock, cols=this.columns, cells=this.changed;
         for(let start=key-cols-1;start<=key+cols-1;start+=cols){
             cells[start]=version;cells[start+1]=version;cells[start+2]=version;
         }
     }
+    private penetration(u:Soldier,c:Company,o:Obstacle){
+        let dx=u.x-o.x,dy=u.y-o.y;
+        const cs=o.cos??1,sn=o.sin??0;
+        if(o.yaw){const localX=dx*cs-dy*sn;dy=dx*sn+dy*cs;dx=localX;}
+        let nx=dx,ny=dy,surfaceDistance:number;
+        if(!o.round){
+            nx=dx-Math.max(-o.halfX,Math.min(o.halfX,dx));ny=dy-Math.max(-o.halfY,Math.min(o.halfY,dy));
+            if(nx===0&&ny===0){
+                const edgeX=o.halfX-Math.abs(dx),edgeY=o.halfY-Math.abs(dy);
+                if(edgeX<edgeY){nx=Math.sign(dx)||1;surfaceDistance=-edgeX;}
+                else{ny=Math.sign(dy)||1;surfaceDistance=-edgeY;}
+            }else{
+                surfaceDistance=Math.hypot(nx,ny);nx/=surfaceDistance;ny/=surfaceDistance;
+            }
+        }else{
+            const d=Math.hypot(nx,ny);
+            if(!d){nx=1;ny=0;}else{nx/=d;ny/=d;}
+            surfaceDistance=d-o.halfX;
+        }
+        if(o.yaw){const worldX=nx*cs+ny*sn;ny=ny*cs-nx*sn;nx=worldX;}
+        this.normalX=nx;this.normalY=ny;
+        const body=extent(u,c,nx,ny);
+        return (isGrandFort(o)?Math.max(EVICTION_GAP,body):body)-surfaceDistance;
+    }
+    private visualClear(u:Soldier,c:Company){
+        const walls=this.scenery[this.key(u.x,u.y)];
+        if(walls)for(const o of walls)if(o.visual && this.penetration(u,c,o)>1e-7)return false;
+        return true;
+    }
+    private detour(u:Soldier,c:Company,x:number,y:number,tick:number){
+        const dx=u.x-x,dy=u.y-y;
+        if(!dx && !dy)return;
+        let track=this.detours[u.id];
+        const following=track && tick-track.tick<=1;
+        const clear=this.visualClear(u,c);
+        if(clear){
+            if(!following)return;
+            // Leave the wall once there is room ahead. One clear stride at an
+            // inside corner is insufficient and would send the marcher straight back.
+            u.x=x+dx*6;u.y=y+dy*6;
+            const clearAhead=this.visualClear(u,c);
+            u.x=x+dx;u.y=y+dy;
+            if(clearAhead){track.tick=-Infinity;return;}
+        }
+        let bx=dx,by=dy;
+        const stride=Math.hypot(dx,dy);
+        if(!following){
+            const cross=dx*this.normalY-dy*this.normalX;
+            const side=Math.abs(cross)>1e-6?Math.sign(cross):(u.id%2?1:-1);
+            track=this.detours[u.id]={side,tick,dx:0,dy:0};
+        }else{
+            // Sweep from the side of the previous stride facing the obstacle.
+            // This follows the outside boundary even where two colliders meet.
+            bx=track.side*track.dy*stride;by=-track.side*track.dx*stride;
+        }
+        track.tick=tick;
+        for(const angle of detourAngles){
+            const sin=angle.sin*track.side;
+            u.x=x+bx*angle.cos-by*sin;u.y=y+bx*sin+by*angle.cos;
+            if(this.visualClear(u,c)){
+                track.dx=(u.x-x)/stride;track.dy=(u.y-y)/stride;
+                return;
+            }
+        }
+        u.x=x;u.y=y;
+    }
     private resolveScenery(u:Soldier,c:Company){
         const walls=this.scenery[this.key(u.x,u.y)];
         if(!walls)return false;
         let moved=false;
         for(const o of walls){
-            const dx=u.x-o.x,dy=u.y-o.y;
-            let nx=dx,ny=dy,depth=0;
-            if(!o.round){
-                nx=dx-Math.max(-o.halfX,Math.min(o.halfX,dx));ny=dy-Math.max(-o.halfY,Math.min(o.halfY,dy));
-                if(nx===0&&ny===0){
-                    if(o.halfX-Math.abs(dx)<o.halfY-Math.abs(dy)){nx=Math.sign(dx)||1;depth=o.halfX-Math.abs(dx);}
-                    else{ny=Math.sign(dy)||1;depth=o.halfY-Math.abs(dy);}
-                }
+            const overlap=this.penetration(u,c,o);
+            if(overlap>0){
+                const nx=this.normalX,ny=this.normalY;
+                u.x+=nx*overlap;u.y+=ny*overlap;moved=true;
             }
-            const d=Math.hypot(nx,ny);if(!d){nx=1;ny=0;}else{nx/=d;ny/=d;}
-            const overlap=extent(u,c,nx,ny)+(o.round?o.halfX:0)+(depth>0?depth:-d);
-            if(overlap>0){u.x+=nx*overlap;u.y+=ny*overlap;moved=true;}
         }
         return moved;
     }
@@ -199,7 +318,7 @@ export class Crowd {
             const bin=this.bins[row*this.columns+col+ENTRY_COLUMNS];if(!bin)continue;
             for(const v of bin){
                 if(v===u)continue;
-                const limit=u.body.a+v.body.a;
+                const limit=u.body.a+v.body.a+personalGap(u,v);
                 const dx=Math.max(0,Math.abs(this.lastX[v.id]-x)-pad),dy=Math.max(0,Math.abs(this.lastY[v.id]-y)-pad);
                 if(dx*dx+dy*dy<limit*limit)near.push(v);
             }
@@ -210,12 +329,13 @@ export class Crowd {
             return this.clearance(w,u,x,y);
         let best=1;
         for(const v of this.nearby){
-            const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],limit=u.body.a+v.body.a,d2=dx*dx+dy*dy;
+            const gap=personalGap(u,v);
+            const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],limit=u.body.a+v.body.a+gap,d2=dx*dx+dy*dy;
             if(d2>=limit*limit)continue;
             const d=Math.sqrt(d2);
             if(u.body.a===u.body.b && v.body.a===v.body.b){best=Math.min(best,d-limit);continue;}
             const nx=d?dx/d:1,ny=d?dy/d:0;
-            best=Math.min(best,d-extent(u,w.companies[u.company],nx,ny)-extent(v,w.companies[v.company],nx,ny));
+            best=Math.min(best,d-extent(u,w.companies[u.company],nx,ny)-extent(v,w.companies[v.company],nx,ny)-gap);
         }
         return best;
     }
@@ -224,12 +344,13 @@ export class Crowd {
         const key=u.id*6+attempt,v=this.blockers[key];
         this.rejected|=1<<attempt;
         if(v && v.hp>0){
-            const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],d2=dx*dx+dy*dy,limit=u.body.a+v.body.a;
+            const gap=personalGap(u,v);
+            const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],d2=dx*dx+dy*dy,limit=u.body.a+v.body.a+gap;
             if(d2<limit*limit){
                 const d=Math.sqrt(d2);
                 if(u.body.a===u.body.b && v.body.a===v.body.b)return true;
                 const nx=d?dx/d:1,ny=d?dy/d:0;
-                if(d<extent(u,w.companies[u.company],nx,ny)+extent(v,w.companies[v.company],nx,ny))return true;
+                if(d<extent(u,w.companies[u.company],nx,ny)+extent(v,w.companies[v.company],nx,ny)+gap)return true;
             }
         }
         if(this.clearance(w,u,x,y,true,key)<0)return true;
@@ -253,14 +374,15 @@ export class Crowd {
             const bin=this.bins[j*this.columns+i+ENTRY_COLUMNS];if(!bin)continue;
             for(const v of bin){
                 if(v===u)continue;
-                const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],limit=ua+v.body.a,d2=dx*dx+dy*dy;
+                const gap=personalGap(u,v);
+                const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],limit=ua+v.body.a+gap,d2=dx*dx+dy*dy;
                 if(d2>=limit*limit)continue;
                 const d=Math.sqrt(d2);
                 if(ua===ub && v.body.a===v.body.b){
                     clearance=Math.min(clearance,d-limit);
                 }else{
                     const nx=d?dx/d:1,ny=d?dy/d:0;
-                    clearance=Math.min(clearance,d-extent(u,w.companies[u.company],nx,ny)-extent(v,w.companies[v.company],nx,ny));
+                    clearance=Math.min(clearance,d-extent(u,w.companies[u.company],nx,ny)-extent(v,w.companies[v.company],nx,ny)-gap);
                 }
                 if(blockedOnly && clearance<0){
                     if(cacheKey>=0)this.blockers[cacheKey]=v;
@@ -278,9 +400,10 @@ export class Crowd {
         let deepest=0,otherWeight=0,normalX=0,normalY=0;
         for(const v of this.nearby){
             const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],d=Math.hypot(dx,dy);
-            if(d>=u.body.a+v.body.a)continue;
+            const gap=personalGap(u,v);
+            if(d>=u.body.a+v.body.a+gap)continue;
             const nx=d?dx/d:(u.id<v.id?-1:1),ny=d?dy/d:0,other=w.companies[v.company];
-            const depth=extent(u,c,nx,ny)+extent(v,other,nx,ny)-d;
+            const depth=extent(u,c,nx,ny)+extent(v,other,nx,ny)+gap-d;
             if(depth<=deepest)continue;
             deepest=depth;otherWeight=weight(v,other);normalX=nx;normalY=ny;
         }
@@ -302,7 +425,8 @@ export class Crowd {
         u.x=bx;u.y=by;
     }
     private anchor(w:SimWorld,u:Soldier){
-        const x=u.x,y=u.y;
+        const x=u.x,y=u.y,c=w.companies[u.company];
+        let found=false;
         // 只在首次入场时为每个精灵分配空位，正常行进始终从上帧实位出发。
         for(let i=0;i<500;i++){
             u.x=x+anchorX[i];u.y=y+anchorY[i];
@@ -312,10 +436,30 @@ export class Crowd {
                 if(x<0 && u.x>-u.body.a)u.x=x-Math.abs(anchorX[i]);
                 if(x>w.layout.width && u.x<w.layout.width+u.body.a)u.x=x+Math.abs(anchorX[i]);
             }
-            this.walls(u,w.companies[u.company]);
-            if(this.clearance(w,u,u.x,u.y,true)>=0)break;
+            this.walls(u,c);
+            if(this.clearance(w,u,u.x,u.y,true)>=0 && (!this.hasVisual || this.visualClear(u,c))){found=true;break;}
         }
+        if(this.hasVisual && !found)this.findOpenGround(w,u,c,x,y);
         this.lastX[u.id]=u.x;this.lastY[u.id]=u.y;this.insert(u);
+    }
+    // Intersecting structures can project a spawn back into the previous wall.
+    // Search successively wider rings for a free position on the same side of the entry edge.
+    private findOpenGround(w:SimWorld,u:Soldier,c:Company,x:number,y:number){
+        const spacing=Math.max(12,u.body.a*2);
+        const left=x<0?-Infinity:x>this.layout.width?this.layout.width+u.body.a:2;
+        const right=x<0?-u.body.a:x>this.layout.width?Infinity:this.layout.width-2;
+        for(let r=spacing;r<=Math.hypot(this.layout.width,this.layout.height);r+=spacing){
+            const count=Math.ceil(2*Math.PI*r/spacing);
+            for(let i=0;i<count;i++){
+                const a=i*2*Math.PI/count+u.id*2.399963;
+                u.x=x+r*Math.cos(a);u.y=y+r*Math.sin(a);
+                if(u.x<left||u.x>right||u.y<2||u.y>this.layout.height-2)continue;
+                if(!this.visualClear(u,c))continue;
+                this.walls(u,c);
+                if(u.x>=left&&u.x<=right&&u.y>=2&&u.y<=this.layout.height-2&&this.visualClear(u,c)&&this.clearance(w,u,u.x,u.y,true)>=0)return;
+            }
+        }
+        u.x=x;u.y=y;
     }
     step(w:SimWorld){
         // The grid stores accepted positions. Movement and deployment can write new goals
@@ -331,6 +475,8 @@ export class Crowd {
                 continue;
             }
             if(this.lastX[u.id]===undefined){
+                const safe=this.hasVisual && this.evictPoint(u.x,u.y,u.faction);
+                if(safe){u.px=u.x=safe.x;u.py=u.y=safe.y;}
                 const goalX=u.x,goalY=u.y;
                 this.anchor(w,u);this.occupiedByUnit[u.id]=true;
                 this.invalidate(this.key(u.x,u.y));u.x=goalX;u.y=goalY;continue;
@@ -375,7 +521,11 @@ export class Crowd {
             const distance=Math.hypot(dx,dy);
             const t=Math.min(1,maxStep/(distance||1));
             const nearWall=this.nearWall[k]!==0 || maxStep+MAX_PUSH>=CELL;
-            u.x=x+dx*t;u.y=y+dy*t;if(nearWall)this.walls(u,c);
+            u.x=x+dx*t;u.y=y+dy*t;
+            if(nearWall){
+                if(this.hasVisual)this.detour(u,c,x,y,w.tick);
+                this.walls(u,c);
+            }
             if(this.blocked(w,u,u.x,u.y,0)){
                 const sx=u.x-x,sy=u.y-y;
                 const rest=this.clearance(w,u,x,y);
@@ -412,9 +562,15 @@ export class Crowd {
                 if(travel>maxStep){u.x=x+(u.x-x)*maxStep/travel;u.y=y+(u.y-y)*maxStep/travel;}
             }else u.x=Math.max(2,Math.min(this.layout.width-2,u.x));
             u.y=Math.max(2,Math.min(this.layout.height-2,u.y));
+            if(this.hasVisual && nearWall && !this.visualClear(u,c)){
+                u.x=x;u.y=y;
+                if(!this.visualClear(u,c))this.findOpenGround(w,u,c,x,y);
+            }
             if(this.key(u.x,u.y)!==k){const list=this.bins[k];list.splice(list.indexOf(u),1);this.insert(u);}
             const moved=Math.hypot(u.x-x,u.y-y);
             if(moved){
+                // Brief queues between accepted strides should show one walking cycle.
+                if(moved>.5 && u.pose==='march')u.marchUntil=Math.max(u.marchUntil,w.tick+18);
                 this.invalidate(k);
                 const dest=this.key(u.x,u.y);if(dest!==k)this.invalidate(dest);
                 this.bodyVersion[u.id]=this.clock;

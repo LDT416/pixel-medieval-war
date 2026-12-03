@@ -5,16 +5,19 @@ import { TacticalOverlay3d } from './tacticalOverlay3d';
 import { CameraGestures, groundOffset, viewElevation } from './cameraGestures';
 import { WIDTH, HEIGHT, layout } from '../../sim/maps';
 import * as T from 'three';
+import { Tree, TreePreset } from '@dgreenheck/ez-tree';
 import type { SimWorld } from '../../sim/world';
 import { Tracers3d } from './tracers3d';
 import { Emplacements3d } from './emplacements3d';
 import { roundPosition } from '../../sim/combat';
 import { Standees, upload } from './spriteAtlas';
+import { Hi3dSoldiers25d } from './hi3dSoldiers25d';
 import { createTerrain, terrainHeight, toX, toZ, fromX, fromZ, SCALE } from './terrain3d';
 import { BattlefieldLight, type Lighting } from './lightingPresets';
 import { PostFx } from './postFx';
 import { GoreSystem } from './goreSystem3d';
 import { SmokeSystem } from './smokeSystem3d';
+import { WeatherPrecip3d } from './weatherPrecip3d';
 
 /** Shared guard: returns true whenever modal dialogs or form inputs hold focus. */
 export function isBattleInputBlocked(target?: EventTarget | null): boolean {
@@ -41,6 +44,8 @@ export class ArenaRenderer3d {
     smoke: SmokeSystem;
     gore!: GoreSystem;
     private standees: Standees;
+    private hi3dSoldiers: Hi3dSoldiers25d;
+    private weatherPrecip: WeatherPrecip3d;
     private eldritch?: EldritchVisuals;
     private dread = 0;
     private post = new PostFx();
@@ -165,6 +170,8 @@ export class ArenaRenderer3d {
         this.lights = new BattlefieldLight(this.scene);
         this.terrain = createTerrain(this.scene);
         this.standees = new Standees(this.scene, this.renderer.capabilities.maxTextureSize, soldierProgress);
+        this.hi3dSoldiers = new Hi3dSoldiers25d(this.scene);
+        this.weatherPrecip = new WeatherPrecip3d(this.scene);
         this.smoke = new SmokeSystem(this.scene, this.lights);
         this.balls = new T.InstancedMesh(new T.IcosahedronGeometry(.18, 1), new T.MeshStandardMaterial({ color: 0x24282e, metalness: .70, roughness: .32 }), 320);
         this.strategy = new StrategicLayer(this.scene);
@@ -186,8 +193,10 @@ export class ArenaRenderer3d {
         }
         const arena = new ArenaRenderer3d(canvas, (f, msg) => update('soldiers', f * 0.98, msg));
         await Promise.all([
-            arena.terrain.load((f, msg) => update('terrain', f, msg)),
+            arena.terrain.load({ Tree, TreePreset }, (f, msg) => update('terrain', f, msg)),
             arena.standees.ready.then(() => update('soldiers', 1, '各团旗号与军服已核验')),
+            arena.hi3dSoldiers.ready,
+            arena.emplacements.ready,
             arena.smoke.ready.then(() => update('smoke', 1, '黑火药烟幕图版已就绪')),
             GoreSystem.create(arena.scene, arena.lights).then(gore => {
                 arena.gore = gore;
@@ -264,6 +273,8 @@ export class ArenaRenderer3d {
         }
     }
 
+    getVisualObstacles() { return this.terrain.getVisualObstacles(); }
+
     reset(targetLayout = layout) {
         this.eldritch?.reset();
         this.dread = 0;
@@ -291,6 +302,9 @@ export class ArenaRenderer3d {
             if (e.type === 'eldritchWave') {
                 (this.eldritch ??= new EldritchVisuals(this.scene)).event(e, w.tick);
                 continue;
+            }
+            if (e.type === 'impact' || e.type === 'burst' || e.type === 'shell') {
+                this.terrain.damageBuildingsNear(toX(e.x), toZ(e.y), e.type === 'burst' ? 12.5 : 9.5);
             }
             this.gore.event(e);
             this.smoke.event(e);
@@ -352,20 +366,27 @@ export class ArenaRenderer3d {
         this.camera.position.x += this.distance * Math.cos(elevation) * Math.sin(this.yaw);
         this.camera.lookAt(this.target);
         this.camera.updateMatrixWorld();
-        this.terrain.updateView(this.target.x, this.target.z, this.distance, this.camera.aspect);
+        this.terrain.updateView(this.target.x, this.target.z, this.distance, this.camera.aspect, this.yaw);
         this.terrain.wind.value += dt;
         this.lights.update(this.target, this.distance, this.camera.aspect, dt);
+        this.weatherPrecip.update(this.target, realDt, this.lights.activePreset, w.layout.biome, this.distance);
         this.strategy.update(w, this.distance, realDt, this.canvas.clientHeight, performance.now());
-        this.emplacements.update(w, alpha);
         const soldierFade = this.strategy.soldierOpacity;
+        this.emplacements.update(w, alpha, this.yaw, soldierFade);
         this.smoke.setDistant(1 - soldierFade);
-        this.standees.mesh.visible = this.standees.ao.visible = soldierFade > .005;
-        const spriteMaterial = this.standees.mesh.material as T.Material;
-        if (spriteMaterial.transparent !== (soldierFade < .995)) { spriteMaterial.transparent = soldierFade < .995; spriteMaterial.needsUpdate = true; }
-        spriteMaterial.opacity = soldierFade;
-        spriteMaterial.alphaTest = .45 * soldierFade;
-        (this.standees.ao.material as T.Material).opacity = soldierFade;
-        if (this.standees.mesh.visible) this.standees.draw(w.units, w.companies, w.tick, alpha, this.emplacements.has3dCannons);
+        const useHi3dSoldiers = this.hi3dSoldiers.isLoaded;
+        if (useHi3dSoldiers) {
+            this.standees.mesh.visible = this.standees.ao.visible = false;
+            this.hi3dSoldiers.draw(w.units, w.companies, w.tick, alpha, this.yaw, soldierFade, this.emplacements.lastFlashes, this.terrain.getRampartSlots());
+        } else {
+            this.standees.mesh.visible = this.standees.ao.visible = soldierFade > .005;
+            const spriteMaterial = this.standees.mesh.material as T.Material;
+            if (spriteMaterial.transparent !== (soldierFade < .995)) { spriteMaterial.transparent = soldierFade < .995; spriteMaterial.needsUpdate = true; }
+            spriteMaterial.opacity = soldierFade;
+            spriteMaterial.alphaTest = .45 * soldierFade;
+            (this.standees.ao.material as T.Material).opacity = soldierFade;
+            if (this.standees.mesh.visible) this.standees.draw(w.units, w.companies, w.tick, alpha, this.emplacements.has3dCannons, this.emplacements.handlesCannonCrew);
+        }
         if (w.hasEldritch) {
             (this.eldritch ??= new EldritchVisuals(this.scene)).draw(w, alpha, soldierFade > .05);
             this.dread = T.MathUtils.damp(this.dread, w.eldritchDread, 2.2, realDt);

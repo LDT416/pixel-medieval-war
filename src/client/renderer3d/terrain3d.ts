@@ -1,7 +1,7 @@
 import type { LoadingProgress } from '../ui/loadingProgress';
 import * as T from 'three';
 import { Paths3d } from './paths3d';
-import { Scenery } from './scenery3d';
+import { Scenery, type TreeKit } from './scenery3d';
 import { Rng } from '../../sim/rng';
 import {
     WIDTH,
@@ -881,7 +881,7 @@ export function createTerrain(scene: T.Scene) {
         return mesh;
     }
 
-    function updateView(x: number, z: number, distance: number, aspect: number) {
+    function updateView(x: number, z: number, distance: number, aspect: number, cameraYaw = 0) {
         cameraView.x = x;
         cameraView.z = z;
         cameraView.distance = distance;
@@ -890,7 +890,7 @@ export function createTerrain(scene: T.Scene) {
         const nowTime = time.value;
         const dt = lastAnimTime < 0 ? 0 : Math.max(0, Math.min(0.1, nowTime - lastAnimTime));
         lastAnimTime = nowTime;
-        scenery.update(dt);
+        scenery.update(dt, cameraYaw);
 
         const atmo = getAtmosphereState();
         wetness.value = atmo.rainWetness;
@@ -1021,8 +1021,12 @@ export function createTerrain(scene: T.Scene) {
         lastView = '';
         grassX = grassZ = Infinity;
         updateView(0, 0, 158, 1.7);
-        paths.rebuild();
+        rebuildSceneryAndPaths();
+    }
+
+    function rebuildSceneryAndPaths() {
         scenery.rebuild();
+        paths.rebuild(scenery.getFortExclusions());
     }
 
     rebuild();
@@ -1030,9 +1034,12 @@ export function createTerrain(scene: T.Scene) {
         wind: time,
         updateView,
         rebuild,
-        load: async (onProgress?: LoadingProgress) => {
-            await scenery.load(onProgress);
-            scenery.rebuild();
+        damageBuildingsNear: (wx: number, wz: number, radius = 10) => scenery.damageBuildingsNear(wx, wz, radius),
+        getRampartSlots: () => scenery.getRampartSlots(),
+        getVisualObstacles: () => scenery.getVisualObstacles(),
+        load: async (treeKit: TreeKit, onProgress?: LoadingProgress) => {
+            await scenery.load(treeKit, onProgress);
+            rebuildSceneryAndPaths();
             onProgress?.(1, '地形与植被已就绪');
         },
     };

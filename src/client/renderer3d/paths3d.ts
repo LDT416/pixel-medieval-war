@@ -4,6 +4,7 @@ import {
     WIDTH,
     HEIGHT,
     distToPolyEdge,
+    riverDistAt,
     zoneAt,
     type Corridor,
     type PolygonZone,
@@ -12,11 +13,14 @@ import {
 import { Rng } from '../../sim/rng';
 import { toX, toZ, fromX, fromZ, terrainHeight, SCALE } from './terrain3d';
 import { getAtmosphereState } from './lightingPresets';
+import { Bridges3d } from './bridges3d';
 
 interface Point2D {
     x: number;
     y: number;
 }
+
+export interface FortExclusion { x: number; z: number; radius: number }
 
 interface RiverUniforms {
     uTime: { value: number };
@@ -354,7 +358,7 @@ function analyzeRoadEndpoint(
     return { fadeLen: Math.max(160, road.width * 2.4), flareScale: 0.72, isJunction: false };
 }
 
-function buildRoadGeometry(allRoads: readonly Corridor[]) {
+function buildRoadGeometry(allRoads: readonly Corridor[], forts: readonly FortExclusion[]) {
     const positions: number[] = [];
     const uv: number[] = [];
     const endFade: number[] = [];
@@ -382,6 +386,19 @@ function buildRoadGeometry(allRoads: readonly Corridor[]) {
             distFromStart[i] = totalLen;
         }
 
+        const hasRiver = layout.river.points.length >= 2 && layout.river.width > 0;
+        const riverCutDist = layout.river.width * 0.92;
+        const riverFadeDist = layout.river.width * 1.24;
+        const inBridgeSpan = (px: number, py: number) => {
+            for (let bi = 0; bi < layout.bridges.length; bi++) {
+                const br = layout.bridges[bi];
+                if (br.kind !== 'bridge') continue;
+                const d = Math.hypot(px - br.x, py - br.y);
+                if (d < Math.max(br.w, layout.river.width * 1.35) * 0.52) return true;
+            }
+            return false;
+        };
+        let previousCut = true, previousHalfWidth = 0;
         const baseVertex = positions.length / 3;
         const tileLen = Math.max(42, road.width * 1.04);
         for (let i = 0; i < samples.length; i++) {
@@ -410,9 +427,36 @@ function buildRoadGeometry(allRoads: readonly Corridor[]) {
                 if (endMeta.isJunction) rutFade *= T.MathUtils.smoothstep(d1 / (endMeta.fadeLen * 1.35), 0.35, 1);
             }
 
+            // Cut road cleanly at riverbanks, coastal sea, AND underneath 3D stone-arch bridges so mud NEVER cuts under bridge arches!
+            const zn = zoneAt(p.x, p.y);
+            const inSea = zn !== null && (zn.kind === 'sea' || zn.kind === 'ice_lake');
+            const rDist = hasRiver ? riverDistAt(p.x, p.y) : 1e9;
+            let cut = inSea || rDist < riverCutDist || inBridgeSpan(p.x, p.y);
+            if (cut) {
+                alphaLong = 0;
+            } else if (hasRiver && rDist < riverFadeDist) {
+                const bankT = T.MathUtils.smoothstep((rDist - riverCutDist) / Math.max(1, riverFadeDist - riverCutDist), 0, 1);
+                alphaLong *= bankT;
+            }
+
             const widthWobble = 1.0 + 0.11 * Math.sin(d0 * 0.017) + 0.06 * Math.cos(d0 * 0.041);
-            const inTown = zoneAt(p.x, p.y)?.kind === 'town' ? 1 : 0;
+            const inTown = zn?.kind === 'town' ? 1 : 0;
             const halfW = road.width * 0.52 * widthMult * widthWobble;
+            const wx = toX(p.x), wz = toZ(p.y);
+            const segmentX = (p.x - a.x) * SCALE, segmentZ = (p.y - a.y) * SCALE;
+            const segmentSq = segmentX * segmentX + segmentZ * segmentZ;
+            let segmentCut = false;
+            for (const fort of forts) {
+                const fx = fort.x - wx, fz = fort.z - wz;
+                const clearance = Math.hypot(fx, fz) - fort.radius - halfW * SCALE;
+                alphaLong *= T.MathUtils.smoothstep(clearance, 1.5, 5);
+                if (clearance <= 0) cut = true;
+                // Test the whole swept width, including flared junctions and chords
+                // whose endpoints both lie outside a grazing circle.
+                const t = segmentSq ? T.MathUtils.clamp(-(fx * segmentX + fz * segmentZ) / segmentSq, 0, 1) : 0;
+                if (Math.hypot(fx + t * segmentX, fz + t * segmentZ) <=
+                    fort.radius + Math.max(halfW, previousHalfWidth) * SCALE) segmentCut = true;
+            }
             for (const sign of [-1, 1]) {
                 const x = toX(p.x - (sign * dy * halfW) / n);
                 const z = toZ(p.y + (sign * dx * halfW) / n);
@@ -420,10 +464,12 @@ function buildRoadGeometry(allRoads: readonly Corridor[]) {
                 uv.push(sign < 0 ? 0 : 1, d0 / tileLen);
                 endFade.push(alphaLong, rutFade, inTown);
             }
-            if (i > 0) {
+            if (!cut && !previousCut && !segmentCut) {
                 const j = baseVertex + i * 2;
                 indices.push(j - 2, j - 1, j, j, j - 1, j + 1);
             }
+            previousCut = cut;
+            previousHalfWidth = halfW;
         }
     }
 
@@ -1163,6 +1209,7 @@ function buildStoneWalls(biome: BiomeId): T.InstancedMesh | null {
 export class Paths3d {
     readonly group = new T.Group();
     private riverUniforms: RiverUniforms;
+    private bridges3d: Bridges3d;
 
     constructor(scene: T.Scene, timeUniform: { value: number }) {
         this.riverUniforms = {
@@ -1173,6 +1220,7 @@ export class Paths3d {
             uEclipse: { value: 0 },
         };
         scene.add(this.group);
+        this.bridges3d = new Bridges3d(scene);
     }
 
     updateAtmosphere() {
@@ -1181,9 +1229,10 @@ export class Paths3d {
         this.riverUniforms.uSkyColor.value.copy(atmo.skyColor);
         this.riverUniforms.uSunDir.value.copy(atmo.sunDirection);
         this.riverUniforms.uEclipse.value = atmo.mode === 'eldritch_eclipse' ? 1.0 : 0.0;
+        this.bridges3d.update(0.016);
     }
 
-    rebuild() {
+    rebuild(fortExclusions: readonly FortExclusion[]) {
         this.group.traverse(o => {
             if (o instanceof T.Mesh) {
                 o.geometry.dispose();
@@ -1199,7 +1248,7 @@ export class Paths3d {
         // Ensure Codex 16-bit HD-2D pixel road & cobble textures are loaded (rebuilds smoothly once loaded)
         ensurePixelRoadTextures(() => {
             if (layout.roads.length || layout.zones.some(z => z.kind === 'town')) {
-                this.rebuild();
+                this.rebuild(fortExclusions);
             }
         });
 
@@ -1215,7 +1264,7 @@ export class Paths3d {
         if (water) this.group.add(water);
 
         // 3. Roads & junction plazas (HD-2D 16-bit rutted pixel dirt roads!)
-        const roadGeom = buildRoadGeometry(layout.roads);
+        const roadGeom = buildRoadGeometry(layout.roads, fortExclusions);
         if (roadGeom) {
             const hasPxDirt = Boolean(cachedPxRoadDirt);
             const roadAlpha = isRouteB ? (hasPxDirt ? 0.56 : 0.24) : 1.0;
@@ -1304,7 +1353,9 @@ export class Paths3d {
                     const meta = analyzeRoadEndpoint(r, i, isStart, layout.roads);
                     if (meta.isJunction) {
                         const pt = meta.extraPoint ?? (isStart ? r.points[0] : r.points[r.points.length - 1]);
-                        plazas.push({ x: toX(pt.x), z: toZ(pt.y), size: r.width * SCALE * 3.8 });
+                        const x = toX(pt.x), z = toZ(pt.y), size = r.width * SCALE * 3.8;
+                        if (fortExclusions.every(f => Math.hypot(x - f.x, z - f.z) > f.radius + size * Math.SQRT1_2))
+                            plazas.push({ x, z, size });
                     }
                 }
             }
@@ -1328,148 +1379,9 @@ export class Paths3d {
             }
         }
 
-        // 4. Arbitrary-angle bridges & fords perpendicular to local river tangent
-        const forms: {
-            x: number;
-            y: number;
-            z: number;
-            sx: number;
-            sy: number;
-            sz: number;
-            rx?: number;
-            ry?: number;
-            rz?: number;
-            color: number;
-        }[] = [];
-        for (const b of layout.bridges) {
-            const x = toX(b.x);
-            const z = toZ(b.y);
-            const w = b.w * SCALE;
-            const d = b.h * SCALE;
-            const yaw = riverBridgeYaw(b.x, b.y);
-            const cosY = Math.cos(yaw);
-            const sinY = Math.sin(yaw);
-            const localToWorld = (lx: number, lz: number) => ({
-                wx: x + lx * cosY + lz * sinY,
-                wz: z - lx * sinY + lz * cosY,
-            });
+        // 4. True 3D pixel-style European stone-arch bridges & timber fords (Bridges3d)
+        this.bridges3d.rebuild(layout.bridges, layout.river.width, layout.biome, riverBridgeYaw);
 
-            if (b.kind === 'ford') {
-                for (let i = 0; i < 14; i++) {
-                    const lx = (i / 13 - 0.5) * w;
-                    const lz = Math.sin(i * 3.6) * d * 0.22;
-                    const { wx, wz } = localToWorld(lx, lz);
-                    forms.push({
-                        x: wx,
-                        y: terrainHeight(wx, wz) + 0.1,
-                        z: wz,
-                        sx: 0.55,
-                        sy: 0.18,
-                        sz: 0.4,
-                        ry: yaw,
-                        color: 0x9f9a7b,
-                    });
-                }
-                continue;
-            }
-
-            const endA = localToWorld(-w * 0.5, 0);
-            const endB = localToWorld(w * 0.5, 0);
-            const h = Math.max(terrainHeight(endA.wx, endA.wz), terrainHeight(endB.wx, endB.wz)) + 0.42;
-            const bw = Math.max(w, layout.river.width * 1.48 * SCALE);
-            forms.push({ x, y: h, z, sx: bw, sy: 0.44, sz: d, ry: yaw, color: 0xb69564 });
-
-            for (const end of [-1, 1]) {
-                const rampPos = localToWorld(end * (bw * 0.5 + 0.72), 0);
-                forms.push({
-                    x: rampPos.wx,
-                    y: h - 0.06,
-                    z: rampPos.wz,
-                    sx: 1.75,
-                    sy: 0.34,
-                    sz: d * 1.06,
-                    ry: yaw,
-                    rz: -end * 0.18,
-                    color: 0xa6895a,
-                });
-                const pierPos = localToWorld(end * bw * 0.43, 0);
-                forms.push({
-                    x: pierPos.wx,
-                    y: h - 0.35,
-                    z: pierPos.wz,
-                    sx: 0.65,
-                    sy: 0.85,
-                    sz: d * 1.08,
-                    ry: yaw,
-                    color: 0x8f7c62,
-                });
-            }
-            const boards = Math.ceil(bw / 0.38);
-            for (let i = 0; i < boards; i++) {
-                const bp = localToWorld(((i + 0.5) / boards - 0.5) * bw, 0);
-                forms.push({
-                    x: bp.wx,
-                    y: h + 0.28,
-                    z: bp.wz,
-                    sx: (bw / boards) * 0.94,
-                    sy: 0.12,
-                    sz: d * 0.96,
-                    ry: yaw,
-                    color: [0xc2a274, 0xad8d5e, 0xcab082, 0xb89668][i % 4],
-                });
-            }
-            for (const side of [-1, 1]) {
-                const lz = side * d * 0.49;
-                const railPos = localToWorld(0, lz);
-                forms.push({
-                    x: railPos.wx,
-                    y: h + 0.52,
-                    z: railPos.wz,
-                    sx: bw + 0.06,
-                    sy: 0.16,
-                    sz: 0.14,
-                    ry: yaw,
-                    color: 0xc2ab84,
-                });
-                for (let i = 0; i < 6; i++) {
-                    const postPos = localToWorld((i / 5 - 0.5) * bw, lz);
-                    forms.push({
-                        x: postPos.wx,
-                        y: h + 0.25,
-                        z: postPos.wz,
-                        sx: 0.22,
-                        sy: 0.68,
-                        sz: 0.22,
-                        ry: yaw,
-                        color: 0x998463,
-                    });
-                }
-            }
-        }
-        if (forms.length) {
-            const blocks = new T.InstancedMesh(
-                new T.BoxGeometry(),
-                new T.MeshStandardMaterial({ roughness: 0.93 }),
-                forms.length,
-            );
-            const m = new T.Object3D();
-            m.rotation.order = 'YXZ';
-            const col = new T.Color();
-            forms.forEach((b, i) => {
-                m.position.set(b.x, b.y, b.z);
-                m.rotation.set(b.rx ?? 0, b.ry ?? 0, b.rz ?? 0);
-                m.scale.set(b.sx, b.sy, b.sz);
-                m.updateMatrix();
-                blocks.setMatrixAt(i, m.matrix);
-                blocks.setColorAt(i, col.setHex(b.color));
-            });
-            blocks.castShadow = blocks.receiveShadow = true;
-            blocks.renderOrder = 4;
-            this.group.add(blocks);
-        }
-
-        // 5. 3D segmented weathered limestone walls (Hougoumont, Toulon parapets, Aspern barricades)
-        const wallsMesh = buildStoneWalls(layout.biome);
-        if (wallsMesh) this.group.add(wallsMesh);
+        // 5. Stone walls are now upgraded into true 3D pixel-style curtain wall lines via Fortifications3d in scenery3d.ts
     }
 }

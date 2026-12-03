@@ -275,7 +275,7 @@ export class Standees {
         return 1.0;
     }
 
-    draw(units: Soldier[], companies: Company[], tick: number, alpha: number, has3dCannons = false) {
+    draw(units: Soldier[], companies: Company[], tick: number, alpha: number, has3dCannons = false, skipCannonCrew = false) {
         const sheet = this.sheet;
         if (!sheet) return;
 
@@ -304,6 +304,7 @@ export class Standees {
         for (let idx = 0, len = units.length; idx < len && n < cap; idx++) {
             const u = units[idx];
             if (u.hp <= 0 && tick - u.diedAt >= 12) continue;
+            if (skipCannonCrew && u.kind === 'field_cannon') continue;
 
             const c = companies[u.company];
             if(c.scaleTier==='monster' || c.scaleTier==='titan' || c.variant==='silver_guard')continue;
