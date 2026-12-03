@@ -4,7 +4,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BiomeId } from '../../sim/maps';
 import { Rng } from '../../sim/rng';
-import { terrainHeight } from './terrain3d';
+import { getAtmosphereState } from './lightingPresets';
+import { getCameraView, terrainHeight } from './terrain3d';
 import { createPixel3dMaterial, pixelLayer, updatePixel3dAtmosphere } from './pixel3dSceneStyle';
 import { Fortifications3d, type FortKind, type FortPlacement } from './fortifications3d';
 
@@ -112,6 +113,7 @@ interface CompiledPrefab {
     usesRuinsMat?: boolean;
     usesHedgeMat?: boolean;
     footprint?: T.Box3;
+    window?: { x: number; z: number; slabs: PlinthSpec[] };
     rotorOffset?: T.Vector3;
     rotorScale?: number;
     triangleCount: number;
@@ -201,10 +203,24 @@ function preparePart(g: T.BufferGeometry, kit: Kit, name: string): T.BufferGeome
         paint[i * 2] = layer;
     }
     g.setAttribute('kitPaint', new T.BufferAttribute(paint, 2));
-    if (name !== 'wall-window-stone' && name !== 'wall-wood-window-shutters') return g;
-    // These two source modules have empty apertures. Back the existing mullions with glass.
-    const pane = new T.BoxGeometry(.025, .48, name === 'wall-window-stone' ? .14 : .35)
-        .translate(.388, .50, 0).toNonIndexed();
+    const stoneWindow = name === 'wall-window-stone';
+    const dormer = name === 'roof-high-window';
+    if (!stoneWindow && !dormer && name !== 'wall-wood-window-shutters') return g;
+    if (stoneWindow) {
+        // Widen the opening with its jambs, sill and lintel. The ends of the
+        // one-bay module still meet neighbouring walls at their original edges.
+        const pos = g.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) {
+            const z = pos.getZ(i);
+            if (Math.abs(z) <= .161) pos.setZ(i, 1.88 * z);
+        }
+        g.computeVertexNormals();
+    }
+    const box = dormer
+        ? new T.BoxGeometry(.006, .245, .20).translate(-.474, .374, 0)
+        : new T.BoxGeometry(.012, .50, stoneWindow ? .414 : .40).translate(.410, .50, 0);
+    const pane = box.toNonIndexed();
+    box.dispose();
     const tag = new Float32Array(pane.getAttribute('position').count * 2);
     for (let i = 0; i < tag.length; i += 2) {
         tag[i] = pixelLayer.plain;
@@ -215,6 +231,25 @@ function preparePart(g: T.BufferGeometry, kit: Kit, name: string): T.BufferGeome
     g.dispose();
     pane.dispose();
     return merged;
+}
+
+// One soft cookie for all lit doorsteps. Ground and stone receive the same UV
+// projection, even where a building's raised foundation steps down to a slope.
+function spillMaterial() {
+    const size = 32, data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const u = (x + .5) / size, v = (y + .5) / size;
+        const distance = Math.hypot((u - .5) / .49, (v - .32) / .68);
+        const alpha = (1 - T.MathUtils.smoothstep(distance, 0, 1)) * T.MathUtils.smoothstep(v, 0, .13);
+        const i = (y * size + x) * 4;
+        data[i] = data[i + 1] = data[i + 2] = 255;
+        data[i + 3] = Math.round(255 * alpha);
+    }
+    const map = new T.DataTexture(data, size, size);
+    map.minFilter = map.magFilter = T.LinearFilter;
+    map.needsUpdate = true;
+    return new T.MeshBasicMaterial({ color: 0xf2b85c, map, transparent: true, depthWrite: false,
+        blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
 }
 
 const FORT_KINDS: Partial<Record<BuildingKind, FortKind>> = {
@@ -265,6 +300,13 @@ export class Buildings3d {
     private hedgeMat: T.MeshStandardMaterial | null = null;
     private waterMat: T.MeshStandardMaterial | null = null;
     private readonly waterGeom = new T.CircleGeometry(1.24, 20).rotateX(-Math.PI / 2);
+    private readonly candleGlow = { value: 0 };
+    private readonly spillMat = spillMaterial();
+    private spill?: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
+    private windowLights: T.PointLight[] = [];
+    private lightSources: T.Vector3[] = [];
+    private night = 0;
+    private candleTime = 0;
     private readonly forts: Fortifications3d;
     private biome: BiomeId = 'meadow';
     private blades: { mesh: T.Object3D; speed: number }[] = [];
@@ -336,6 +378,13 @@ export class Buildings3d {
 
         this.townMat = createPixel3dMaterial({ palette: townMap, kenney: true });
         this.castleMat = createPixel3dMaterial({ palette: castleMap, kenney: true, masonry: true });
+        for (const material of [this.townMat, this.castleMat]) {
+            const pigment = material.onBeforeCompile.bind(material);
+            material.onBeforeCompile = (shader, renderer) => {
+                pigment(shader, renderer);
+                shader.uniforms.uNightGlow = this.candleGlow;
+            };
+        }
         this.ruinsMat = createPixel3dMaterial({ palette: townMap, kenney: true });
         this.plinthMat = createPixel3dMaterial({ surface: 'stoneAshlar', density: .68 });
         this.hedgeMat = createPixel3dMaterial({ surface: 'plain', color: 0x516047 });
@@ -432,9 +481,20 @@ export class Buildings3d {
                 rotorOffset: opts?.rotorOffset?.clone().multiplyScalar(unitScale),
                 rotorScale: opts?.rotorScale ? opts.rotorScale * unitScale : undefined,
                 footprint: footprint.isEmpty() ? undefined : footprint,
+                window: this.windowProjection(kind, placements, unitScale, plinths),
                 triangleCount,
             });
         }
+    }
+
+    private windowProjection(kind: BuildingKind, parts: PartPlacement[], unit: number, plinths: PlinthSpec[]) {
+        if (!['farmhouse', 'townhouse', 'church', 'barracks'].includes(kind)) return;
+        const front = parts.filter(p => p.y === 0 && p.ry === -Math.PI / 2 && p.name.includes('window')
+            && this.parts.has(p.kit + '/' + p.name)).sort((a, b) => b.z - a.z)[0];
+        if (!front) return;
+        return { x: front.x * unit, z: (front.z + .5) * unit, slabs: plinths.map(p => ({
+            ...p, ox: (p.ox ?? 0) * unit, oz: (p.oz ?? 0) * unit, w: p.w * unit, d: p.d * unit,
+        })) };
     }
 
     private compileAllPrefabs() {
@@ -453,7 +513,7 @@ export class Buildings3d {
             p.push({ kit: 'town', name: 'chimney', x: 0.65, y: 1.55, z: -0.18, ry: 0 });
             // Compact stone outbuilding side wing
             pushBoxWalls(p, -1, 0, 1, 1, 1, side =>
-                side === 'back' ? null : side === 'front' ? 'wall-doorway-square' : 'wall-window-stone',
+                side === 'back' ? null : side === 'left' ? 'wall-doorway-square' : 'wall-wood-window-shutters',
             );
             p.push({ kit: 'town', name: 'roof-gable', x: -1, y: 1, z: 1, ry: Math.PI / 2 });
             // Farm supply cart in courtyard
@@ -471,12 +531,12 @@ export class Buildings3d {
             pushBoxWalls(p, 0, 0, 0, 2, 1, (side, i) => {
                 if (side === 'front') return i === 0 ? 'wall-door' : 'wall-window-stone';
                 if (side === 'back') return 'wall-window-stone';
-                return 'wall';
+                return 'wall-window-stone';
             });
             pushBoxWalls(p, 0, 1, 0, 2, 1, (side, i) => {
                 if (side === 'front') return i === 0 ? 'wall-wood-window-shutters' : 'wall-wood-detail-cross';
                 if (side === 'back') return 'wall-wood-window-shutters';
-                return 'wall-wood';
+                return 'wall-wood-window-shutters';
             });
             p.push({ kit: 'town', name: 'roof-high-gable-end', x: -0.5, y: 2, z: 0, ry: 0 });
             p.push({ kit: 'town', name: 'roof-high-gable-end', x: 0.5, y: 2, z: 0, ry: Math.PI });
@@ -495,7 +555,7 @@ export class Buildings3d {
                 return 'wall-window-stone';
             });
             // Tall nave clerestory upper walls + steep pitched roof
-            pushBoxWalls(p, 0.5, 0.92, 0, 3, 1, side => (side === 'left' ? null : 'wall'));
+            pushBoxWalls(p, 0.5, 0.92, 0, 3, 1, (side, i) => side === 'left' ? null : i % 2 === 0 ? 'wall-window-stone' : 'wall');
             p.push({ kit: 'town', name: 'roof-high-gable', x: -0.5, y: 1.9, z: 0, ry: 0 });
             p.push({ kit: 'town', name: 'roof-high-gable', x: 0.5, y: 1.9, z: 0, ry: 0 });
             p.push({ kit: 'town', name: 'roof-high-gable-end', x: 1.5, y: 1.9, z: 0, ry: Math.PI });
@@ -639,6 +699,10 @@ export class Buildings3d {
 
     private disposeSceneGroup() {
         this.forts.clear();
+        this.spill?.geometry.dispose();
+        this.spill = undefined;
+        for (const light of this.windowLights) light.dispose();
+        this.windowLights.length = this.lightSources.length = 0;
         this.group.traverse(obj => {
             if (obj instanceof T.InstancedMesh) {
                 obj.dispose();
@@ -648,6 +712,61 @@ export class Buildings3d {
         this.group.add(this.forts.group);
         this.blades.length = 0;
         this.activeDrawCalls = 0;
+    }
+
+    private projectWindow(prefab: CompiledPrefab, placement: BuildingPlacement, ground: number,
+        yaw: number, scale: number, plinthScale: number, pieces: T.BufferGeometry[]) {
+        if (!prefab.window || !prefab.footprint) return;
+        const { x, z, slabs } = prefab.window, bounds = prefab.footprint;
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        const left = x - 2.25, near = z - .20, width = 4.5, depth = 4.8;
+        const project = (x0: number, z0: number, x1: number, z1: number, level?: number) => {
+            if (x0 >= x1 || z0 >= z1) return;
+            const grid = new T.PlaneGeometry(1, 1, level === undefined ? 8 : 1, level === undefined ? 8 : 1);
+            const pos = grid.getAttribute('position'), uv = grid.getAttribute('uv');
+            for (let i = 0; i < pos.count; i++) {
+                const u = x0 + uv.getX(i) * (x1 - x0), v = z1 - uv.getY(i) * (z1 - z0);
+                const wx = placement.x + scale * (c * u + s * v), wz = placement.z + scale * (c * v - s * u);
+                const wy = level === undefined ? terrainHeight(wx, wz) : ground + level * plinthScale;
+                pos.setXYZ(i, wx, wy + .035, wz);
+                uv.setXY(i, (u - left) / width, (v - near) / depth);
+            }
+            pieces.push(grid);
+        };
+        project(left, near, left + width, near + depth);
+        const slab = (x0: number, z0: number, x1: number, z1: number, level: number) =>
+            project(Math.max(x0, left), Math.max(z0, near), Math.min(x1, left + width), Math.min(z1, near + depth), level);
+        slab(bounds.min.x - .065, bounds.min.z - .065, bounds.max.x + .065, bounds.max.z + .065, -.025);
+        for (const p of slabs) slab(p.ox! - p.w / 2, p.oz! - p.d / 2, p.ox! + p.w / 2, p.oz! + p.d / 2, p.topY);
+        this.lightSources.push(new T.Vector3(placement.x + scale * (c*x + s*(z + .48)), ground + 1.28 * scale,
+            placement.z + scale * (c*(z + .48) - s*x)));
+    }
+
+    private updateWindows(dt: number, initial = false) {
+        const atmo = getAtmosphereState();
+        const target = Number(atmo.timeOfDay === 'evening' || atmo.mode === 'storm' || atmo.mode === 'eldritch_eclipse');
+        this.candleTime += dt;
+        this.night = initial ? target : T.MathUtils.damp(this.night, target, 4, dt);
+        const breath = .973 + .015 * Math.sin(1.83 * this.candleTime) + .009 * Math.sin(3.17 * this.candleTime);
+        const glow = this.candleGlow.value = this.night * breath;
+        if (!this.spill) return;
+        const strength = T.MathUtils.smoothstep(glow, .25, 1);
+        this.spill.visible = strength > 0;
+        this.spillMat.opacity = .42 * strength;
+        // A bounded pair of real lights gives nearby moving defenders the same amber light.
+        const camera = getCameraView();
+        let first: T.Vector3 | undefined, second: T.Vector3 | undefined;
+        let closest = Infinity, next = Infinity;
+        for (const p of this.lightSources) {
+            const d = (p.x - camera.x) ** 2 + (p.z - camera.z) ** 2;
+            if (d < closest) { next = closest; second = first; closest = d; first = p; }
+            else if (d < next) { next = d; second = p; }
+        }
+        for (let i = 0; i < this.windowLights.length; i++) {
+            const light = this.windowLights[i], p = i === 0 ? first : second;
+            if (p) light.position.copy(p);
+            light.intensity = p ? strength * 3.2 : 0;
+        }
     }
 
     rebuild(placements: readonly BuildingPlacement[], biome: BiomeId) {
@@ -675,6 +794,7 @@ export class Buildings3d {
             this.hedgeMat.color.setHex(hedgeHex);
         }
 
+        const spillPieces: T.BufferGeometry[] = [];
         const fortPlacements: FortPlacement[] = [];
         // Group placements by BuildingKind so every prefab renders via InstancedMesh (minimal draw calls!)
         const byKind = new Map<BuildingKind, BuildingPlacement[]>();
@@ -775,6 +895,8 @@ export class Buildings3d {
                     plinthInst.setColorAt(i, col);
                 }
 
+                this.projectWindow(prefab, b, gy, yaw, s, obj.scale.y, spillPieces);
+
                 // Mount live spinning 3D rotor mesh for every windmill
                 if (kind === 'windmill' && prefab.rotorOffset && prefab.rotorScale && this.rotorGeom) {
                     const pivot = new T.Group();
@@ -818,9 +940,24 @@ export class Buildings3d {
             }
         }
 
+        if (spillPieces.length) {
+            const geometry = mergeGeometries(spillPieces, false)!;
+            spillPieces.forEach(piece => piece.dispose());
+            this.spill = new T.Mesh(geometry, this.spillMat);
+            this.spill.name = 'Amber window spill';
+            this.group.add(this.spill);
+            this.activeDrawCalls++;
+            for (let i = 0; i < Math.min(2, this.lightSources.length); i++) {
+                const light = new T.PointLight(0xf2b85c, 0, 5.8, 2);
+                this.windowLights.push(light);
+                this.group.add(light);
+            }
+        }
+        this.updateWindows(0, true);
     }
 
     update(dt: number) {
+        this.updateWindows(Math.max(0, dt));
         updatePixel3dAtmosphere(this.biome);
         this.forts.update(dt);
         if (!this.blades.length || dt <= 0) return;

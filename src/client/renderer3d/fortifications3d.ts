@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { BiomeId } from '../../sim/maps';
+import { BattlefieldLight, getAtmosphereState } from './lightingPresets';
 import { terrainHeight } from './terrain3d';
 import {
     clearPixelMeshes, createPixel3dMaterial, frameAt, PixelBatch, updatePixel3dAtmosphere,
@@ -18,6 +19,15 @@ export interface FortPlacement {
     scale?: number;
     faction?: 'imperial' | 'coalition';
     fence?: 'stakes' | 'cheval_de_frise' | 'dry_stone';
+}
+
+export interface RampartSlot {
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    role: 'gunner' | 'infantry';
+    faction: 'imperial' | 'coalition';
 }
 
 type XZ = [number, number];
@@ -136,12 +146,64 @@ function magazine(batch: PixelBatch) {
     }
 }
 
-function rampart(batch: PixelBatch, x0: number, x1: number) {
-    const x = (x0 + x1) / 2;
-    batter(batch, [[x0, 5.55], [x1, 5.55], [x1, 7.16], [x0, 7.16]], -2.6, 2.72, 1.20, 'brickBastion', stone);
-    batter(batch, [[x0, 7.28], [x1, 7.28], [x1, 7.83], [x0, 7.83]], -2.8, .68, 1.43, 'plain', turf);
-    batch.box([x, 2.89, 7.00], [x1 - x0, .36, .50], 'stoneAshlar', cap);
-    batch.box([x, 3.21, 6.96], [x1 - x0, .35, .61], 'brickBastion', stone);
+// Each face runs from left to right as seen from the field. Its outer lip is
+// z=0, its inward direction is -Z, and its origin is on the finished paving.
+const parapetDepth = .6;
+const parapetHeight = 1.35;
+const muzzle = new T.Vector3(0, 1.22, 1.08);
+type DefendFace = (length: number, gun: boolean) => void;
+type GateBrazier = (x: number, z: number) => void;
+
+function parapet(batch: PixelBatch, length: number, gunX?: number) {
+    const left = -length / 2, right = length / 2;
+    batch.box([0, .13, -parapetDepth / 2], [length, .26, parapetDepth], 'stoneAshlar', cap);
+    const crenels = (a: number, b: number) => {
+        if (b <= a) return;
+        batch.box([(a + b) / 2, .43, -.30], [b - a, .34, .60], 'stoneAshlar', stone);
+        const n = Math.max(1, Math.round((b - a) / 1.6)), step = (b - a) / n;
+        for (let i = 0; i < n; i++) {
+            const x = a + (i + .5) * step;
+            batch.box([x, .92, -.30], [step * .65, .64, .60], 'stoneAshlar', stone);
+            batch.box([x, 1.295, -.30], [step * .69, .11, .66], 'stoneAshlar', cap);
+        }
+    };
+    if (gunX === undefined) { crenels(left, right); return; }
+    // Low sill and two splayed cheeks leave an actual opening through the masonry.
+    crenels(left, gunX - 1.15);
+    crenels(gunX + 1.15, right);
+    for (const s of [-1, 1]) {
+        batch.profile([[gunX + s * .61, .26], [gunX + s * 1.15, .26],
+            [gunX + s * 1.15, parapetHeight], [gunX + s * .86, parapetHeight]],
+            -parapetDepth, parapetDepth, 'stoneAshlar', cap);
+    }
+}
+
+function carriageGeometry(): T.Mesh {
+    const b = new PixelBatch();
+    // Four small iron trucks carry stepped oak cheeks; the rails stay on the deck.
+    for (const s of [-1, 1]) {
+        b.box([s * .42, .59, -1.22], [.23, .46, 1.92], 'agedWood', 0xc19b70);
+        b.box([s * .42, .85, -.93], [.25, .22, 1.25], 'agedWood', 0xcfad80);
+        for (const z of [-1.89, -.53]) {
+            b.beam([s * .48, .36, z], [s * .72, .36, z], .23, .23, 'plain', iron, 10);
+            b.beam([s * .71, .36, z], [s * .76, .36, z], .09, .08, 'plain', bronze, 8);
+        }
+    }
+    b.box([0, .51, -1.29], [.94, .23, 1.63], 'agedWood');
+    b.beam([-.54, .95, -.87], [.54, .95, -.87], .15, .15, 'plain', bronze);
+    const axis = (z: number) => muzzle.y + (z - muzzle.z) * .067;
+    const barrel = (z0: number, z1: number, r0: number, r1: number, tint = bronze) =>
+        b.beam([0, axis(z0), z0], [0, axis(z1), z1], r0, r1, 'plain', tint, 16);
+    barrel(-2.16, .885, .36, .245, 0xaa8955);
+    barrel(-2.38, -2.15, .15, .26);
+    for (const [z, r] of [[-2.12, .39], [-1.36, .35], [-.63, .32], [.79, .28]]) barrel(z, z + .09, r, r);
+    // Open bell and recessed dark bore, visible head-on.
+    const bell = new T.LatheGeometry([new T.Vector2(.245, -.18), new T.Vector2(.32, -.045),
+        new T.Vector2(.32, 0), new T.Vector2(.19, 0), new T.Vector2(.17, -.18)], 16)
+        .rotateX(Math.PI / 2 - .067).translate(muzzle.x, muzzle.y, muzzle.z);
+    b.add(bell, 'plain', 0xc29d64);
+    barrel(.895, .903, .177, .177, 0x292521);
+    return b.finish(new T.Group())!;
 }
 
 function decorativeGun(batch: PixelBatch) {
@@ -154,63 +216,78 @@ function decorativeGun(batch: PixelBatch) {
     batch.beam([0, 1.033, 1.255], [0, 1.036, 1.269], .139, .139, 'plain', 0x3a3937, 12);
 }
 
-function starfort(batch: PixelBatch) {
-    const tip: XZ[] = [[4.85, 5.3], [4.98, 9.12], [12.12, 12.12], [9.12, 4.98], [5.3, 4.85]];
+function curtain(batch: PixelBatch, length: number, depth: number, height: number, gate: boolean, bottom = -4) {
+    const body = (mid: number, width: number) => {
+        batch.box([mid, (height + bottom) / 2, -depth / 2], [width, height - bottom, depth], 'stoneAshlar', stone);
+    };
+    if (gate && length >= 5.8) {
+        const gap = 5.2, wing = (length - gap) / 2;
+        for (const s of [-1, 1]) body(s * (gap + wing) / 2, wing);
+        inFrame(batch, 0, bottom, -depth / 2, 0, () =>
+            portal(batch, gap, height - bottom, depth, 1.63, Math.max(.34, height * .39) - bottom));
+    } else body(0, length);
+    batch.box([0, height + .12, -depth / 2], [length, .24, depth], 'stoneAshlar', cap);
+}
+
+function starfort(batch: PixelBatch, defend: DefendFace, fire: GateBrazier) {
+    const rampartY = 7.5;
+    const tip: XZ[] = [[8, 8], [8, 16], [21, 21], [16, 8]];
+    const glacis: XZ[] = [[7, 7], [7, 17], [23, 23], [17, 7]];
     for (let i = 0; i < 4; i++) inFrame(batch, 0, 0, 0, i * Math.PI / 2, () => {
-        if (i === 0) { rampart(batch, -5.6, -1.98); rampart(batch, 1.98, 5.6); }
-        else rampart(batch, -5.6, 5.6);
-        batter(batch, tip, -3.3, .72, 1.47, 'plain', turf);
-        batter(batch, tip, .45, 3.04, 1.19, 'brickBastion', stone, 0xc0b795);
-        // Interrupted raised faces leave a recessed embrasure along either exposed face.
-        for (const [a, b] of [[tip[1], tip[2]], [tip[2], tip[3]]] as const) {
-            const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
-            inFrame(batch, (a[0] + b[0]) / 2, 3.04, (a[1] + b[1]) / 2, -Math.atan2(dz, dx), () => {
-                batch.box([0, .12, 0], [len, .24, .55], 'stoneAshlar', cap);
-                for (const sign of [-1, 1]) {
-                    const part = len / 2 - .41;
-                    batch.profile([[sign * .41, .23], [sign * (part + .41), .23], [sign * (part + .41), 1.00], [sign * .71, 1.00]],
-                        -.31, .62, 'brickBastion', stone);
-                }
-            });
+        // The visible toe spans exactly 46 units, with buried skirts on rolling ground.
+        batter(batch, glacis, -4, .18, 1, 'plain', turf);
+        batter(batch, tip, .18, 2.1, 1.15, 'plain', turf);
+        batter(batch, tip, 1.96, rampartY - .22, 1.08, 'brickBastion', stone);
+        batter(batch, tip, rampartY - .22, rampartY, 1.005, 'stoneAshlar', cap);
+        const flank: XZ[] = [[8, 12.5], tip[1], tip[2], tip[3], [12.5, 8]];
+        for (let j = 0; j + 1 < flank.length; j++) {
+            const a = flank[j], b = flank[j + 1], dx = b[0] - a[0], dz = b[1] - a[1];
+            inFrame(batch, (a[0] + b[0]) / 2, rampartY, (a[1] + b[1]) / 2, -Math.atan2(dz, dx),
+                () => defend(Math.hypot(dx, dz), j === 1));
         }
-        inFrame(batch, 7.3, 3.04, 8.7, -.34, () => decorativeGun(batch));
+        inFrame(batch, 0, 0, 12.5, 0, () => {
+            curtain(batch, 16, 4.25, rampartY - .24, i === 0);
+            const shoulders: XZ[] = i === 0 ? [[-8, -2.7], [2.7, 8]] : [[-8, 8]];
+            for (const [a, b] of shoulders) {
+                batter(batch, [[a, -.18], [b, -.18], [b, .85], [a, .85]], -3, 1.62, 1.18, 'plain', turf);
+            }
+            inFrame(batch, 0, rampartY, 0, 0, () => defend(16, true));
+        });
     });
-    inFrame(batch, 0, -.10, 6.49, 0, () => {
-        portal(batch, 4.12, 3.46, 2.22, 1.27, 1.15);
-        merlons(batch, 4.25, 3.46, .91);
-        for (const x of [-2.12, 2.12]) turret(batch, x, 0, .57, 3.73, false);
-    });
-    // Stone threshold descends through the break in the glacis towards the field.
-    const approach = new T.BoxGeometry(2.65, .30, 4.8).rotateX(.13).translate(0, .04, 8.89);
-    batch.add(approach, 'stoneAshlar', stone);
-    inFrame(batch, -.64, 0, -.82, 0, () => keep(batch, 4.4, 4.08, 6.5));
-    inFrame(batch, 3.66, -.12, -2.65, Math.PI * .5, () => magazine(batch));
+    for (const s of [-1, 1]) fire(s * 3.25, 13.85);
+    keep(batch, 7.3, 6.7, 15); // slate ridge at 17
+    inFrame(batch, 5.7, -.12, -4.9, Math.PI * .5, () => magazine(batch));
 }
 
-function castle(batch: PixelBatch) {
-    keep(batch, 5.6, 4.75, 6.5);
-    for (const x of [-3, 3]) for (const z of [-2.53, 2.53]) turret(batch, x, z, 1.09, 7.07, true);
-    inFrame(batch, 0, 0, 4.15, 0, () => portal(batch, 4.3, 3.58, 2.9, 1.20, 1.18));
-    for (const x of [-2.22, 2.22]) turret(batch, x, 4.43, .80, 4.18, false);
+function castle(batch: PixelBatch, defend: DefendFace, fire: GateBrazier) {
+    const rampartY = 6.9;
+    for (let i = 0; i < 4; i++) inFrame(batch, 0, 0, 0, i * Math.PI / 2, () => {
+        inFrame(batch, 0, 0, 10, 0, () => {
+            curtain(batch, 18, 3.95, rampartY - .24, i === 0);
+            inFrame(batch, 0, rampartY, 0, 0, () => defend(18, true));
+        });
+        turret(batch, 9, 9, 2 / 1.19, 9.2, false); // corner copings reach +/-11
+    });
+    keep(batch, 6.1, 5.6, 13);
+    for (const s of [-1, 1]) {
+        turret(batch, s * 3, -2.68, 1.10, 11.6, true);
+        fire(s * 3.1, 10.36);
+    }
 }
 
-function wallLine(batch: PixelBatch, length: number, bed: (x: number) => number) {
-    const gate = Math.min(4.2, length * .51), extent = length / 2;
-    const y = bed(0);
-    inFrame(batch, 0, y - .12, 0, 0, () => {
-        portal(batch, gate, 3.85, 1.73, gate * .26, 1.28);
-        merlons(batch, gate, 3.85, .46);
-    });
-    for (const side of [-1, 1]) {
-        const count = Math.max(1, Math.ceil((length - gate) / 6)), step = (extent - gate / 2) / count;
-        for (let i = 0; i < count; i++) {
-            const x = side * (gate / 2 + step * (i + .5));
-            const top = bed(x) + 3.18, bottom = Math.min(bed(x - step / 2), bed(x + step / 2), bed(x)) - 1.5;
-            batch.box([x, (top + bottom) / 2, 0], [step + .018, top - bottom, 1.24], 'stoneAshlar', stone);
-            batch.box([x, top + .08, 0], [step + .024, .19, 1.44], 'stoneAshlar', cap);
-            inFrame(batch, x, top + .18, 0, 0, () => merlons(batch, step, 0, .31));
-        }
-        inFrame(batch, side * extent, bed(side * extent), 0, 0, () => turret(batch, 0, 0, .92, 4.26, true));
+function wallLine(batch: PixelBatch, length: number, bed: (x: number) => number, scale: number, defend: DefendFace) {
+    const n = Math.max(1, Math.round(length * scale / 14)), width = length / n;
+    const gateBay = Math.floor(n / 2);
+    for (let i = 0; i < n; i++) {
+        const x = (i + .5) * width - length / 2, ground = bed(x);
+        const bottom = Math.min(0, bed(x - width / 2) - ground, bed(x + width / 2) - ground) - 2;
+        inFrame(batch, x, ground, 1.9, 0, () => {
+            curtain(batch, width, 3.8, 3.76, i === gateBay, bottom);
+            inFrame(batch, 0, 4, 0, 0, () => defend(width, width >= 5.8));
+        });
+    }
+    for (const s of [-1, 1]) {
+        inFrame(batch, s * length / 2, bed(s * length / 2), -1.53, 0, () => turret(batch, 0, 0, .92, 4.75, true));
     }
 }
 
@@ -305,9 +382,9 @@ function battleFlag(batch: PixelBatch, group: T.Group, x: number, y: number, z: 
             if (diag < .030 || Math.abs(a) < .065 || Math.abs(b) < .077) rgb = 0x77373c;
         }
         const wing = Math.abs(a);
-        if ((wing < .13 && Math.abs(b + .06 + .5 * wing) < .037) ||
-            (wing < .035 && Math.abs(b) < .13) || (wing < .074 && Math.abs(b - .1) < .029) ||
-            u > .975 || v > .967) rgb = 0xb99a61;
+        const eagle = !coalition && ((wing < .13 && Math.abs(b + .06 + .5 * wing) < .037) ||
+            (wing < .035 && Math.abs(b) < .13) || (wing < .074 && Math.abs(b - .1) < .029));
+        if (eagle || u > .975 || v > .967) rgb = 0xb99a61;
         dye.setHex(rgb).toArray(colors, i * 3);
     }
     geom.setAttribute('color', new T.BufferAttribute(colors, 3));
@@ -324,9 +401,36 @@ function battleFlag(batch: PixelBatch, group: T.Group, x: number, y: number, z: 
     return { mesh, rest: pos.clone(), phase: (x + batch.frame.elements[12]) * .37 };
 }
 
+interface GunStation {
+    frame: T.Matrix4;
+    scale: number;
+    period: number;
+    nextShot: number;
+    lastShot: number;
+}
+
+function instances(source: T.Mesh, count: number, name: string) {
+    const mesh = new T.InstancedMesh(source.geometry, source.material, count);
+    mesh.name = name;
+    mesh.castShadow = source.castShadow;
+    mesh.receiveShadow = source.receiveShadow;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    return mesh;
+}
+
 export class Fortifications3d {
     readonly group = new T.Group();
     private flags: Flag[] = [];
+    private slots: RampartSlot[] = [];
+    private guns: GunStation[] = [];
+    private bowls: T.Matrix4[] = [];
+    private carriages?: T.InstancedMesh;
+    private flashes?: T.InstancedMesh;
+    private flames?: T.InstancedMesh;
+    private ember?: T.MeshStandardMaterial;
+    private readonly transform = new T.Matrix4();
+    private readonly offset = new T.Matrix4();
+    private readonly point = new T.Vector3();
     private time = 0;
     private biome: BiomeId = 'meadow';
 
@@ -335,13 +439,56 @@ export class Fortifications3d {
         scene.add(this.group);
     }
 
+    getRampartSlots(): readonly RampartSlot[] {
+        return this.slots;
+    }
+
+    private addBrazier(batch: PixelBatch, x: number, y: number, z: number) {
+        inFrame(batch, x, y, z, 0, () => {
+            for (let i = 0; i < 3; i++) {
+                const a = i * Math.PI * 2 / 3, dx = Math.cos(a), dz = Math.sin(a);
+                batch.beam([.53 * dx, 0, .53 * dz], [.26 * dx, 1.07, .26 * dz], .067, .055, 'plain', iron);
+            }
+            batch.beam([0, .89, 0], [0, 1.27, 0], .22, .52, 'plain', iron, 10);
+            batch.beam([0, 1.26, 0], [0, 1.35, 0], .54, .52, 'plain', 0x66554b, 10);
+            this.bowls.push(batch.frame.clone().multiply(frameAt(0, 1.34, 0)));
+        });
+    }
+
+    private outfitFace(batch: PixelBatch, length: number, gun: boolean, scale: number, faction: RampartSlot['faction']) {
+        parapet(batch, length, gun ? 0 : undefined);
+        const m = batch.frame.elements;
+        const yaw = Math.atan2(m[8], m[10]);
+        const slot = (x: number, role: RampartSlot['role']) => {
+            const p = this.point.set(x, 0, -parapetDepth - .55 / scale).applyMatrix4(batch.frame);
+            this.slots.push({ x: p.x, y: p.y, z: p.z, yaw, role, faction });
+        };
+        if (gun) {
+            // Rail heads rise gently towards the breech. The whole carriage climbs on recoil.
+            for (const s of [-1, 1]) {
+                batch.add(new T.BoxGeometry(.26, .13, 2.84).rotateX(.045)
+                    .translate(s * .60, .102, -1.56), 'agedWood', 0xb19370);
+                slot(s * 1.40, 'gunner');
+            }
+            const phase = (this.guns.length * .618034 + Math.abs(m[12] * .021 + m[14] * .037)) % 1;
+            this.guns.push({ frame: batch.frame.clone(), scale, period: 5.4 + phase * 2.3,
+                nextShot: .45 + phase * 4.9, lastShot: -Infinity });
+            if (length >= 9) this.addBrazier(batch, length * .29, 0, -2.55);
+        }
+        const n = length >= 9 && !gun ? 3 : 2;
+        for (let i = 0; i < n; i++) slot(((i + .5) / n - .5) * length * (gun ? 1.42 : 1), 'infantry');
+    }
+
     rebuild(placements: FortPlacement[], biome: BiomeId): void {
         this.clear();
         this.biome = biome;
         const batch = new PixelBatch();
         for (const p of placements) {
-            const scale = p.scale ?? 1;
-            if (!(scale > 0)) continue;
+            const requestedScale = p.scale ?? 1;
+            if (!(requestedScale > 0)) continue;
+            const landmark = p.kind === 'vauban_starfort' || p.kind === 'castle_citadel';
+            // Scenery randomizes landmark scale. Keep the ramparts within infantry proportions.
+            const scale = landmark ? T.MathUtils.clamp(requestedScale, .96, 1.04) : requestedScale;
             const line = p.kind === 'stone_wall_line' || p.kind === 'palisade_fence';
             const end = line ? p.end : undefined;
             const dx = end ? end.x - p.x : 0, dz = end ? end.z - p.z : 0;
@@ -351,27 +498,114 @@ export class Fortifications3d {
             const yaw = end ? -Math.atan2(dz, dx) : p.yaw ?? 0;
             batch.place(x, ground, z, yaw, scale);
             const bed = (u: number) => (terrainHeight(x + u * scale * Math.cos(yaw), z - u * scale * Math.sin(yaw)) - ground) / scale;
+            const defend: DefendFace = (length, gun) => this.outfitFace(batch, length, gun, scale, p.faction ?? 'imperial');
+            const fire: GateBrazier = (bx, bz) => {
+                const p = this.point.set(bx, 0, bz).applyMatrix4(batch.frame);
+                const base = (terrainHeight(p.x, p.z) - ground) / scale;
+                batch.box([bx, base - .05, bz], [1.24, .78, 1.24], 'stoneAshlar', cap);
+                this.addBrazier(batch, bx, base + .34, bz);
+            };
             switch (p.kind) {
                 case 'vauban_starfort':
-                    starfort(batch);
-                    this.flags.push(battleFlag(batch, this.group, -.64, 8.03, -.82, p.faction === 'coalition'));
+                case 'castle_citadel': {
+                    const star = p.kind === 'vauban_starfort';
+                    if (star) starfort(batch, defend, fire);
+                    else castle(batch, defend, fire);
+                    inFrame(batch, 0, star ? 17 : 15, 0, 0, () => {
+                        batch.frame.scale(new T.Vector3(1.6, 1.6, 1.6));
+                        this.flags.push(battleFlag(batch, this.group, 0, 0, 0, p.faction === 'coalition'));
+                    });
                     break;
-                case 'castle_citadel':
-                    castle(batch);
-                    this.flags.push(battleFlag(batch, this.group, 0, 8.06, 0, p.faction === 'coalition'));
-                    break;
-                case 'stone_wall_line': wallLine(batch, length, bed); break;
+                }
+                case 'stone_wall_line': wallLine(batch, length, bed, scale, defend); break;
                 case 'field_bunker': bunker(batch); break;
                 case 'palisade_fence': fence(batch, length, p.fence, bed); break;
             }
         }
         batch.finish(this.group);
+        if (this.guns.length) {
+            this.carriages = instances(carriageGeometry(), this.guns.length, '24-pounder garrison carriages');
+            const burst = new PixelBatch();
+            burst.beam([0, 0, 0], [0, .03, .57], .16, .43, 'plain', 0xffe3a0, 8);
+            burst.beam([0, .03, .56], [0, .11, 1.98], .44, .015, 'plain', 0xffbe5e, 8);
+            for (let i = 0; i < 5; i++) {
+                const a = i * Math.PI * .4;
+                burst.beam([0, 0, .28], [.54 * Math.cos(a), .48 * Math.sin(a), 1.04 + .2 * (i % 2)],
+                    .21, .012, 'plain', 0xff973d, 5);
+            }
+            const source = burst.finish(new T.Group())!;
+            const gold = source.material as T.MeshStandardMaterial;
+            gold.emissive.setHex(0xffaf49);
+            gold.emissiveIntensity = 1.45;
+            this.flashes = instances(source, this.guns.length, 'Rampart muzzle fire');
+            this.flashes.castShadow = this.flashes.receiveShadow = false;
+            this.flashes.frustumCulled = false; // compacted list of active bursts changes every frame
+            this.group.add(this.carriages, this.flashes);
+        }
+        if (this.bowls.length) {
+            const coal = new T.IcosahedronGeometry(1, 0).scale(.48, .18, .47);
+            const flame = new T.ConeGeometry(.30, .83, 5).translate(.07, .35, 0);
+            const fuel = new PixelBatch();
+            fuel.add(coal, 'plain', 0xe14b1e);
+            fuel.add(flame, 'plain', 0xffce70);
+            const source = fuel.finish(new T.Group())!;
+            this.ember = source.material as T.MeshStandardMaterial;
+            this.ember.emissive.setHex(0xff7c24);
+            this.flames = instances(source, this.bowls.length, 'Brazier embers and flames');
+            this.flames.castShadow = false;
+            this.group.add(this.flames);
+        }
         this.update(0);
+        for (const mesh of [this.carriages, this.flames]) {
+            mesh?.computeBoundingSphere();
+            if (mesh?.boundingSphere) mesh.boundingSphere.radius += 1.2;
+        }
     }
 
     update(dt: number): void {
         updatePixel3dAtmosphere(this.biome);
         this.time += Math.max(0, dt);
+        const atmosphere = getAtmosphereState();
+        const dark = atmosphere.timeOfDay === 'evening' || atmosphere.mode === 'storm' || atmosphere.mode === 'eldritch_eclipse';
+        if (this.ember && this.flames) {
+            this.ember.emissiveIntensity = dark ? 2.3 : .76;
+            for (let i = 0; i < this.bowls.length; i++) {
+                const t = this.time * 6.7 + i * 2.4;
+                this.offset.makeScale(1, 1 + .13 * Math.sin(t) + .08 * Math.sin(2.3 * t), 1);
+                this.offset.elements[4] = .16 * Math.sin(t * .73);
+                this.flames.setMatrixAt(i, this.transform.multiplyMatrices(this.bowls[i], this.offset));
+            }
+            this.flames.instanceMatrix.needsUpdate = true;
+        }
+        if (this.carriages && this.flashes) {
+            let visible = true;
+            for (let obj: T.Object3D | null = this.group; obj; obj = obj.parent) visible &&= obj.visible;
+            let flashes = 0;
+            for (let i = 0; i < this.guns.length; i++) {
+                const gun = this.guns[i];
+                if (this.time >= gun.nextShot) {
+                    gun.lastShot = this.time;
+                    gun.nextShot += (1 + Math.floor((this.time - gun.nextShot) / gun.period)) * gun.period;
+                    if (visible) {
+                        const p = this.group.localToWorld(this.point.copy(muzzle).applyMatrix4(gun.frame));
+                        BattlefieldLight.active?.flash(p.x, p.y, p.z, true);
+                    }
+                }
+                const age = this.time - gun.lastShot;
+                const stroke = age < .09 ? T.MathUtils.smoothstep(age, 0, .09) : 1 - T.MathUtils.smoothstep(age, .09, 1.45);
+                const recoil = .55 * stroke / gun.scale;
+                this.transform.multiplyMatrices(gun.frame, this.offset.makeTranslation(0, recoil * .045, -recoil));
+                this.carriages.setMatrixAt(i, this.transform);
+                if (age < .135) {
+                    const size = 1 - .90 * age / .135;
+                    this.transform.multiply(this.offset.makeTranslation(muzzle.x, muzzle.y, muzzle.z));
+                    this.flashes.setMatrixAt(flashes++, this.transform.multiply(this.offset.makeScale(size, size, size)));
+                }
+            }
+            this.flashes.count = flashes;
+            this.flashes.instanceMatrix.needsUpdate = true;
+            this.carriages.instanceMatrix.needsUpdate = true;
+        }
         for (const { mesh, rest, phase } of this.flags) {
             const geom = mesh.geometry, pos = geom.getAttribute('position');
             const t = this.time * 3.2 + phase;
@@ -387,7 +621,11 @@ export class Fortifications3d {
     }
 
     clear(): void {
+        for (const mesh of [this.carriages, this.flashes, this.flames]) mesh?.dispose();
         clearPixelMeshes(this.group);
+        this.carriages = this.flashes = this.flames = undefined;
+        this.ember = undefined;
+        this.guns.length = this.bowls.length = this.slots.length = 0;
         this.flags.length = 0;
         this.time = 0;
     }
