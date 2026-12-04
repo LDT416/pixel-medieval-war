@@ -4,7 +4,7 @@ import type {Battalion, Company, Soldier} from './arenaTypes';
 import type {SimWorld} from './world';
 import {WIDTH, HEIGHT, behindCrest, inRect, inWoods, layout, movementAt} from './maps';
 import {RANGE, PACE} from './scale';
-import {dist, shake, battalionFireWindow, skirmishFire, VOLLEY_AIM_TICKS} from './combat';
+import {dist, shake, battalionFireWindow, skirmishFire, VOLLEY_AIM_TICKS, BASE_RELOAD_CYCLE, GUARD_RELOAD_MULT} from './combat';
 import {formationTicks} from './units/roster';
 import {setFormation} from './strategy';
 import {stepBattalionAutonomy} from './ai/reflex';
@@ -249,11 +249,17 @@ function updateFlankRefusal(w: SimWorld, b: Battalion, comps: Company[], isAi: b
         const dotH = (dx * b.hx + dy * b.hy) / len;
         const side = dx * tx + dy * ty;
         if (side < 0) {
+            const wdx = o.x - left.x, wdy = o.y - left.y, wlen = Math.max(1, Math.hypot(wdx, wdy));
+            const wingDotH = (wdx * b.hx + wdy * b.hy) / wlen;
             const dotLim = b.refusedLeft ? 0.62 : 0.44;
-            if (Math.abs(dotH) <= dotLim && dLeft < leftDist) { leftDist = dLeft; leftThreat = o; }
+            const maxWingDot = (b.target >= 0 && o.battalion === b.target) ? 0.25 : 0.50;
+            if (Math.abs(dotH) <= dotLim && wingDotH <= maxWingDot && dLeft < leftDist) { leftDist = dLeft; leftThreat = o; }
         } else if (side > 0) {
+            const wdx = o.x - right.x, wdy = o.y - right.y, wlen = Math.max(1, Math.hypot(wdx, wdy));
+            const wingDotH = (wdx * b.hx + wdy * b.hy) / wlen;
             const dotLim = b.refusedRight ? 0.62 : 0.44;
-            if (Math.abs(dotH) <= dotLim && dRight < rightDist) { rightDist = dRight; rightThreat = o; }
+            const maxWingDot = (b.target >= 0 && o.battalion === b.target) ? 0.25 : 0.50;
+            if (Math.abs(dotH) <= dotLim && wingDotH <= maxWingDot && dRight < rightDist) { rightDist = dRight; rightThreat = o; }
         }
     }
 
@@ -375,6 +381,11 @@ export function updateBattalions(w: SimWorld) {
         }
         const isAi = controller === 'ai';
         const bIntent = commandIntent(b);
+        if (b.targetCompany < 0 && readyComps.length > 0 && !fullUpdate) {
+            const pickedInit = pickBattalionTarget(w, b, readyComps);
+            if (isAi) w.applyAiIntent(b, {target: pickedInit.battalion?.id ?? -1, targetCompany: pickedInit.company?.id ?? -1});
+            else { b.target = pickedInit.battalion?.id ?? -1; b.targetCompany = pickedInit.company?.id ?? -1; }
+        }
         const wantFire = w.tick >= b.nextFireAt && b.order !== 'assault' && b.order !== 'rally';
         if (!fullUpdate && !wantFire) continue;
 
@@ -801,7 +812,7 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
     if (!w.autoFire || bIntent?.fireMode === 'holdFire') { b.nextFireAt = w.tick + 12; return; }
     const tBat = b.target >= 0 ? w.battalions[b.target] : null;
     const tComp = b.targetCompany >= 0 ? w.companies[b.targetCompany] : null;
-    if (!tComp || tComp.alive <= 0 || tComp.status === 'gone') { b.nextFireAt = w.tick + 12; return; }
+    if (!tComp || tComp.alive <= 0 || tComp.status === 'gone') { b.nextFireAt = w.tick + 1; return; }
     const tPos = (tBat && activeCompanies(w, tBat).length > 0) ? tBat : tComp;
     const d = dist(b, tPos);
     const guardBat = b.kind === 'guard_grenadier';
@@ -821,10 +832,10 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
     );
     if (!lineComps.length) { b.nextFireAt = w.tick + 12; return; }
 
-    // 射击纪律：保持基线纪律——若主目标连正与友军白刃混战，则整营停火（仅当确有其他未混战敌连且本营遭持续射击时允许转火）
+    // 射击纪律：保持基线纪律——若目标连内部确实混入我方白刃/冲阵士兵则停火，避免营内相邻横队连因贴近敌阵而互相误判禁射
     const isMixedTarget = (c: Company, tc: Company) => {
         const dT = dist(c, tc);
-        const reach = Math.min(Math.max(40, tc.files * 7 + 20), Math.max(24, dT - 32));
+        const reach = Math.min(Math.max(24, tc.ranks * 16 + 10), Math.max(18, dT - 36));
         let mixed = false;
         w.hash.visit(tc.x, tc.y, reach, o => { if (!mixed && o.faction === b.faction && (o.company !== c.id || c.engaged)) mixed = true; });
         return mixed;
@@ -882,12 +893,12 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         return;
     }
     b.losBlockedSince = undefined;
-    const stalledFire = b.lastFiredTick !== undefined && (w.tick - b.lastFiredTick >= 200);
+    const stalledFire = b.lastFiredTick !== undefined && (w.tick - b.lastFiredTick >= Math.max(240, Math.round(BASE_RELOAD_CYCLE * 1.2)));
 
     const avgMorale = clearLineComps.reduce((s, c) => s + c.morale * c.alive, 0) / Math.max(1, clearLineComps.reduce((s, c) => s + c.alive, 0));
     const totalAmmo = comps.reduce((s, c) => s + c.ammo, 0);
     const avgFatigue = clearLineComps.reduce((s, c) => s + c.fatigue, 0) / clearLineComps.length;
-    const cycle = Math.round(164 * (guardBat ? 0.9 : 1) * (1 + 0.15 * avgFatigue + (w.weather === 'rain' ? 0.15 : 0)));
+    const cycle = Math.round(BASE_RELOAD_CYCLE * (guardBat ? GUARD_RELOAD_MULT : 1) * (1 + 0.15 * avgFatigue + (w.weather === 'rain' ? 0.15 : 0)));
 
     const forcedMode = bIntent?.fireMode;
     const first = b.firingSince < 0;
@@ -905,13 +916,14 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         let totalReady = 0, totalEligible = 0;
         for (const c of clearLineComps) {
             const targetForC = pickCompanyAimTarget(w, c, tBat, tComp);
-            const eligible = c.members.filter(u => u.hp > 0 && u.ammo > 0 && (c.formation !== 'column' || u.slot < c.files * 2) && (c.ranks < 3 || Math.floor(u.slot / Math.max(1, c.files)) % c.ranks < 2));
+            const eligible = c.members.filter(u => u.hp > 0 && u.ammo > 0 && (c.formation !== 'column' || u.slot < c.files * 2) && (c.ranks < 4 || Math.floor(u.slot / Math.max(1, c.files)) % c.ranks < 3));
             const ready = eligible.filter(u => isReadyShooter(c, u));
             totalEligible += eligible.length;
             totalReady += ready.length;
             if (ready.length) batch.push({c, t: targetForC, shooters: ready});
         }
-        if (totalReady < Math.ceil(totalEligible * 0.72)) {
+        const firstRatio = d <= 240 ? 0.45 : 0.72;
+        if (totalReady < Math.ceil(totalEligible * firstRatio)) {
             b.nextFireAt = w.tick + 3;
             return;
         }
@@ -920,15 +932,17 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         b.firstVolleyCount++;
         b.smoke = Math.min(1, b.smoke + 0.16);
         for (const item of batch) {
+            const maxRank = item.shooters.reduce((mx, s) => Math.max(mx, Math.floor(s.slot / Math.max(1, item.c.files)) % Math.max(1, item.c.ranks)), 0);
+            const kneelCap = Math.min(2, maxRank);
             for (const u of item.c.members) {
                 const rank = Math.floor(u.slot / Math.max(1, item.c.files)) % Math.max(1, item.c.ranks);
-                if (rank === 0) u.kneelUntil = w.tick + VOLLEY_AIM_TICKS + 16;
+                if (rank < kneelCap) u.kneelUntil = w.tick + VOLLEY_AIM_TICKS + 16;
             }
             battalionFireWindow(w, item.c, item.t, item.shooters, 'first', b.id, guardBat && first);
         }
         b.fireSeq = 0;
         b.lastFiredTick = w.tick;
-        b.nextFireAt = w.tick + cycle;
+        b.nextFireAt = w.tick + VOLLEY_AIM_TICKS + cycle + 16;
         return;
     }
 
@@ -937,9 +951,11 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         b.fireMode = 'free';
         for (const c of clearLineComps) {
             const targetForC = companyTargetMap.get(c.id) ?? pickCompanyAimTarget(w, c, tBat, tComp);
-            const ready = c.members.filter(u => u.hp > 0 && u.ammo > 0 && isReadyShooter(c, u) && (c.formation !== 'column' || u.slot < c.files * 2) && (c.ranks < 3 || Math.floor(u.slot / Math.max(1, c.files)) % c.ranks < 2));
+            const ready = c.members.filter(u => u.hp > 0 && u.ammo > 0 && isReadyShooter(c, u) && (c.formation !== 'column' || u.slot < c.files * 2) && (c.ranks < 4 || Math.floor(u.slot / Math.max(1, c.files)) % c.ranks < 3));
             if (ready.length) {
-                for (const u of c.members) if (Math.floor(u.slot / Math.max(1, c.files)) % Math.max(1, c.ranks) === 0) u.kneelUntil = w.tick + 12;
+                const maxRank = ready.reduce((mx, s) => Math.max(mx, Math.floor(s.slot / Math.max(1, c.files)) % Math.max(1, c.ranks)), 0);
+                const kneelCap = Math.min(2, maxRank);
+                for (const u of c.members) if (Math.floor(u.slot / Math.max(1, c.files)) % Math.max(1, c.ranks) < kneelCap) u.kneelUntil = w.tick + 12;
                 battalionFireWindow(w, c, targetForC, ready, 'free', b.id, false);
                 b.lastFiredTick = w.tick;
             }
@@ -955,19 +971,20 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
     if (mode === 'platoon') {
         const idx = b.fireSeq % clearLineComps.length;
         const c = clearLineComps[idx];
-        const eligible = c.members.filter(u => u.hp > 0 && u.ammo > 0 && (c.formation !== 'column' || u.slot < c.files * 2) && (c.ranks < 3 || Math.floor(u.slot / Math.max(1, c.files)) % c.ranks < 2));
+        const totalBatEligible = clearLineComps.reduce((s, co) => s + co.members.filter(u => u.hp > 0 && u.ammo > 0 && (co.formation !== 'column' || u.slot < co.files * 2) && (co.ranks < 4 || Math.floor(u.slot / Math.max(1, co.files)) % co.ranks < 3)).length, 0);
+        const eligible = c.members.filter(u => u.hp > 0 && u.ammo > 0 && (c.formation !== 'column' || u.slot < c.files * 2) && (c.ranks < 4 || Math.floor(u.slot / Math.max(1, c.files)) % c.ranks < 3));
         const ready = eligible.filter(u => isReadyShooter(c, u));
         const fireList: {c: Company; ready: Soldier[]}[] = [{c, ready}];
         let sumReady = ready.length, sumEligible = eligible.length;
         let advanceSeq = 1;
-        if (sumEligible < 28 && clearLineComps.length > 1) {
+        if (sumEligible < Math.max(10, Math.floor(totalBatEligible * 0.14)) && clearLineComps.length > 1) {
             const c2 = clearLineComps[(idx + 1) % clearLineComps.length];
-            const e2 = c2.members.filter(u => u.hp > 0 && u.ammo > 0 && (c2.formation !== 'column' || u.slot < c2.files * 2) && (c2.ranks < 3 || Math.floor(u.slot / Math.max(1, c2.files)) % c2.ranks < 2));
+            const e2 = c2.members.filter(u => u.hp > 0 && u.ammo > 0 && (c2.formation !== 'column' || u.slot < c2.files * 2) && (c2.ranks < 4 || Math.floor(u.slot / Math.max(1, c2.files)) % c2.ranks < 3));
             const r2 = e2.filter(u => isReadyShooter(c2, u));
             fireList.push({c: c2, ready: r2});
             sumReady += r2.length; sumEligible += e2.length; advanceSeq = 2;
         }
-        const minPlatoon = (stalledFire && underHit) ? Math.max(4, Math.ceil(sumEligible * 0.35)) : Math.min(14, Math.ceil(sumEligible * 0.78));
+        const minPlatoon = (stalledFire && underHit) ? Math.max(4, Math.ceil(sumEligible * 0.35)) : Math.max(6, Math.ceil(sumEligible * 0.80));
         if (sumReady < minPlatoon) {
             if (stalledFire) b.fireSeq = (idx + 1) % clearLineComps.length;
             b.nextFireAt = w.tick + 3;
@@ -976,18 +993,32 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         for (const item of fireList) {
             if (!item.ready.length) continue;
             const targetForC = companyTargetMap.get(item.c.id) ?? pickCompanyAimTarget(w, item.c, tBat, tComp);
+            const maxRank = item.ready.reduce((mx, s) => Math.max(mx, Math.floor(s.slot / Math.max(1, item.c.files)) % Math.max(1, item.c.ranks)), 0);
+            const kneelCap = Math.min(2, maxRank);
             for (const u of item.c.members) {
                 const rank = Math.floor(u.slot / Math.max(1, item.c.files)) % Math.max(1, item.c.ranks);
-                if (rank === 0) u.kneelUntil = w.tick + VOLLEY_AIM_TICKS + 16;
+                if (rank < kneelCap) u.kneelUntil = w.tick + VOLLEY_AIM_TICKS + 16;
             }
             battalionFireWindow(w, item.c, targetForC, item.ready, 'platoon', b.id, false);
             b.lastFiredTick = w.tick;
         }
         b.smoke = Math.min(1, b.smoke + 0.05);
         b.fireSeq = (idx + advanceSeq) % clearLineComps.length;
-        b.nextFireAt = w.tick + VOLLEY_AIM_TICKS + 8;
+        const platoonGroups = Math.max(1, Math.ceil(clearLineComps.length / advanceSeq));
+        b.nextFireAt = w.tick + Math.max(VOLLEY_AIM_TICKS + 8, Math.round(cycle / platoonGroups));
     } else {
         const ranks = Math.max(1, clearLineComps[0].ranks);
+        const rankCounts = new Array<number>(ranks).fill(0);
+        let totalBatEligible = 0;
+        for (const c of clearLineComps) {
+            for (const u of c.members) {
+                if (u.hp > 0 && u.ammo > 0 && (c.formation !== 'column' || u.slot < c.files * 2)) {
+                    const ur = Math.floor(u.slot / Math.max(1, c.files)) % Math.max(1, c.ranks);
+                    if (ur < ranks) { rankCounts[ur]++; totalBatEligible++; }
+                }
+            }
+        }
+        const activeRankCount = Math.max(1, rankCounts.filter(n => n > 0).length);
         const rank = b.fireSeq % ranks;
         const batch: {c: Company; t: Company; shooters: Soldier[]}[] = [];
         let totalReady = 0, totalEligible = 0;
@@ -999,12 +1030,12 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
             totalReady += ready.length;
             if (ready.length) batch.push({c, t: targetForC, shooters: ready});
         }
-        if (totalEligible === 0) {
+        if (totalEligible === 0 || (activeRankCount > 1 && totalEligible < Math.max(3, Math.floor(totalBatEligible * 0.12)))) {
             b.fireSeq = (rank + 1) % ranks;
-            b.nextFireAt = w.tick + 2;
+            b.nextFireAt = w.tick + 1;
             return;
         }
-        const minRankReady = (underHit && stalledFire) ? Math.max(4, Math.ceil(totalEligible * 0.35)) : Math.min(12, Math.ceil(totalEligible * 0.75));
+        const minRankReady = (underHit && stalledFire) ? Math.max(4, Math.ceil(totalEligible * 0.35)) : Math.max(6, Math.ceil(totalEligible * 0.80));
         if (totalReady < minRankReady) {
             if (stalledFire) b.fireSeq = (rank + 1) % ranks;
             b.nextFireAt = w.tick + 3;
@@ -1020,6 +1051,6 @@ function fireBattalion(w: SimWorld, b: Battalion, comps: Company[]) {
         }
         b.smoke = Math.min(1, b.smoke + 0.07);
         b.fireSeq = (rank + 1) % ranks;
-        b.nextFireAt = w.tick + Math.max(VOLLEY_AIM_TICKS + 8, Math.round(cycle / ranks));
+        b.nextFireAt = w.tick + Math.max(VOLLEY_AIM_TICKS + 8, Math.round(cycle / activeRankCount));
     }
 }

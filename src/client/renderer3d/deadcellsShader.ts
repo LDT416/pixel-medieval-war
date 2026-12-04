@@ -7,8 +7,10 @@ export interface DeadcellsMaterialBundle {
     material: T.ShaderMaterial;
     depthMaterial: T.ShaderMaterial;
     uniforms: {
-        uMap: { value: T.Texture };
-        uNormalMap: { value: T.Texture };
+        uMap?: { value: T.Texture };
+        uNormalMap?: { value: T.Texture };
+        uMapArray?: { value: T.DataArrayTexture };
+        uNormalArray?: { value: T.DataArrayTexture };
         uEmissiveMap: { value: T.Texture };
         uHasEmissive: { value: number };
         uEmissiveStrength: { value: number };
@@ -37,19 +39,26 @@ function getDummyBlackTex(): T.DataTexture {
     return dummyBlackTex;
 }
 
-const VERT_SHADER = /* glsl */ `
+const buildVertShader = (isArray: boolean) => /* glsl */ `
 attribute vec4 aUvRect;
 attribute vec4 aFlipTint;
+attribute vec2 aBlood;
+${isArray ? 'attribute float aLayer;\nvarying float vLayer;' : ''}
 
 varying vec2 vAtlasUv;
+varying vec2 vLocalUv;
 varying vec3 vWorldPos;
 varying vec3 vTint;
+varying vec2 vBlood;
 varying float vFlipX;
 varying float vFogDepth;
 
 void main() {
     vFlipX = aFlipTint.x;
     vTint = aFlipTint.yzw;
+    vBlood = aBlood;
+    vLocalUv = uv;
+    ${isArray ? 'vLayer = aLayer;' : ''}
     vec2 localUv = vec2(mix(uv.x, 1.0 - uv.x, aFlipTint.x), uv.y);
     vAtlasUv = aUvRect.xy + localUv * aUvRect.zw;
 
@@ -61,11 +70,14 @@ void main() {
 }
 `;
 
-const FRAG_SHADER = /* glsl */ `
+const buildFragShader = (isArray: boolean) => /* glsl */ `
 precision highp float;
 
-uniform sampler2D uMap;
-uniform sampler2D uNormalMap;
+${
+    isArray
+        ? `uniform highp sampler2DArray uMapArray;\nuniform highp sampler2DArray uNormalArray;\nvarying float vLayer;`
+        : `uniform sampler2D uMap;\nuniform sampler2D uNormalMap;`
+}
 uniform sampler2D uEmissiveMap;
 uniform float uHasEmissive;
 uniform float uEmissiveStrength;
@@ -86,19 +98,39 @@ uniform vec3 uFlashColor[${MAX_DC_FLASHES}];
 uniform float uFlashPower[${MAX_DC_FLASHES}];
 
 varying vec2 vAtlasUv;
+varying vec2 vLocalUv;
 varying vec3 vWorldPos;
 varying vec3 vTint;
+varying vec2 vBlood;
 varying float vFlipX;
 varying float vFogDepth;
 
 void main() {
-    vec4 texel = texture2D(uMap, vAtlasUv);
+    vec4 texel = ${isArray ? 'texture(uMapArray, vec3(vAtlasUv, vLayer))' : 'texture2D(uMap, vAtlasUv)'};
     if (texel.a < 0.45) discard;
 
     vec3 albedo = texel.rgb * vTint;
 
+    // Progressive 19th-century oil-crimson bloodstains on fallen soldiers/cavalry
+    if (vBlood.x > 0.01) {
+        vec2 qUv = floor(vLocalUv * vec2(26.0, 20.0)) / vec2(26.0, 20.0);
+        float s = vBlood.y * 6.2831853;
+        vec2 c1 = vec2(0.47 + 0.14 * cos(s), 0.45 + 0.12 * sin(s));
+        vec2 c2 = vec2(0.55 + 0.16 * sin(s * 1.7 + 1.3), 0.34 + 0.14 * cos(s * 1.3));
+        vec2 c3 = vec2(0.39 + 0.14 * cos(s * 2.3 + 2.7), 0.56 + 0.10 * sin(s * 1.9));
+        float rGrow = 0.08 + 0.14 * vBlood.x;
+        float d1 = length((qUv - c1) * vec2(1.0, 1.35));
+        float d2 = length((qUv - c2) * vec2(1.2, 1.0)) * 1.15;
+        float d3 = length((qUv - c3) * vec2(1.1, 1.25)) * 1.25;
+        float minD = min(d1, min(d2, d3));
+        float stain = smoothstep(rGrow, rGrow * 0.35, minD);
+        // Linear-space dark coagulated crimson (#461013 -> #66181b under scene lighting)
+        vec3 crimsonTone = mix(vec3(0.088, 0.006, 0.008), vec3(0.165, 0.012, 0.015), clamp(minD * 4.5, 0.0, 1.0));
+        albedo = mix(albedo, crimsonTone, stain * (0.42 + 0.32 * vBlood.x));
+    }
+
     // Decode view-space tangent normal (+X right, +Y up, +Z toward camera)
-    vec3 nRaw = texture2D(uNormalMap, vAtlasUv).xyz * 2.0 - 1.0;
+    vec3 nRaw = ${isArray ? 'texture(uNormalArray, vec3(vAtlasUv, vLayer)).xyz' : 'texture2D(uNormalMap, vAtlasUv).xyz'} * 2.0 - 1.0;
     if (vFlipX > 0.5) nRaw.x = -nRaw.x;
     float nLen = length(nRaw);
     vec3 N = nLen > 0.05 ? (nRaw / nLen) : vec3(0.0, 0.0, 1.0);
@@ -114,12 +146,12 @@ void main() {
 
     // Hemisphere sky/ground ambient from normal Y (properly scales down in storm/eclipse/evening so soldiers NEVER glow neon!)
     float hemiMix = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 hemiLight = (mix(uGroundColor, uSkyColor, hemiMix) * 0.58 + vec3(0.09, 0.09, 0.11)) * uMoodDarken;
-    vec3 sunLight = uSunColor * diffuseBand * (0.90 * uMoodDarken);
+    vec3 hemiLight = (mix(uGroundColor, uSkyColor, hemiMix) * 0.66 + vec3(0.115, 0.115, 0.135)) * uMoodDarken;
+    vec3 sunLight = uSunColor * diffuseBand * (0.94 * uMoodDarken);
 
-    // Subtle crisp rim highlight near grazing normals
-    float rimFactor = pow(clamp(1.0 - max(N.z, 0.0), 0.0, 1.0), 2.2) * (0.20 * uMoodDarken);
-    vec3 lit = albedo * (hemiLight + sunLight) + uRimColor * rimFactor * albedo;
+    // Painterly 19th-century oil rim highlight (lifts dark navy/shako silhouettes cleanly from rear/side ranks!)
+    float rimFactor = pow(clamp(1.0 - max(N.z, 0.0), 0.0, 1.0), 2.0) * (0.36 * uMoodDarken);
+    vec3 lit = albedo * (hemiLight + sunLight) + uRimColor * rimFactor * mix(vec3(0.42, 0.39, 0.35), albedo, 0.58);
 
     // Live dynamic cannon muzzle flashes & explosions lighting 2.5D Normal Maps!
     for (int i = 0; i < ${MAX_DC_FLASHES}; i++) {
@@ -153,32 +185,17 @@ void main() {
 }
 `;
 
-export function createDeadcellsMaterial(
-    diffuseMap: T.Texture,
-    normalMap: T.Texture,
-    emissiveMap?: T.Texture,
-): DeadcellsMaterialBundle {
-    diffuseMap.minFilter = diffuseMap.magFilter = T.NearestFilter;
-    diffuseMap.generateMipmaps = false;
-    diffuseMap.colorSpace = T.SRGBColorSpace;
-    diffuseMap.needsUpdate = true;
+function configureAtlasTex(tex: T.Texture, isColor: boolean): void {
+    tex.minFilter = tex.magFilter = T.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = isColor ? T.SRGBColorSpace : T.NoColorSpace;
+    tex.needsUpdate = true;
+}
 
-    normalMap.minFilter = normalMap.magFilter = T.NearestFilter;
-    normalMap.generateMipmaps = false;
-    normalMap.colorSpace = T.NoColorSpace;
-    normalMap.needsUpdate = true;
-
+function buildSharedUniforms(emissiveMap?: T.Texture): Omit<DeadcellsMaterialBundle['uniforms'], 'uMap' | 'uNormalMap' | 'uMapArray' | 'uNormalArray'> {
     const eMap = emissiveMap ?? getDummyBlackTex();
-    if (emissiveMap) {
-        emissiveMap.minFilter = emissiveMap.magFilter = T.NearestFilter;
-        emissiveMap.generateMipmaps = false;
-        emissiveMap.colorSpace = T.SRGBColorSpace;
-        emissiveMap.needsUpdate = true;
-    }
-
-    const uniforms: DeadcellsMaterialBundle['uniforms'] = {
-        uMap: { value: diffuseMap },
-        uNormalMap: { value: normalMap },
+    if (emissiveMap) configureAtlasTex(emissiveMap, true);
+    return {
         uEmissiveMap: { value: eMap },
         uHasEmissive: { value: emissiveMap ? 1 : 0 },
         uEmissiveStrength: { value: 0 },
@@ -196,10 +213,25 @@ export function createDeadcellsMaterial(
         uFlashColor: { value: Array.from({ length: MAX_DC_FLASHES }, () => new T.Color(0xffa341)) },
         uFlashPower: { value: Array.from({ length: MAX_DC_FLASHES }, () => 0) },
     };
+}
+
+export function createDeadcellsMaterial(
+    diffuseMap: T.Texture,
+    normalMap: T.Texture,
+    emissiveMap?: T.Texture,
+): DeadcellsMaterialBundle {
+    configureAtlasTex(diffuseMap, true);
+    configureAtlasTex(normalMap, false);
+
+    const uniforms: DeadcellsMaterialBundle['uniforms'] = {
+        uMap: { value: diffuseMap },
+        uNormalMap: { value: normalMap },
+        ...buildSharedUniforms(emissiveMap),
+    };
 
     const material = new T.ShaderMaterial({
-        vertexShader: VERT_SHADER,
-        fragmentShader: FRAG_SHADER,
+        vertexShader: buildVertShader(false),
+        fragmentShader: buildFragShader(false),
         uniforms,
         side: T.DoubleSide,
         transparent: false,
@@ -225,6 +257,62 @@ export function createDeadcellsMaterial(
             varying vec2 vAtlasUv;
             void main() {
                 if (texture2D(uMap, vAtlasUv).a < 0.45) discard;
+                gl_FragColor = packDepthToRGBA(gl_FragCoord.z);
+            }
+        `,
+        side: T.DoubleSide,
+    });
+
+    return { material, depthMaterial, uniforms };
+}
+
+/** Multi-page WebGL2 Texture2DArray Dead-Cells shader keeping single-pass instancing across <=2048x2048 pages. */
+export function createDeadcellsArrayMaterial(
+    diffuseArray: T.DataArrayTexture,
+    normalArray: T.DataArrayTexture,
+    emissiveMap?: T.Texture,
+): DeadcellsMaterialBundle {
+    configureAtlasTex(diffuseArray, true);
+    configureAtlasTex(normalArray, false);
+
+    const uniforms: DeadcellsMaterialBundle['uniforms'] = {
+        uMapArray: { value: diffuseArray },
+        uNormalArray: { value: normalArray },
+        ...buildSharedUniforms(emissiveMap),
+    };
+
+    const material = new T.ShaderMaterial({
+        vertexShader: buildVertShader(true),
+        fragmentShader: buildFragShader(true),
+        uniforms,
+        side: T.DoubleSide,
+        transparent: false,
+    });
+
+    const depthMaterial = new T.ShaderMaterial({
+        uniforms: {
+            uMapArray: { value: diffuseArray },
+        },
+        vertexShader: /* glsl */ `
+            attribute vec4 aUvRect;
+            attribute vec4 aFlipTint;
+            attribute float aLayer;
+            varying vec2 vAtlasUv;
+            varying float vLayer;
+            void main() {
+                vLayer = aLayer;
+                vec2 localUv = vec2(mix(uv.x, 1.0 - uv.x, aFlipTint.x), uv.y);
+                vAtlasUv = aUvRect.xy + localUv * aUvRect.zw;
+                gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            #include <packing>
+            uniform highp sampler2DArray uMapArray;
+            varying vec2 vAtlasUv;
+            varying float vLayer;
+            void main() {
+                if (texture(uMapArray, vec3(vAtlasUv, vLayer)).a < 0.45) discard;
                 gl_FragColor = packDepthToRGBA(gl_FragCoord.z);
             }
         `,
@@ -315,14 +403,32 @@ export function createInstancedBillboardGeometry(cap: number): {
     geom: T.PlaneGeometry;
     uvAttr: T.InstancedBufferAttribute;
     flipTintAttr: T.InstancedBufferAttribute;
+    bloodAttr: T.InstancedBufferAttribute;
 } {
     const geom = new T.PlaneGeometry(1, 1);
     geom.translate(0, 0.5, 0);
     const uvAttr = new T.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     const flipTintAttr = new T.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    const bloodAttr = new T.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
     uvAttr.setUsage(T.DynamicDrawUsage);
     flipTintAttr.setUsage(T.DynamicDrawUsage);
+    bloodAttr.setUsage(T.DynamicDrawUsage);
     geom.setAttribute('aUvRect', uvAttr);
     geom.setAttribute('aFlipTint', flipTintAttr);
-    return { geom, uvAttr, flipTintAttr };
+    geom.setAttribute('aBlood', bloodAttr);
+    return { geom, uvAttr, flipTintAttr, bloodAttr };
+}
+
+export function createInstancedArrayBillboardGeometry(cap: number): {
+    geom: T.PlaneGeometry;
+    uvAttr: T.InstancedBufferAttribute;
+    flipTintAttr: T.InstancedBufferAttribute;
+    bloodAttr: T.InstancedBufferAttribute;
+    layerAttr: T.InstancedBufferAttribute;
+} {
+    const base = createInstancedBillboardGeometry(cap);
+    const layerAttr = new T.InstancedBufferAttribute(new Float32Array(cap), 1);
+    layerAttr.setUsage(T.DynamicDrawUsage);
+    base.geom.setAttribute('aLayer', layerAttr);
+    return { ...base, layerAttr };
 }

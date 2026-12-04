@@ -76,9 +76,9 @@ export class Ballistics {
     }
 
     /** 火线上是否有站立的友军（不含跪姿前排）。用不带散布的瞄准线检查。 */
-    /** 目标身边 24px 内有己方士兵（白刃混战中），不向那里开火。 */
+    /** 目标身边 16px 内有其他己方士兵（真正缠斗贴身中），不向那里开火。 */
     meleeNear(w: SimWorld, u: Soldier, tx: number, ty: number) {
-        let n = 0; w.hash.visit(tx, ty, 24, o => { if (o.faction === u.faction) n++; }); return n > 0;
+        let n = 0; w.hash.visit(tx, ty, 16, o => { if (o.faction === u.faction && o.id !== u.id) n++; }); return n > 0;
     }
     laneBlocked(w: SimWorld, u: Soldier, tx: number, ty: number, muzzle = 1, spread = 1) {
         const dx = tx - u.x, dy = ty - u.y, d = Math.hypot(dx, dy);
@@ -87,15 +87,18 @@ export class Ballistics {
         const ux = dx / d, uy = dy / d, c = w.companies[u.company];
         const own = c.formation === 'column' ? 36 : c.ranks * 15 + 8;
         let blocked = false;
-        const cone = Math.min(.15, .088 * spread);
+        const closeShot = d <= 180;
+        const cone = closeShot ? Math.min(.085, .048 * spread) : Math.min(.15, .088 * spread);
+        const pastTarget = closeShot ? Math.min(24, d * 0.22) : 110;
+        const sidePad = closeShot ? 3.5 : 6;
         // 火线是一个随距离张开的扇面：步长与局部查询半径成正比，几何无缝覆盖且大幅减少远距哈希次数。
-        for (let s0 = 10; s0 < d + 120 && !blocked; ) {
+        for (let s0 = 10; s0 < d + pastTarget + 10 && !blocked; ) {
             const rad = 26 + s0 * cone;
             w.hash.visit(u.x + ux * s0, u.y + uy * s0, rad, o => {
                 if (blocked || o.faction !== u.faction || o.id === u.id) return;
                 const ox = o.x - u.x, oy = o.y - u.y, s = ox * ux + oy * uy;
-                if (s <= 1 || s > d + 110) return;
-                if (Math.abs(ox * uy - oy * ux) > bodyRadius(o) + 6 + s * cone) return;
+                if (s <= 1 || s > d + pastTarget) return;
+                if (Math.abs(ox * uy - oy * ux) > bodyRadius(o) + sidePad + s * cone) return;
                 if (o.company === u.company && s < own && bodyHeight(w, o) < muzzle - .1) return;
                 blocked = true;
             });
@@ -113,11 +116,22 @@ export class Ballistics {
         this.shotRange += d;
         const kneeling = u.kneelUntil > w.tick || u.pose === 'kneel' || u.pose === 'kneelAim' || u.pose === 'kneelFire' || u.pose === 'kneelLoad';
         const muzzle = kneeling ? .72 : 1;
-        // 横向散布（弧度）与纵向散布（到达目标距离处的高度偏差），精度随距离自然衰减。
-        const yaw = Math.max(-.075, Math.min(.075, gauss(w) * .020 * spread));
+        // 横向散布（弧度）与纵向散布（到达目标距离处的高度偏差）：贴脸精准平直，中远距随距离自然衰减。
+        const yawScale = d <= 200 ? .014 : .020;
+        const yaw = Math.max(-.075, Math.min(.075, gauss(w) * yawScale * spread));
         const cos = Math.cos(yaw), sin = Math.sin(yaw);
         const dx = (ax * cos - ay * sin) / d, dy = (ax * sin + ay * cos) / d;
-        const heightAtTarget = .62 + gauss(w) * (.55 + d * .0092) * spread;
+        const aimH = bodyHeight(w, aim);
+        const aimCenter = aimH <= 0.65 ? aimH * 0.68 : aimH >= 1.4 ? 0.92 : 0.58;
+        const nearBlend = Math.max(0, Math.min(1, (320 - d) / 160));
+        const baseAimH = 0.62 * (1 - nearBlend) + aimCenter * nearBlend;
+        const vertDisp = (
+            d <= 60 ? (0.06 + d * 0.0025) :
+            d <= 200 ? (0.21 + (d - 60) * 0.0048) :
+            d <= 400 ? (0.882 + (d - 200) * 0.0110) :
+            (3.082 + (d - 400) * 0.0118)
+        ) * spread;
+        const heightAtTarget = baseAimH + gauss(w) * vertDisp;
         const dev = heightAtTarget - muzzle;
         const maxRange = c.variant === 'rifles' ? Math.round(RANGE.musket * 1.25) : RANGE.musket;
         // 本连纵深之内弹道保持枪口高度：后排是从前排的列间空隙射出去的（队列操典）。
@@ -137,20 +151,21 @@ export class Ballistics {
             const effRange = c.variant === 'rifles' ? RANGE.effective * 1.3 : RANGE.effective;
             const distRatio = hit.s / effRange;
             let rangeDmgMult: number;
-            if (hit.s <= 180) {
-                rangeDmgMult = 1.75;
+            if (hit.s <= 160) {
+                rangeDmgMult = 2.05;
             } else if (hit.s <= 320) {
-                rangeDmgMult = 1.75 - ((hit.s - 180) / 140) * 0.40;
+                rangeDmgMult = 2.05 - ((hit.s - 160) / 160) * 0.65;
             } else if (distRatio <= 1.0) {
-                rangeDmgMult = 1.35 - ((hit.s - 320) / Math.max(1, effRange - 320)) * 0.50;
+                rangeDmgMult = 1.40 - ((hit.s - 320) / Math.max(1, effRange - 320)) * 0.52;
             } else {
-                rangeDmgMult = Math.max(0.48, 0.85 - (distRatio - 1.0) * 0.55);
+                rangeDmgMult = Math.max(0.50, 0.88 - (distRatio - 1.0) * 0.55);
             }
             const baseDmg = Math.round(w.rng.int(85, 145) * rangeDmgMult);
-            const killed = damage(w, hit.unit, hit.unit.scaleTier === 'titan' ? Math.round(baseDmg * 0.25) : baseDmg, dx, dy, false, c);
+            const titanMult = hit.s <= 200 ? 0.38 : 0.25;
+            const killed = damage(w, hit.unit, hit.unit.scaleTier === 'titan' ? Math.round(baseDmg * titanMult) : baseDmg, dx, dy, false, c);
             if (hit.s <= 300 && hit.unit.faction !== u.faction) {
                 const vc = w.companies[hit.unit.company];
-                if (vc && vc.alive > 0 && vc.status !== 'gone') shake(vc, 0.42);
+                if (vc && vc.alive > 0 && vc.status !== 'gone') shake(vc, hit.s <= 160 ? 0.72 : 0.48);
             }
             this.record('musket', u, hit.unit, killed);
         }

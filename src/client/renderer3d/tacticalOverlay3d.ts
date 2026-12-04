@@ -118,13 +118,13 @@ function makeSoldierRingMaterial(): T.ShaderMaterial {
                 vec2 p = vUv * 2.0 - 1.0;
                 float r = length(p);
                 if (r > 1.0) discard;
-                float outerEdge = 1.0 - smoothstep(0.90, 0.99, r);
-                float innerEdge = smoothstep(0.54, 0.66, r);
+                float outerEdge = 1.0 - smoothstep(0.91, 0.99, r);
+                float innerEdge = smoothstep(0.75, 0.84, r);
                 float ring = outerEdge * innerEdge;
-                float disc = (1.0 - smoothstep(0.56, 0.66, r)) * 0.22;
-                float alpha = vColor.a * clamp(ring + disc, 0.0, 1.0);
+                float disc = (1.0 - smoothstep(0.76, 0.85, r)) * 0.06;
+                float alpha = vColor.a * 0.62 * clamp(ring + disc, 0.0, 1.0);
                 if (alpha <= 0.006) discard;
-                vec3 rgb = mix(vColor.rgb * 0.86, min(vec3(1.0), vColor.rgb * 1.12), ring);
+                vec3 rgb = mix(vColor.rgb * 0.72, vColor.rgb * 0.92, ring);
                 vec3 lin = pow(max(rgb, vec3(0.0)), vec3(2.2));
                 gl_FragColor = vec4(lin, alpha);
             }

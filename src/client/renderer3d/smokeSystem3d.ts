@@ -1020,19 +1020,19 @@ export class SmokeSystem {
 
         // e.type === 'fire'
         const gun = e.explosive;
-        const mx = x + e.dx * (gun ? 1.98 : 1.28);
-        const mz = z + e.dy * (gun ? 1.88 : 1.20);
-        this.lights.flash(mx, y, mz, gun);
+        // 步兵滑膛枪黄金齐肩枪口高度 y+1.72、枪尖前伸 1.82u（兼顾 360° 侧视与 28° 俯视南北齐射！）
+        const mx = x + e.dx * (gun ? 2.05 : 1.82);
+        const mz = z + e.dy * (gun ? 1.98 : 1.82);
+        this.lights.flash(mx, y + (gun ? 1.0 : 1.65), mz, gun);
         if (this.flames.length < 768) {
             const ang = -Math.atan2(e.dy, e.dx);
-            // 步兵滑膛枪口焰 (slots 0..3) 1.58~1.96；野战炮炮口焰 (slots 4..7) 3.65~4.30（锋利高对比橘金火舌绝不被白烟吞没）
             this.flames.push({
                 x: mx,
-                y: y + (gun ? 1.08 : 1.04),
+                y: y + (gun ? 1.08 : 1.72),
                 z: mz,
                 angle: ang,
                 age: 0,
-                size: gun ? 3.65 + r() * 0.65 : 1.58 + r() * 0.38,
+                size: gun ? 3.65 + r() * 0.65 : 1.32 + r() * 0.34,
                 life: gun ? 0.165 + r() * 0.030 : 0.125 + r() * 0.030,
                 frame: gun ? this.rng.int(4, 7) : this.rng.int(0, 3),
             });
@@ -1138,20 +1138,20 @@ export class SmokeSystem {
             const count = pressure < 0.80 ? 3 : 2;
             for (let i = 0; i < count; i++) {
                 const stepU = i / Math.max(1, count - 1);
-                const fwd = 0.68 + stepU * 0.58 + r() * 0.24;
-                const lat = (r() - 0.5) * (0.36 + stepU * 0.48);
-                const speed = 4.2 + stepU * 2.6 + r() * 1.5;
+                const fwd = 0.55 + stepU * 0.92 + r() * 0.42;
+                const lat = (r() - 0.5) * (0.62 + stepU * 0.85);
+                const speed = 3.6 + stepU * 2.8 + r() * 2.1;
                 this.add(
                     mx + e.dx * fwd + tx * lat,
-                    y + 0.96 + (r() - 0.38) * 0.22,
+                    y + 1.66 + (r() - 0.42) * 0.40,
                     mz + e.dy * fwd + tz * lat,
                     2,
-                    0.92 + stepU * 0.36 + r() * 0.28,
-                    8.5 + r() * 4.0,
-                    e.dx * speed + tx * (r() - 0.5) * 0.72,
-                    0.15 + r() * 0.20,
-                    e.dy * speed + tz * (r() - 0.5) * 0.72,
-                    2.85,
+                    0.78 + stepU * 0.45 + r() * 0.44,
+                    9.0 + r() * 4.5,
+                    e.dx * speed + tx * (r() - 0.5) * 1.15,
+                    0.18 + r() * 0.28,
+                    e.dy * speed + tz * (r() - 0.5) * 1.15,
+                    2.65,
                     2,
                     e.dx,
                     e.dy,

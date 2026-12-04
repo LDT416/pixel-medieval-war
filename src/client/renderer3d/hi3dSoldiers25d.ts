@@ -5,7 +5,9 @@ import { WIDTH } from '../../sim/maps';
 import { desiredMotion } from './motionFor';
 import { getCameraView, terrainHeight, toX, toZ } from './terrain3d';
 import {
+    createDeadcellsArrayMaterial,
     createDeadcellsMaterial,
+    createInstancedArrayBillboardGeometry,
     createInstancedBillboardGeometry,
     syncDeadcellsLighting,
     type DeadcellsMaterialBundle,
@@ -13,27 +15,166 @@ import {
 
 interface SoldierClip {
     unitId: string;
+    dir?: string;
     action: string;
     frames: number;
     fps: number;
     cell: [number, number];
     anchor: [number, number];
-    /** [px, py, w, h, ox, oy] */
-    rects: [number, number, number, number, number, number][];
+    /** [px, py, w, h, ox, oy, page?] */
+    rects: ([number, number, number, number, number, number] | [number, number, number, number, number, number, number])[];
 }
 
 interface Hi3dSoldiersAtlas {
     version: number;
     width: number;
     height: number;
+    pages?: number;
+    diffPages?: string[];
+    normPages?: string[];
+    dirs?: string[];
+    cavDirs?: string[];
     units: string[];
     clips: Record<string, SoldierClip>;
 }
 
-const CAP = 4400;
+const LIVE_CAP = 4400;
+const CORPSE_CAP = 6500;
 const BILLBOARD_TILT_X = -0.14;
 const INF_WORLD_PER_PX = 0.032; // Calibrated to match 2.6-2.9u artillery crew & 7.5u Vauban starfort ramparts!
 const CAV_WORLD_PER_PX = 0.036; // Calibrated to Muybridge cel-shaded cavalry (~105px -> 3.78u mounted height)
+const NORTH_SOUTH_FLIP_DEADZONE = 0.24; // Wide N/S pole deadzone prevents mirror-flip flicker when shooting straight up/down
+const RELOAD_FRAME_RATE = 0.17; // ~5.1 fps (~2.75s per 14f 3-stroke ramrod cycle) for calm historical drill cadence
+
+const INF_DIRS_ORDER = ['dir_n', 'dir_ne', 'dir_e', 'dir_se', 'dir_s'] as const;
+const CAV_DIRS_ORDER = ['dir_n', 'dir_nne', 'dir_ne', 'dir_ene', 'dir_e', 'dir_ese', 'dir_se', 'dir_sse', 'dir_s'] as const;
+
+interface SoldierAnimState {
+    baseAction: string;
+    enteredAt: number;
+    lastTick: number;
+    cyclePhase: number;
+    transAction: string | null;
+    transStart: number;
+    transDur: number;
+    pendingAction: string;
+    pendingSince: number;
+    dirIdx: number;
+    flip: boolean;
+    stabIdx: number;
+    lastStabCycle: number;
+    initAim: number;
+    aimEverChanged: boolean;
+    facingRad: number;
+    lastWx: number;
+    lastWz: number;
+}
+
+interface PersistentCorpse {
+    id: number;
+    unitId: string;
+    action: string;
+    diedAt: number;
+    fallDur: number;
+    wx: number;
+    wy: number;
+    wz: number;
+    fdx: number;
+    fdz: number;
+    isCav: boolean;
+    officerBoost: number;
+    sc: number;
+    tint: [number, number, number];
+    dirIdx: number;
+    flip: boolean;
+    seed: number;
+    initialAir: number;
+    settled: boolean;
+}
+
+function loadImageElement(url: string): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error(`Failed to load image: ${url}`));
+        img.src = url;
+    });
+}
+
+async function buildArrayTextureFromUrls(urls: string[], width: number, height: number, isColor: boolean): Promise<T.DataArrayTexture> {
+    const imgs = await Promise.all(urls.map(u => loadImageElement(`./art/hi3d_soldiers/${u}`)));
+    const pageBytes = width * height * 4;
+    const data = new Uint8Array(imgs.length * pageBytes);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    for (let i = 0; i < imgs.length; i++) {
+        ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(imgs[i], 0, 0);
+        data.set(ctx.getImageData(0, 0, width, height).data, i * pageBytes);
+    }
+    const tex = new T.DataArrayTexture(data, width, height, imgs.length);
+    tex.flipY = false;
+    tex.colorSpace = isColor ? T.SRGBColorSpace : T.NoColorSpace;
+    tex.minFilter = tex.magFilter = T.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    return tex;
+}
+
+function wrapAngle(rad: number): number {
+    let a = rad;
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a <= -Math.PI) a += Math.PI * 2;
+    return a;
+}
+
+function dampAngle(from: number, to: number, maxStep: number): number {
+    const diff = wrapAngle(to - from);
+    if (Math.abs(diff) <= maxStep) return to;
+    return wrapAngle(from + Math.sign(diff) * maxStep);
+}
+
+function deathFallDurationTicks(action: string, isCav: boolean, hash: number): number {
+    // 30 ticks = 1.00s -> 29..41 ticks = 0.97-1.37s weighty cinematic collapse
+    if (isCav) return 37 + (hash % 5); // 1.23-1.37s
+    if (action === 'die_kneel_fwd') return 35 + (hash % 6); // 1.17-1.33s
+    if (action === 'die_spin_fwd') return 33 + (hash % 5); // 1.10-1.23s
+    return 29 + (hash % 5); // die_back: 0.97-1.10s
+}
+
+function deathEaseProgress(t: number): number {
+    // Slow hit-stagger -> accelerating gravity drop -> heavy resting settlement
+    const c = Math.max(0, Math.min(1, t));
+    return 0.22 * c + 0.78 * c * c * (3 - 2 * c);
+}
+
+function pickSectorAngle(
+    relRight: number,
+    relDown: number,
+    dirs: readonly string[],
+    prevIdx: number,
+    prevFlip: boolean,
+    hysteresisRad: number,
+): { dirIdx: number; dir: string; flip: boolean } {
+    const theta = Math.atan2(relDown, Math.abs(relRight));
+    const n = dirs.length;
+    const step = Math.PI / Math.max(1, n - 1);
+    const rawIdx = Math.max(0, Math.min(n - 1, Math.round((theta + Math.PI * 0.5) / step)));
+    let dirIdx = rawIdx;
+    if (prevIdx >= 0 && prevIdx < n) {
+        const curCenter = -Math.PI * 0.5 + prevIdx * step;
+        if (Math.abs(theta - curCenter) <= step * 0.5 + hysteresisRad) {
+            dirIdx = prevIdx;
+        }
+    }
+    const atPole = dirIdx === 0 || dirIdx === n - 1;
+    const flipDeadzone = atPole ? NORTH_SOUTH_FLIP_DEADZONE : prevIdx >= 0 ? 0.11 : 0.04;
+    const flip = Math.abs(relRight) < flipDeadzone ? prevFlip : relRight < 0;
+    return { dirIdx, dir: dirs[dirIdx], flip };
+}
 
 function createUnitShadowTex(): T.CanvasTexture {
     const c = document.createElement('canvas');
@@ -60,8 +201,25 @@ export class Hi3dSoldiers25d {
     private aoMesh?: T.InstancedMesh;
     private uvAttr?: T.InstancedBufferAttribute;
     private flipTintAttr?: T.InstancedBufferAttribute;
+    private bloodAttr?: T.InstancedBufferAttribute;
+    private layerAttr?: T.InstancedBufferAttribute;
+
+    private corpseMesh?: T.InstancedMesh;
+    private corpseAoMesh?: T.InstancedMesh;
+    private corpseUvAttr?: T.InstancedBufferAttribute;
+    private corpseFlipTintAttr?: T.InstancedBufferAttribute;
+    private corpseBloodAttr?: T.InstancedBufferAttribute;
+    private corpseLayerAttr?: T.InstancedBufferAttribute;
+
     private bundle?: DeadcellsMaterialBundle;
     private atlas?: Hi3dSoldiersAtlas;
+    private isArrayAtlas = false;
+    private states = new WeakMap<Soldier, SoldierAnimState>();
+    private corpses = new Map<number, PersistentCorpse>();
+    private corpseList: PersistentCorpse[] = [];
+    private _settledCorpseCount = 0;
+    private lastUnitsRef?: Soldier[];
+    private lastTick = -1;
     private o = new T.Object3D();
     private loaded = false;
     readonly ready: Promise<void>;
@@ -70,8 +228,25 @@ export class Hi3dSoldiers25d {
         return this.loaded;
     }
 
+    get settledCorpseCount(): number {
+        return this._settledCorpseCount;
+    }
+
     constructor(private scene: T.Scene) {
         this.ready = this.load();
+    }
+
+    reset() {
+        this.states = new WeakMap<Soldier, SoldierAnimState>();
+        this.corpses.clear();
+        this.corpseList.length = 0;
+        this._settledCorpseCount = 0;
+        this.lastUnitsRef = undefined;
+        this.lastTick = -1;
+        if (this.mesh) this.mesh.count = 0;
+        if (this.aoMesh) this.aoMesh.count = 0;
+        if (this.corpseMesh) this.corpseMesh.count = 0;
+        if (this.corpseAoMesh) this.corpseAoMesh.count = 0;
     }
 
     private async load() {
@@ -79,45 +254,128 @@ export class Hi3dSoldiers25d {
             const resp = await fetch('./art/hi3d_soldiers/soldiers_atlas.json');
             if (!resp.ok) return;
             const atlas = (await resp.json()) as Hi3dSoldiersAtlas;
-            const loader = new T.TextureLoader();
-            const [diffTex, normTex] = await Promise.all([
-                loader.loadAsync('./art/hi3d_soldiers/soldiers_diff.png'),
-                loader.loadAsync('./art/hi3d_soldiers/soldiers_norm.png'),
-            ]);
-            const bundle = createDeadcellsMaterial(diffTex, normTex);
-            const { geom, uvAttr, flipTintAttr } = createInstancedBillboardGeometry(CAP);
-            const mesh = new T.InstancedMesh(geom, bundle.material, CAP);
+            const isArray = (atlas.version ?? 1) >= 2 && Array.isArray(atlas.diffPages) && atlas.diffPages.length > 0;
+            let bundle: DeadcellsMaterialBundle;
+            let geom: T.PlaneGeometry;
+            let uvAttr: T.InstancedBufferAttribute;
+            let flipTintAttr: T.InstancedBufferAttribute;
+            let bloodAttr: T.InstancedBufferAttribute;
+            let layerAttr: T.InstancedBufferAttribute | undefined;
+
+            let cGeom: T.PlaneGeometry;
+            let cUvAttr: T.InstancedBufferAttribute;
+            let cFlipTintAttr: T.InstancedBufferAttribute;
+            let cBloodAttr: T.InstancedBufferAttribute;
+            let cLayerAttr: T.InstancedBufferAttribute | undefined;
+
+            if (isArray) {
+                const [diffTex, normTex] = await Promise.all([
+                    buildArrayTextureFromUrls(atlas.diffPages!, atlas.width, atlas.height, true),
+                    buildArrayTextureFromUrls(atlas.normPages!, atlas.width, atlas.height, false),
+                ]);
+                bundle = createDeadcellsArrayMaterial(diffTex, normTex);
+                const g = createInstancedArrayBillboardGeometry(LIVE_CAP);
+                geom = g.geom;
+                uvAttr = g.uvAttr;
+                flipTintAttr = g.flipTintAttr;
+                bloodAttr = g.bloodAttr;
+                layerAttr = g.layerAttr;
+
+                const cg = createInstancedArrayBillboardGeometry(CORPSE_CAP);
+                cGeom = cg.geom;
+                cUvAttr = cg.uvAttr;
+                cFlipTintAttr = cg.flipTintAttr;
+                cBloodAttr = cg.bloodAttr;
+                cLayerAttr = cg.layerAttr;
+            } else {
+                const loader = new T.TextureLoader();
+                const [diffTex, normTex] = await Promise.all([
+                    loader.loadAsync('./art/hi3d_soldiers/soldiers_diff.png'),
+                    loader.loadAsync('./art/hi3d_soldiers/soldiers_norm.png'),
+                ]);
+                bundle = createDeadcellsMaterial(diffTex, normTex);
+                const g = createInstancedBillboardGeometry(LIVE_CAP);
+                geom = g.geom;
+                uvAttr = g.uvAttr;
+                flipTintAttr = g.flipTintAttr;
+                bloodAttr = g.bloodAttr;
+
+                const cg = createInstancedBillboardGeometry(CORPSE_CAP);
+                cGeom = cg.geom;
+                cUvAttr = cg.uvAttr;
+                cFlipTintAttr = cg.flipTintAttr;
+                cBloodAttr = cg.bloodAttr;
+            }
+            const mesh = new T.InstancedMesh(geom, bundle.material, LIVE_CAP);
             mesh.customDepthMaterial = bundle.depthMaterial;
             mesh.castShadow = true;
             mesh.receiveShadow = false;
             mesh.frustumCulled = false;
+            mesh.renderOrder = 2;
             mesh.count = 0;
             this.scene.add(mesh);
 
+            const corpseMesh = new T.InstancedMesh(cGeom, bundle.material, CORPSE_CAP);
+            corpseMesh.castShadow = false;
+            corpseMesh.receiveShadow = false;
+            corpseMesh.frustumCulled = false;
+            corpseMesh.renderOrder = 2;
+            corpseMesh.count = 0;
+            this.scene.add(corpseMesh);
+
+            const shadowTex = createUnitShadowTex();
             const aoGeom = new T.PlaneGeometry(1, 1);
             aoGeom.rotateX(-Math.PI / 2);
             const aoMesh = new T.InstancedMesh(
                 aoGeom,
                 new T.MeshBasicMaterial({
-                    map: createUnitShadowTex(),
+                    map: shadowTex,
                     transparent: true,
                     depthWrite: false,
                     polygonOffset: true,
                     polygonOffsetFactor: -2,
                 }),
-                CAP,
+                LIVE_CAP,
             );
             aoMesh.frustumCulled = false;
             aoMesh.renderOrder = 1;
             aoMesh.count = 0;
             this.scene.add(aoMesh);
 
+            const corpseAoGeom = new T.PlaneGeometry(1, 1);
+            corpseAoGeom.rotateX(-Math.PI / 2);
+            const corpseAoMesh = new T.InstancedMesh(
+                corpseAoGeom,
+                new T.MeshBasicMaterial({
+                    map: shadowTex,
+                    transparent: true,
+                    depthWrite: false,
+                    polygonOffset: true,
+                    polygonOffsetFactor: -1,
+                }),
+                CORPSE_CAP,
+            );
+            corpseAoMesh.frustumCulled = false;
+            corpseAoMesh.renderOrder = 1;
+            corpseAoMesh.count = 0;
+            this.scene.add(corpseAoMesh);
+
             this.atlas = atlas;
+            this.isArrayAtlas = isArray;
             this.bundle = bundle;
             this.uvAttr = uvAttr;
             this.flipTintAttr = flipTintAttr;
+            this.bloodAttr = bloodAttr;
+            this.layerAttr = layerAttr;
             this.mesh = mesh;
             this.aoMesh = aoMesh;
+
+            this.corpseUvAttr = cUvAttr;
+            this.corpseFlipTintAttr = cFlipTintAttr;
+            this.corpseBloodAttr = cBloodAttr;
+            this.corpseLayerAttr = cLayerAttr;
+            this.corpseMesh = corpseMesh;
+            this.corpseAoMesh = corpseAoMesh;
             this.loaded = true;
         } catch (err) {
             console.warn('[Hi3dSoldiers25d] Failed to load Hi3D soldiers atlas, falling back to legacy Standees:', err);
@@ -150,107 +408,384 @@ export class Hi3dSoldiers25d {
             return { unitId: isUK ? 'uk_guard_grenadier' : 'fr_guard_grenadier', tint: [1.0, 1.0, 1.0], isCav: false };
         }
         if (c.variant === 'voltigeur' || c.variant === 'rifles') {
+            // Historical 95th Rifles deep Rifle Green coat tint; Voltigeurs keep native vanguard palette
             const tint: [number, number, number] =
-                c.variant === 'rifles' && isUK ? [0.84, 1.04, 0.88] : [1.0, 1.0, 1.0];
+                c.variant === 'rifles' && isUK ? [0.56, 0.90, 0.62] : [1.0, 1.0, 1.0];
             return { unitId: isUK ? 'uk_vanguard' : 'fr_vanguard', tint, isCav: false };
         }
         return { unitId: isUK ? 'uk_line' : 'fr_line', tint: [1.0, 1.0, 1.0], isCav: false };
+    }
+
+    private hasExactClip(unitId: string, dir: string, action: string): boolean {
+        const clips = this.atlas?.clips;
+        if (!clips) return false;
+        return Boolean(clips[`${unitId}/${dir}/${action}`] ?? clips[`${unitId}/${action}`] ?? clips[`${unitId}/dir_e/${action}`]);
+    }
+
+    private lookupClip(unitId: string, dir: string, action: string): SoldierClip | undefined {
+        const clips = this.atlas?.clips;
+        if (!clips) return undefined;
+        return (
+            clips[`${unitId}/${dir}/${action}`] ??
+            clips[`${unitId}/${action}`] ??
+            clips[`${unitId}/dir_e/${action}`] ??
+            clips[`${unitId}/dir_e/stand_idle`] ??
+            clips[`${unitId}/dir_e/horse_idle`] ??
+            clips[`${unitId}/stand_idle`] ??
+            clips[`${unitId}/horse_idle`]
+        );
+    }
+
+    private getAnimState(u: Soldier, initialAction: string, nowTick: number, initialFacingRad: number, wx: number, wz: number): SoldierAnimState {
+        let st = this.states.get(u);
+        if (!st) {
+            const hash = Math.imul(u.id ^ 0x45d9f3b, 0x119de1f3) >>> 0;
+            st = {
+                baseAction: initialAction,
+                enteredAt: nowTick,
+                lastTick: nowTick,
+                cyclePhase: (hash % 100) / 100,
+                transAction: null,
+                transStart: -999,
+                transDur: 0,
+                pendingAction: initialAction,
+                pendingSince: nowTick,
+                dirIdx: -1,
+                flip: u.face < 0,
+                stabIdx: u.id % 3,
+                lastStabCycle: -1,
+                initAim: u.aim,
+                aimEverChanged: false,
+                facingRad: initialFacingRad,
+                lastWx: wx,
+                lastWz: wz,
+            };
+            this.states.set(u, st);
+        }
+        return st;
+    }
+
+    private resolveLiveTargetFacing(
+        u: Soldier,
+        c: Company,
+        motion: string,
+        units: Soldier[],
+        companies: Company[],
+        tick: number,
+        isCav: boolean,
+        st?: SoldierAnimState,
+    ): { fdx: number; fdz: number; quickTurn: boolean } {
+        if (st && Math.abs(u.aim - st.initAim) > 1e-3) {
+            st.aimEverChanged = true;
+        }
+        const aimActive = Boolean(st?.aimEverChanged) && Number.isFinite(u.aim);
+
+        // 1. Routing / Fleeing: face escape velocity vector
+        if (motion === 'flee' || c.status === 'rout') {
+            if (Math.hypot(u.vx, u.vy) > 2) return { fdx: u.vx, fdz: u.vy, quickTurn: true };
+            return { fdx: u.faction ? 1 : -1, fdz: 0, quickTurn: true };
+        }
+
+        // 2. Melee combat: face engaged enemy directly
+        if (u.foe >= 0) {
+            const foe = units[u.foe];
+            if (foe && foe.hp > 0) {
+                const dx = foe.x - u.x;
+                const dz = foe.y - u.y;
+                if (dx * dx + dz * dz > 1) return { fdx: dx, fdz: dz, quickTurn: true };
+            }
+        }
+
+        // 3. Ranged aiming/firing: cohesive facing (respects sim u.aim if updated, else target/company vector)
+        const sinceFire = tick - u.firedAt;
+        const firingOrAiming =
+            (sinceFire >= 0 && sinceFire < 18) ||
+            u.fireAt > tick ||
+            motion === 'fire' ||
+            motion === 'kneelFire' ||
+            motion === 'aim' ||
+            motion === 'kneelAim' ||
+            motion === 'present';
+        if (firingOrAiming) {
+            if (aimActive) {
+                return { fdx: Math.cos(u.aim), fdz: Math.sin(u.aim), quickTurn: true };
+            }
+            if (c.formation === 'square' && c.formUntil <= tick && !isCav) {
+                const ox = u.x - c.x;
+                const oz = u.y - c.y;
+                if (ox * ox + oz * oz > 4) {
+                    return Math.abs(ox) >= Math.abs(oz)
+                        ? { fdx: Math.sign(ox), fdz: 0, quickTurn: true }
+                        : { fdx: 0, fdz: Math.sign(oz), quickTurn: true };
+                }
+            }
+            if (u.shotTarget >= 0) {
+                const tc = companies[u.shotTarget];
+                if (tc && tc.alive > 0 && tc.status !== 'gone') {
+                    const cdx = tc.x - c.x;
+                    const cdz = tc.y - c.y;
+                    const cLen = Math.hypot(cdx, cdz);
+                    const udx = tc.x - u.x;
+                    const udz = tc.y - u.y;
+                    const uLen = Math.hypot(udx, udz);
+                    if (cLen > 1 && uLen > 1) {
+                        // Blend company alignment (75%) + individual line-of-sight (25%) so N/S volleys don't flicker at flank edges
+                        return {
+                            fdx: (cdx / cLen) * 0.75 + (udx / uLen) * 0.25,
+                            fdz: (cdz / cLen) * 0.75 + (udz / uLen) * 0.25,
+                            quickTurn: true,
+                        };
+                    }
+                }
+            }
+        }
+
+        // 4. Moving forward/flank (not backing up): follow actual movement velocity
+        if ((u.moving || Math.hypot(u.vx, u.vy) > 6) && motion !== 'retreat') {
+            if (Math.hypot(u.vx, u.vy) > 4) return { fdx: u.vx, fdz: u.vy, quickTurn: false };
+        }
+
+        // 5. Square outward facing when holding/reloading
+        if (c.formation === 'square' && c.formUntil <= tick && !isCav) {
+            const ox = u.x - c.x;
+            const oz = u.y - c.y;
+            if (ox * ox + oz * oz > 4) {
+                return Math.abs(ox) >= Math.abs(oz)
+                    ? { fdx: Math.sign(ox), fdz: 0, quickTurn: false }
+                    : { fdx: 0, fdz: Math.sign(oz), quickTurn: false };
+            }
+        }
+
+        // 6. Default: active u.aim or company heading (c.hx, c.hy)
+        if (aimActive) return { fdx: Math.cos(u.aim), fdz: Math.sin(u.aim), quickTurn: false };
+        if (Math.hypot(c.hx, c.hy) > 0.05) return { fdx: c.hx, fdz: c.hy, quickTurn: false };
+        return { fdx: u.face >= 0 ? 1 : -1, fdz: 0, quickTurn: false };
     }
 
     private resolveActionAndFrame(
         u: Soldier,
         c: Company,
         unitId: string,
+        dir: string,
         isCav: boolean,
         tick: number,
         alpha: number,
-    ): { action: string; frame: number } {
+        motion: string,
+        targetFacingRad: number,
+        quickTurn: boolean,
+        wx: number,
+        wz: number,
+    ): { action: string; frame: number; st: SoldierAnimState } {
         const nowTick = tick + alpha;
-        const motion = desiredMotion(u, c, tick);
-        const phase = (u.id * 7) % 16;
+        const hash = Math.imul(u.id ^ 0x45d9f3b, 0x119de1f3) >>> 0;
+        const isRouting = motion === 'flee' || c.status === 'rout';
 
-        // 1. Death animations (play once and freeze on final corpse frame)
-        if (u.hp <= 0) {
-            const age = Math.max(0, nowTick - u.diedAt);
-            if (isCav) {
-                return { action: 'horse_fall_die', frame: Math.min(13, Math.floor(age * 0.95)) };
+        // Determine desired logical clip + target cycle speed (cycles per tick)
+        let want = isCav ? 'horse_idle' : 'stand_idle';
+        let cycleRate = 0.032; // ~1 cycle per 31 ticks (~1s)
+        let urgent = false;
+
+        if (isRouting) {
+            urgent = true;
+            if (this.hasExactClip(unitId, dir, 'flee_run')) {
+                want = 'flee_run';
+                cycleRate = 0.064;
+            } else if (isCav) {
+                want = 'gallop_charge';
+                cycleRate = 0.062;
+            } else {
+                // Graceful fallback until Session A packs flee_run: fast sprint without aiming/raising gun
+                want = 'bayonet_raised_run';
+                cycleRate = 0.060;
             }
-            const dieActions = ['die_back', 'die_kneel_fwd', 'die_spin_fwd'];
-            const action = dieActions[u.id % 3];
-            const clip = this.atlas?.clips[`${unitId}/${action}`];
-            const maxF = (clip?.frames ?? 14) - 1;
-            return { action, frame: Math.min(maxF, Math.floor(age * 0.95)) };
-        }
-
-        // 2. Cavalry actions
-        if (isCav) {
+        } else if (isCav) {
             if (motion === 'thrust' || motion === 'parry' || (c.engaged && u.pose === 'thrust')) {
-                return { action: 'sabre_slash', frame: Math.floor((nowTick * 0.65 + phase) % 14) };
+                want = 'sabre_slash';
+                urgent = true;
+            } else if (motion === 'charge' || motion === 'run') {
+                want = 'gallop_charge';
+                cycleRate = 0.055;
+            } else if (motion === 'march' || motion === 'retreat') {
+                want = 'horse_trot';
+                cycleRate = 0.040;
+            } else {
+                want = 'horse_idle';
+                cycleRate = 0.025;
             }
-            if (motion === 'charge' || motion === 'flee' || motion === 'run') {
-                const hasJump = Boolean(this.atlas?.clips[`${unitId}/gallop_jump`]);
-                const leapBucket = Math.floor((nowTick + u.id * 11) / 90);
-                const doJump = hasJump && motion === 'charge' && (leapBucket + u.id) % 7 === 0;
-                return {
-                    action: doJump ? 'gallop_jump' : 'gallop_charge',
-                    frame: Math.floor((nowTick * 0.72 + phase) % 16),
-                };
-            }
-            if (motion === 'march' || motion === 'retreat') {
-                return { action: 'horse_trot', frame: Math.floor((nowTick * 0.56 + phase) % 16) };
-            }
-            return { action: 'horse_idle', frame: Math.floor((nowTick * 0.34 + phase) % 12) };
-        }
-
-        // 3. Bannerman actions (high waving Eagle / Union Jack standard!)
-        if (u.kind === 'bannerman') {
+        } else if (u.kind === 'bannerman') {
             if (motion === 'command' || c.engaged || (tick + u.id * 13) % 110 < 36) {
-                return { action: 'banner_rally', frame: Math.floor((nowTick * 0.52 + phase) % 14) };
+                want = 'banner_rally';
+                cycleRate = 0.038;
+            } else if (motion === 'charge' || motion === 'run') {
+                want = 'bayonet_raised_run';
+                cycleRate = 0.048;
+            } else if (motion === 'march' || motion === 'retreat') {
+                want = c.engaged ? 'march' : 'march_shoulder';
+                cycleRate = 0.038;
+            } else {
+                want = 'stand_idle';
+                cycleRate = 0.026;
             }
-            if (motion === 'charge' || motion === 'run' || motion === 'flee') {
-                return { action: 'bayonet_raised_run', frame: Math.floor((nowTick * 0.68 + phase) % 16) };
+        } else {
+            const sinceFire = nowTick - u.firedAt;
+            if (sinceFire >= 0 && sinceFire < 14) {
+                want = 'aim_fire';
+                urgent = true;
+            } else if (motion === 'fire' || motion === 'kneelFire') {
+                want = 'aim_fire';
+                urgent = true;
+            } else if (motion === 'aim' || motion === 'kneelAim' || motion === 'present' || motion === 'kneel') {
+                want = 'aim_hold';
+                urgent = true;
+            } else if (motion === 'load' || motion === 'kneelLoad') {
+                want = 'reload_ramrod';
+                cycleRate = 0.013;
+            } else if (motion === 'thrust' || motion === 'parry') {
+                want = 'melee_stab';
+                urgent = true;
+            } else if (motion === 'charge') {
+                want = u.id % 3 === 0 ? 'bayonet_raised_run' : 'bayonet_charge';
+                cycleRate = 0.052;
+            } else if (motion === 'run') {
+                want = 'bayonet_raised_run';
+                cycleRate = 0.048;
+            } else if (motion === 'march' || motion === 'retreat') {
+                const nearFight = c.engaged || (tick - u.firedAt >= 0 && tick - u.firedAt < 90) || motion === 'retreat';
+                want = nearFight ? 'march' : 'march_shoulder';
+                cycleRate = 0.038;
+            } else {
+                want = 'stand_idle';
+                cycleRate = 0.026;
             }
-            if (motion === 'march' || motion === 'retreat') {
-                return { action: c.engaged ? 'march' : 'march_shoulder', frame: Math.floor((nowTick * 0.58 + phase) % 16) };
-            }
-            return { action: 'stand_idle', frame: Math.floor((nowTick * 0.35 + phase) % 12) };
         }
 
-        // 4. Infantry combat, firing, ramrod reload, bayonet trio & marches
-        const sinceFire = nowTick - u.firedAt;
-        if (sinceFire >= 0 && sinceFire < 14) {
-            // Map firing window cleanly across the muzzle-blast peak frames of aim_fire (frames 4..15)
-            const f = Math.min(15, 4 + Math.floor((sinceFire / 14) * 12));
-            return { action: 'aim_fire', frame: f };
+        const st = this.getAnimState(u, want, nowTick, targetFacingRad, wx, wz);
+        const dt = Math.max(0, Math.min(4, nowTick - st.lastTick));
+        st.lastTick = nowTick;
+        st.lastWx = wx;
+        st.lastWz = wz;
+        if (dt > 0) {
+            st.cyclePhase = (st.cyclePhase + dt * cycleRate) % 1;
+            st.facingRad = dampAngle(st.facingRad, targetFacingRad, (urgent || quickTurn ? 0.55 : 0.28) * dt);
         }
-        if (motion === 'fire' || motion === 'kneelFire') {
-            return { action: 'aim_fire', frame: Math.min(15, 6 + (Math.floor(nowTick * 0.8) % 10)) };
+
+        // Hysteresis against 1-2 tick oscillation on non-urgent locomotion swaps
+        if (want !== st.pendingAction) {
+            st.pendingAction = want;
+            st.pendingSince = nowTick;
         }
-        if (motion === 'aim' || motion === 'kneelAim' || motion === 'present' || motion === 'kneel') {
-            // Hold steady aiming posture on aim_fire frames 1..4
-            return { action: 'aim_fire', frame: 1 + (Math.floor(nowTick * 0.18 + u.id) % 4) };
+        const canSwitch = want !== st.baseAction && (urgent || (nowTick - st.pendingSince >= 2.0 && nowTick - st.enteredAt >= 3.0));
+        if (canSwitch) {
+            const prev = st.baseAction;
+            st.baseAction = want;
+            st.enteredAt = nowTick;
+
+            if (isRouting) {
+                st.transAction = null;
+            } else if (!isCav && u.kind !== 'bannerman') {
+                // Queue skeletal transition clip when crossing distinct silhouette postures
+                const fromReady = prev === 'stand_idle' || prev === 'march' || prev === 'march_shoulder';
+                const fromAim = prev === 'aim_hold' || prev === 'aim_fire' || prev === 'reload_ramrod';
+                const toAim = want === 'aim_hold' || (want === 'aim_fire' && prev !== 'aim_hold');
+                const toReady = want === 'stand_idle' || want === 'march' || want === 'march_shoulder';
+                if (fromReady && toAim && this.lookupClip(unitId, dir, 'trans_present')) {
+                    st.transAction = 'trans_present';
+                    st.transStart = nowTick;
+                    st.transDur = 6.0;
+                } else if (fromAim && toReady && this.lookupClip(unitId, dir, 'trans_lower')) {
+                    st.transAction = 'trans_lower';
+                    st.transStart = nowTick;
+                    st.transDur = 6.0;
+                } else if ((prev === 'bayonet_charge' || prev === 'bayonet_raised_run' || prev === 'march') &&
+                    want === 'melee_stab' && this.lookupClip(unitId, dir, 'trans_charge_to_thrust')) {
+                    st.transAction = 'trans_charge_to_thrust';
+                    st.transStart = nowTick;
+                    st.transDur = 4.5;
+                }
+            } else if (isCav) {
+                if (prev === 'horse_idle' && want === 'horse_trot' && this.lookupClip(unitId, dir, 'trans_idle_to_trot')) {
+                    st.transAction = 'trans_idle_to_trot';
+                    st.transStart = nowTick;
+                    st.transDur = 5.5;
+                } else if (prev === 'horse_trot' && want === 'gallop_charge' && this.lookupClip(unitId, dir, 'trans_trot_to_gallop')) {
+                    st.transAction = 'trans_trot_to_gallop';
+                    st.transStart = nowTick;
+                    st.transDur = 5.5;
+                } else if ((prev === 'gallop_charge' || prev === 'horse_trot') && want === 'sabre_slash' &&
+                    this.lookupClip(unitId, dir, 'trans_gallop_to_slash')) {
+                    st.transAction = 'trans_gallop_to_slash';
+                    st.transStart = nowTick;
+                    st.transDur = 4.5;
+                }
+            }
         }
-        if (motion === 'load' || motion === 'kneelLoad') {
-            return { action: 'reload_ramrod', frame: Math.floor((nowTick * 0.48 + phase) % 16) };
+
+        // Play active skeletal transition bridge clip (yields immediately to gunfire or rout!)
+        if (st.transAction && !isRouting && !(want === 'aim_fire' && nowTick - u.firedAt >= 0 && nowTick - u.firedAt < 14)) {
+            const tAge = nowTick - st.transStart;
+            if (tAge >= 0 && tAge < st.transDur) {
+                const tc = this.lookupClip(unitId, dir, st.transAction);
+                if (tc) {
+                    const f = Math.min(tc.frames - 1, Math.floor((tAge / st.transDur) * tc.frames));
+                    return { action: st.transAction, frame: f, st };
+                }
+            } else {
+                st.transAction = null;
+            }
         }
-        if (motion === 'thrust' || motion === 'parry') {
+
+        const act = st.baseAction;
+        if (isCav && act === 'sabre_slash') {
+            const clip = this.lookupClip(unitId, dir, 'sabre_slash');
+            const nf = clip?.frames ?? 10;
+            const swingTicks = 20;
+            const swingAge = Math.max(0, nowTick - st.enteredAt) + (hash % 5);
+            return { action: 'sabre_slash', frame: Math.floor(((swingAge % swingTicks) / swingTicks) * nf), st };
+        }
+        if (act === 'aim_fire') {
+            const sinceFire = nowTick - u.firedAt;
+            const clip = this.lookupClip(unitId, dir, 'aim_fire');
+            const nf = clip?.frames ?? 14;
+            if (sinceFire >= 0 && sinceFire < 14) {
+                return { action: 'aim_fire', frame: Math.min(nf - 1, 2 + Math.floor((sinceFire / 14) * (nf - 2))), st };
+            }
+            return { action: 'aim_fire', frame: Math.min(nf - 1, 4 + Math.floor(((nowTick - st.enteredAt) * 0.55) % Math.max(1, nf - 4))), st };
+        }
+        if (act === 'aim_hold') {
+            // Subtle breathing sway across first 3 braced aim frames
+            return { action: 'aim_fire', frame: Math.floor((nowTick * 0.14 + (hash % 3)) % 3), st };
+        }
+        if (act === 'reload_ramrod') {
+            const clip = this.lookupClip(unitId, dir, 'reload_ramrod');
+            const nf = clip?.frames ?? 14;
+            // Calm historical Napoleonic ramrod cadence (~2.75s per 14f cycle, ~0.92s per stroke)
+            if (u.loadedAt > nowTick && u.loadedAt - nowTick <= 8) {
+                return { action: 'reload_ramrod', frame: nf - 1, st };
+            }
+            const age = Math.max(0, nowTick - st.enteredAt);
+            const phaseOffset = (hash % 11) * 0.85;
+            return { action: 'reload_ramrod', frame: Math.floor((age * RELOAD_FRAME_RATE + phaseOffset) % nf), st };
+        }
+        if (act === 'melee_stab') {
             const stabs = ['bayonet_thrust', 'bayonet_high_stab', 'bayonet_low_stab'];
-            const action = stabs[(u.id + Math.floor(tick / 45)) % 3];
-            return { action, frame: Math.floor((nowTick * 0.68 + phase) % 12) };
+            const swingTicks = 17;
+            const swingAge = Math.max(0, nowTick - st.enteredAt);
+            const cycle = Math.floor(swingAge / swingTicks);
+            if (cycle !== st.lastStabCycle) {
+                st.lastStabCycle = cycle;
+                st.stabIdx = (u.id + cycle) % 3;
+            }
+            const chosen = stabs[st.stabIdx];
+            const clip = this.lookupClip(unitId, dir, chosen);
+            const nf = clip?.frames ?? 10;
+            const uSwing = (swingAge % swingTicks) / swingTicks;
+            return { action: chosen, frame: Math.min(nf - 1, Math.floor(uSwing * nf)), st };
         }
-        if (motion === 'charge') {
-            const action = u.id % 3 === 0 ? 'bayonet_raised_run' : 'bayonet_charge';
-            return { action, frame: Math.floor((nowTick * 0.72 + phase) % 16) };
-        }
-        if (motion === 'run' || motion === 'flee') {
-            return { action: 'bayonet_raised_run', frame: Math.floor((nowTick * 0.70 + phase) % 16) };
-        }
-        if (motion === 'march' || motion === 'retreat') {
-            // Dress-parade shouldered musket march when unengaged, lowered combat march near contact!
-            const nearFight = c.engaged || (tick - u.firedAt >= 0 && tick - u.firedAt < 90) || motion === 'retreat';
-            return { action: nearFight ? 'march' : 'march_shoulder', frame: Math.floor((nowTick * 0.58 + phase) % 16) };
-        }
-        return { action: 'stand_idle', frame: Math.floor((nowTick * 0.34 + phase) % 12) };
+
+        // Periodic gait/idle: normalized cyclePhase guarantees zero stride pop between speeds!
+        const clip = this.lookupClip(unitId, dir, act);
+        const nf = clip?.frames ?? 12;
+        return { action: act, frame: Math.floor(st.cyclePhase * nf) % nf, st };
     }
 
     draw(
@@ -263,32 +798,56 @@ export class Hi3dSoldiers25d {
         extraFlashes?: readonly { x: number; y: number; z: number; power: number }[],
         rampartSlots?: readonly RampartSlot[],
     ) {
-        if (!this.loaded || !this.mesh || !this.aoMesh || !this.bundle || !this.atlas || !this.uvAttr || !this.flipTintAttr) {
+        if (
+            !this.loaded ||
+            !this.mesh ||
+            !this.aoMesh ||
+            !this.corpseMesh ||
+            !this.corpseAoMesh ||
+            !this.bundle ||
+            !this.atlas ||
+            !this.uvAttr ||
+            !this.flipTintAttr ||
+            !this.bloodAttr ||
+            !this.corpseUvAttr ||
+            !this.corpseFlipTintAttr ||
+            !this.corpseBloodAttr
+        ) {
             return;
         }
+        if ((this.lastUnitsRef && this.lastUnitsRef !== units) || tick < this.lastTick) {
+            this.reset();
+        }
+        this.lastUnitsRef = units;
+        this.lastTick = tick;
+
         const visible = opacity > 0.005;
-        this.mesh.visible = this.aoMesh.visible = visible;
+        this.mesh.visible = this.aoMesh.visible = this.corpseMesh.visible = this.corpseAoMesh.visible = visible;
         if (!visible) return;
 
         this.bundle.uniforms.uOpacity.value = opacity;
         (this.aoMesh.material as T.MeshBasicMaterial).opacity = opacity;
+        (this.corpseAoMesh.material as T.MeshBasicMaterial).opacity = opacity * 0.52;
 
         const view = getCameraView();
-        const cullEnabled = units.length > 1600 && view.distance < 480;
+        const cullEnabled = (units.length > 1600 || this.corpseList.length > 900) && view.distance < 480;
         const cullRadius = Math.max(120, view.distance * 0.94 * Math.hypot(view.aspect, 1.2) + 28);
         const cullRadiusSq = cullRadius * cullRadius;
 
-        const rightX = Math.cos(cameraYaw);
-        const rightZ = -Math.sin(cameraYaw);
+        const cosCam = Math.cos(cameraYaw);
+        const sinCam = Math.sin(cameraYaw);
+        const rightX = cosCam;
+        const rightZ = -sinCam;
+        const camDownX = sinCam;
+        const camDownZ = cosCam;
         const aw = this.atlas.width;
         const ah = this.atlas.height;
+        const nowTick = tick + alpha;
         const o = this.o;
         let n = 0;
 
-        for (let idx = 0, len = units.length; idx < len && n < CAP; idx++) {
+        for (let idx = 0, len = units.length; idx < len; idx++) {
             const u = units[idx];
-            if (u.hp <= 0 && tick - u.diedAt >= 20) continue;
-
             const c = companies[u.company];
             if (!c) continue;
             if (c.scaleTier === 'monster' || c.scaleTier === 'titan' || c.variant === 'silver_guard') continue;
@@ -296,12 +855,82 @@ export class Hi3dSoldiers25d {
             const resolved = this.resolveUnitId(u, c);
             if (!resolved) continue;
 
+            // Dead soldiers / cavalry: lock into dedicated persistent corpse buffer (never expires, never crowds out live troops!)
+            if (u.hp <= 0) {
+                if (u.escaped || u.diedAt < 0) continue;
+                if (!this.corpses.has(u.id)) {
+                    const entryX = u.px + (u.x - u.px) * alpha;
+                    if (entryX < 0 || entryX > WIDTH) continue;
+                    const existingState = this.states.get(u);
+                    const freshState = existingState && nowTick - existingState.lastTick <= 1.5 ? existingState : undefined;
+                    const wx = freshState ? freshState.lastWx : toX(entryX);
+                    const wz = freshState ? freshState.lastWz : toZ(u.py + (u.y - u.py) * alpha);
+                    let fdx: number;
+                    let fdz: number;
+                    if (existingState) {
+                        fdx = Math.cos(existingState.facingRad);
+                        fdz = Math.sin(existingState.facingRad);
+                    } else {
+                        const tf = this.resolveLiveTargetFacing(u, c, 'stand', units, companies, tick, resolved.isCav);
+                        fdx = tf.fdx;
+                        fdz = tf.fdz;
+                    }
+                    const fLen = Math.hypot(fdx, fdz);
+                    if (fLen < 1e-3 || !Number.isFinite(fLen)) {
+                        fdx = u.face >= 0 ? 1 : -1;
+                        fdz = 0;
+                    } else {
+                        fdx /= fLen;
+                        fdz /= fLen;
+                    }
+                    const hash = Math.imul(u.id ^ 0x45d9f3b, 0x119de1f3) >>> 0;
+                    // Natural organic tumble scatter (±28 deg) so fallen regiments don't lie in rigid parallel rows
+                    const scatterAng = (((hash >>> 8) % 100) / 100 - 0.5) * 0.98;
+                    const csA = Math.cos(scatterAng);
+                    const snA = Math.sin(scatterAng);
+                    const rxFdx = fdx * csA - fdz * snA;
+                    const rxFdz = fdx * snA + fdz * csA;
+                    fdx = rxFdx;
+                    fdz = rxFdz;
+                    const action = resolved.isCav
+                        ? 'horse_fall_die'
+                        : (['die_back', 'die_kneel_fwd', 'die_spin_fwd'] as const)[(u.id + (hash & 3)) % 3];
+                    const officerBoost = u.general ? 1.18 : u.officer ? 1.07 : 1.0;
+                    const sc = (resolved.isCav ? CAV_WORLD_PER_PX : INF_WORLD_PER_PX) * officerBoost;
+                    const corpse: PersistentCorpse = {
+                        id: u.id,
+                        unitId: resolved.unitId,
+                        action,
+                        diedAt: u.diedAt,
+                        fallDur: deathFallDurationTicks(action, resolved.isCav, hash),
+                        wx,
+                        wy: terrainHeight(wx, wz),
+                        wz,
+                        fdx,
+                        fdz,
+                        isCav: resolved.isCav,
+                        officerBoost,
+                        sc,
+                        tint: resolved.tint,
+                        dirIdx: existingState?.dirIdx ?? -1,
+                        flip: existingState?.flip ?? u.face < 0,
+                        seed: (hash % 1000) / 1000,
+                        initialAir: Math.max(0, u.air ?? 0),
+                        settled: false,
+                    };
+                    this.corpses.set(u.id, corpse);
+                    this.corpseList.push(corpse);
+                }
+                continue;
+            }
+
+            if (n >= LIVE_CAP) continue;
+
             const entryX = u.px + (u.x - u.px) * alpha;
             if (entryX < 0 || entryX > WIDTH) continue;
 
             const offset =
                 u.officer &&
-                u.hp > 0 &&
                 !c.engaged &&
                 c.status !== 'rout' &&
                 (c.formation === 'line' || c.formation === 'column');
@@ -316,30 +945,62 @@ export class Hi3dSoldiers25d {
                 if (vx * vx + vz * vz > cullRadiusSq) continue;
             }
 
-            const { action, frame } = this.resolveActionAndFrame(u, c, resolved.unitId, resolved.isCav, tick, alpha);
-            const clip =
-                this.atlas.clips[`${resolved.unitId}/${action}`] ??
-                this.atlas.clips[`${resolved.unitId}/stand_idle`] ??
-                this.atlas.clips[`${resolved.unitId}/horse_idle`];
+            const motion = desiredMotion(u, c, tick);
+            const existingState = this.states.get(u);
+            const targetFacing = this.resolveLiveTargetFacing(u, c, motion, units, companies, tick, resolved.isCav, existingState);
+            const targetRad = Math.atan2(targetFacing.fdz, targetFacing.fdx);
+            const previewDt = existingState ? Math.max(0, Math.min(4, nowTick - existingState.lastTick)) : 0;
+            const smoothedRad = existingState && previewDt > 0
+                ? dampAngle(existingState.facingRad, targetRad, (targetFacing.quickTurn ? 0.55 : 0.28) * previewDt)
+                : existingState
+                  ? existingState.facingRad
+                  : targetRad;
+            const fdx = Math.cos(smoothedRad);
+            const fdz = Math.sin(smoothedRad);
+
+            const relRight = fdx * rightX + fdz * rightZ;
+            const relDown = fdx * camDownX + fdz * camDownZ;
+            const dirOrder = resolved.isCav ? CAV_DIRS_ORDER : INF_DIRS_ORDER;
+            const sector = pickSectorAngle(
+                relRight,
+                relDown,
+                dirOrder,
+                existingState?.dirIdx ?? -1,
+                existingState?.flip ?? u.face < 0,
+                resolved.isCav ? 0.068 : 0.115,
+            );
+
+            const { action, frame, st } = this.resolveActionAndFrame(
+                u,
+                c,
+                resolved.unitId,
+                sector.dir,
+                resolved.isCav,
+                tick,
+                alpha,
+                motion,
+                targetRad,
+                targetFacing.quickTurn,
+                wx,
+                wz,
+            );
+            st.dirIdx = sector.dirIdx;
+            st.flip = sector.flip;
+
+            const clip = this.lookupClip(resolved.unitId, sector.dir, action);
             if (!clip) continue;
 
             const fIdx = ((frame % clip.frames) + clip.frames) % clip.frames;
-            const [px, py, w, h, ox, oy] = clip.rects[fIdx];
+            const rect = clip.rects[fIdx];
+            const [px, py, w, h, ox, oy] = rect;
+            const page = rect[6] ?? 0;
             const [ax, ay] = clip.anchor;
-
-            // Project unit facing direction onto camera horizontal right axis so 360-deg camera rotation always faces naturally
-            let fdx = Math.cos(u.aim);
-            let fdz = Math.sin(u.aim);
-            if (!Number.isFinite(fdx) || !Number.isFinite(fdz) || (Math.abs(fdx) < 0.01 && Math.abs(fdz) < 0.01)) {
-                fdx = u.face >= 0 ? 1 : -1;
-                fdz = 0;
-            }
-            const screenRightDot = fdx * rightX + fdz * rightZ;
-            const flipX = screenRightDot < -0.04;
+            const flipX = sector.flip;
 
             const officerBoost = u.general ? 1.18 : u.officer ? 1.07 : 1.0;
             const sc = (resolved.isCav ? CAV_WORLD_PER_PX : INF_WORLD_PER_PX) * officerBoost;
-            const airLift = (u.air ?? 0) * 3.0;
+            // Realistic physical knockback hop (capped at 2.6u so knocked soldiers never fly into close-up lens!)
+            const airLift = Math.min(2.6, Math.max(0, u.air ?? 0) * 0.68);
             const wy = terrainHeight(wx, wz) + 0.02 + airLift;
 
             const dxPx = ox + w * 0.5 - ax;
@@ -355,12 +1016,13 @@ export class Hi3dSoldiers25d {
 
             const u0 = (px + 0.5) / aw;
             const uw = Math.max(0.5, w - 1) / aw;
-            const v0 = 1 - (py + h - 0.5) / ah;
-            const vh = Math.max(0.5, h - 1) / ah;
+            const v0 = this.isArrayAtlas ? (py + h - 0.5) / ah : 1 - (py + h - 0.5) / ah;
+            const vh = (this.isArrayAtlas ? -1 : 1) * (Math.max(0.5, h - 1) / ah);
             this.uvAttr.setXYZW(n, u0, v0, uw, vh);
+            if (this.layerAttr) this.layerAttr.setX(n, page);
 
             // Brief warm highlight flash when hit
-            const hitFlash = u.hp > 0 && tick - (u.recoilUntil ?? -999) < 0 ? 0.22 : 0;
+            const hitFlash = tick - (u.recoilUntil ?? -999) < 0 ? 0.22 : 0;
             this.flipTintAttr.setXYZW(
                 n,
                 flipX ? 1 : 0,
@@ -368,6 +1030,7 @@ export class Hi3dSoldiers25d {
                 resolved.tint[1] + hitFlash * 0.65,
                 resolved.tint[2] + hitFlash * 0.5,
             );
+            this.bloodAttr.setXY(n, 0, 0);
 
             // Ground-contact AO ellipse anchored crisply under boots/hooves (prevents floating sprite look!)
             const aoW = resolved.isCav ? 4.3 : 2.25;
@@ -382,8 +1045,7 @@ export class Hi3dSoldiers25d {
 
         // Render live 2.5D Rampart Garrison (infantry firing over stone battlements & fort gunners tending 24-pdr cannons!)
         if (rampartSlots && rampartSlots.length > 0) {
-            const nowTick = tick + alpha;
-            for (let i = 0; i < rampartSlots.length && n < CAP; i++) {
+            for (let i = 0; i < rampartSlots.length && n < LIVE_CAP; i++) {
                 const slot = rampartSlots[i];
                 const isCoalition = slot.faction === 'coalition';
                 const uid = slot.role === 'gunner'
@@ -393,17 +1055,24 @@ export class Hi3dSoldiers25d {
                 const action = slot.role === 'gunner'
                     ? (cycle < 48 ? 'reload_ramrod' : cycle < 70 ? 'stand_idle' : 'aim_fire')
                     : (cycle < 22 ? 'aim_fire' : cycle < 64 ? 'reload_ramrod' : 'stand_idle');
-                const clip = this.atlas.clips[`${uid}/${action}`] ?? this.atlas.clips[`${uid}/stand_idle`];
-                if (!clip) continue;
-                const frame = action === 'aim_fire'
-                    ? Math.min(clip.frames - 1, Math.floor((cycle % 22) * 0.72))
-                    : Math.floor((nowTick * 0.34 + i * 5) % clip.frames);
-                const [px, py, w, h, ox, oy] = clip.rects[frame];
-                const [ax, ay] = clip.anchor;
 
                 const fdx = Math.sin(slot.yaw);
                 const fdz = Math.cos(slot.yaw);
-                const flipX = (fdx * rightX + fdz * rightZ) < -0.04;
+                const relRight = fdx * rightX + fdz * rightZ;
+                const relDown = fdx * camDownX + fdz * camDownZ;
+                const sector = pickSectorAngle(relRight, relDown, INF_DIRS_ORDER, -1, relRight < 0, 0);
+                const clip = this.lookupClip(uid, sector.dir, action);
+                if (!clip) continue;
+
+                const frame = action === 'aim_fire'
+                    ? Math.min(clip.frames - 1, Math.floor((cycle % 22) * (clip.frames / 22)))
+                    : Math.floor((nowTick * (action === 'reload_ramrod' ? RELOAD_FRAME_RATE : 0.30) + i * 5) % clip.frames);
+                const rect = clip.rects[frame];
+                const [px, py, w, h, ox, oy] = rect;
+                const page = rect[6] ?? 0;
+                const [ax, ay] = clip.anchor;
+                const flipX = sector.flip;
+
                 const sc = INF_WORLD_PER_PX;
                 const dxPx = ox + w * 0.5 - ax;
                 const dyBottomPx = ay - (oy + h);
@@ -418,10 +1087,12 @@ export class Hi3dSoldiers25d {
 
                 const u0 = (px + 0.5) / aw;
                 const uw = Math.max(0.5, w - 1) / aw;
-                const v0 = 1 - (py + h - 0.5) / ah;
-                const vh = Math.max(0.5, h - 1) / ah;
+                const v0 = this.isArrayAtlas ? (py + h - 0.5) / ah : 1 - (py + h - 0.5) / ah;
+                const vh = (this.isArrayAtlas ? -1 : 1) * (Math.max(0.5, h - 1) / ah);
                 this.uvAttr.setXYZW(n, u0, v0, uw, vh);
+                if (this.layerAttr) this.layerAttr.setX(n, page);
                 this.flipTintAttr.setXYZW(n, flipX ? 1 : 0, 1, 1, 1);
+                this.bloodAttr.setXY(n, 0, 0);
 
                 o.position.set(slot.x, slot.y + 0.05, slot.z);
                 o.rotation.set(0, 0, 0);
@@ -432,6 +1103,109 @@ export class Hi3dSoldiers25d {
             }
         }
 
+        // Render persistent 2.5D battlefield corpses (slow cinematic collapse -> permanently locked final pose + blood soak)
+        let cn = 0;
+        for (let i = 0, len = this.corpseList.length; i < len; i++) {
+            const corpse = this.corpseList[i];
+            const age = Math.max(0, nowTick - corpse.diedAt);
+            const tFall = Math.min(1, age / corpse.fallDur);
+            if (!corpse.settled && tFall >= 1) {
+                corpse.settled = true;
+                this._settledCorpseCount++;
+            }
+            if (cn >= CORPSE_CAP) continue;
+
+            if (cullEnabled) {
+                const vx = corpse.wx - view.x;
+                const vz = corpse.wz - view.z;
+                if (vx * vx + vz * vz > cullRadiusSq) continue;
+            }
+
+            const relRight = corpse.fdx * rightX + corpse.fdz * rightZ;
+            const relDown = corpse.fdx * camDownX + corpse.fdz * camDownZ;
+            const dirOrder = corpse.isCav ? CAV_DIRS_ORDER : INF_DIRS_ORDER;
+            const sector = pickSectorAngle(
+                relRight,
+                relDown,
+                dirOrder,
+                corpse.dirIdx,
+                corpse.flip,
+                corpse.isCav ? 0.068 : 0.115,
+            );
+            corpse.dirIdx = sector.dirIdx;
+            corpse.flip = sector.flip;
+
+            const clip = this.lookupClip(corpse.unitId, sector.dir, corpse.action);
+            if (!clip) continue;
+
+            const maxF = clip.frames - 1;
+            const ease = deathEaseProgress(tFall);
+            const frame = tFall >= 1 ? maxF : Math.min(maxF, Math.floor(ease * (maxF + 0.45)));
+            const rect = clip.rects[frame];
+            const [px, py, w, h, ox, oy] = rect;
+            const page = rect[6] ?? 0;
+            const [ax, ay] = clip.anchor;
+            const flipX = sector.flip;
+
+            const firstRect = clip.rects[0];
+            const lastRect = clip.rects[maxF];
+            const legacyStandingHorse =
+                corpse.isCav &&
+                lastRect[3] >= 80 &&
+                firstRect[3] === lastRect[3] &&
+                firstRect[2] === lastRect[2];
+
+            const sc = corpse.sc;
+            const dxPx = ox + w * 0.5 - ax;
+            const dyBottomPx = ay - (oy + h);
+            const signedDx = (flipX ? -dxPx : dxPx) * sc;
+            const airDecayed =
+                corpse.initialAir > 0 ? Math.min(2.6, corpse.initialAir * 0.68) * Math.max(0, 1 - age / 14) : 0;
+            const zStagger = (corpse.id % 19) * 0.0020;
+
+            const standingBottomY = corpse.wy + 0.02 + dyBottomPx * sc + airDecayed;
+            const settledBottomY = legacyStandingHorse
+                ? corpse.wy + 0.078 + zStagger
+                : Math.max(corpse.wy + 0.078, corpse.wy + 0.080 + dyBottomPx * sc) + zStagger;
+            const yPos = standingBottomY + (settledBottomY - standingBottomY) * ease;
+            const rollZ = legacyStandingHorse ? (flipX ? 1 : -1) * ease * 1.44 : 0;
+
+            o.position.set(corpse.wx + rightX * signedDx, yPos, corpse.wz + rightZ * signedDx);
+            o.rotation.order = 'YXZ';
+            o.rotation.set(BILLBOARD_TILT_X, cameraYaw, rollZ);
+            o.scale.set(w * sc, h * sc, 1);
+            o.updateMatrix();
+            this.corpseMesh.setMatrixAt(cn, o.matrix);
+
+            const u0 = (px + 0.5) / aw;
+            const uw = Math.max(0.5, w - 1) / aw;
+            const v0 = this.isArrayAtlas ? (py + h - 0.5) / ah : 1 - (py + h - 0.5) / ah;
+            const vh = (this.isArrayAtlas ? -1 : 1) * (Math.max(0.5, h - 1) / ah);
+            this.corpseUvAttr.setXYZW(cn, u0, v0, uw, vh);
+            if (this.corpseLayerAttr) this.corpseLayerAttr.setX(cn, page);
+
+            // Progressive crimson blood soaking on dead soldier uniform + shader bloodstains
+            const bloodDelay = Math.max(0, age - 8);
+            const bloodProg = Math.min(1, 0.18 * Math.min(1, age / 10) + 0.82 * Math.min(1, bloodDelay / 135));
+            this.corpseFlipTintAttr.setXYZW(
+                cn,
+                flipX ? 1 : 0,
+                corpse.tint[0] * (1.0 + 0.06 * bloodProg),
+                corpse.tint[1] * (1.0 - 0.22 * bloodProg),
+                corpse.tint[2] * (1.0 - 0.24 * bloodProg),
+            );
+            this.corpseBloodAttr.setXY(cn, bloodProg, corpse.seed);
+
+            const aoW = corpse.isCav ? 4.0 : 2.35;
+            const aoD = corpse.isCav ? 2.15 : 1.50;
+            o.position.set(corpse.wx, corpse.wy + 0.075, corpse.wz);
+            o.rotation.set(0, 0, 0);
+            o.scale.set(aoW * corpse.officerBoost, 1, aoD * corpse.officerBoost);
+            o.updateMatrix();
+            this.corpseAoMesh.setMatrixAt(cn, o.matrix);
+            cn++;
+        }
+
         this.mesh.count = n;
         this.aoMesh.count = n;
         if (n > 0) {
@@ -439,7 +1213,21 @@ export class Hi3dSoldiers25d {
             this.aoMesh.instanceMatrix.needsUpdate = true;
             this.uvAttr.needsUpdate = true;
             this.flipTintAttr.needsUpdate = true;
+            this.bloodAttr.needsUpdate = true;
+            if (this.layerAttr) this.layerAttr.needsUpdate = true;
         }
+
+        this.corpseMesh.count = cn;
+        this.corpseAoMesh.count = cn;
+        if (cn > 0) {
+            this.corpseMesh.instanceMatrix.needsUpdate = true;
+            this.corpseAoMesh.instanceMatrix.needsUpdate = true;
+            this.corpseUvAttr.needsUpdate = true;
+            this.corpseFlipTintAttr.needsUpdate = true;
+            this.corpseBloodAttr.needsUpdate = true;
+            if (this.corpseLayerAttr) this.corpseLayerAttr.needsUpdate = true;
+        }
+
         syncDeadcellsLighting(this.bundle, cameraYaw, this.scene, extraFlashes);
     }
 }

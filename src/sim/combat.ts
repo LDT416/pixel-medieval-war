@@ -82,6 +82,12 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
 /** 指挥员口令“举枪—瞄准—放！”真实前置瞄准时长（tick）：全列停步端枪瞄准后再齐射出膛。 */
 export const VOLLEY_AIM_TICKS = 22;
 export const FREE_AIM_TICKS = 10;
+/** 全面战争滑膛枪装弹基础周期（30 TPS：普通线列 9.5~11.17s，近卫 ×0.80 约 7.6~8.9s，来复枪 ×1.16 约 11.0~13.0s）。 */
+export const MUSKET_RELOAD_MIN = 285;
+export const MUSKET_RELOAD_MAX = 335;
+export const BASE_RELOAD_CYCLE = 310;
+export const GUARD_RELOAD_MULT = 0.80;
+export const RIFLE_RELOAD_MULT = 1.16;
 
 /** 营级齐射窗口：指挥员下令先举枪瞄准（VOLLEY_AIM_TICKS），随后同一批射手严格落在同一个 3 tick 窗口内齐射。 */
 export function battalionFireWindow(w: SimWorld, c: Company, t: Company, shooters: Soldier[], mode: Company['fireMode'], battalionId: number, guardFirstVolley: boolean) {
@@ -158,9 +164,9 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
     if(!w.autoFire || (!forceEmergency && fireOrder==='holdFire') || c.ammo<=0 || c.status==='rout')return;
     // 近卫掷弹兵沉着射击：首轮齐射前 > 600px 不开火（非近距冲锋齐射，且未被敌火力命中）
     if(isGuard(c) && !close && c.firingSince<0 && dist(c,t)>600 && c.hitLog.length<3)return;
-    // 射击纪律：目标连里混着其他友军（正在白刃或骑兵冲进去了），整连不向它开火；但不得把未白刃的射手本连误判为“混进敌连”。
+    // 射击纪律：目标连内部确实混入我方白刃/冲阵士兵时才整连停火，避免营内相邻横队连因间距近而误判禁射。
     const dTarget = dist(c, t);
-    const reach = close ? Math.min(Math.max(40, t.files * 7 + 20), Math.max(24, dTarget - 32)) : Math.max(40, t.files * 7 + 20);
+    const reach = close ? Math.min(Math.max(24, t.ranks * 16 + 10), Math.max(18, dTarget - 36)) : Math.min(Math.max(28, t.ranks * 18 + 12), Math.max(20, dTarget - 36));
     const mixedFriends = w.hash.factionNear(t.x, t.y, reach, c.faction, true);
     if (mixedFriends.some(o => o.company !== c.id || c.engaged)) { w.ballistics.discipline.heldFire++; c.reloadAt = w.tick + 15; return; }
     const first=c.firingSince<0;
@@ -176,10 +182,12 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
     let group=c.nextGroup%groups;
     let wantedReady=false,firstGroup=-1,multipleReady=false;
     const targetDistance=Math.hypot(dx,dy);
-    const companyHalted = Math.hypot(c.vx, c.vy) < 5 && Math.hypot(c.gx - c.x, c.gy - c.y) <= 20 && (w.tick - (c.members.reduce((m, u) => u.firedAt > m ? u.firedAt : m, -9999)) >= 190);
+    const companyHalted = Math.hypot(c.vx, c.vy) < 5 && Math.hypot(c.gx - c.x, c.gy - c.y) <= 20;
     for(const u of c.members){
-        if(u.hp<=0 || u.ammo<=0 || (!close && !companyHalted && u.moving) || u.loadedAt>w.tick || u.fireAt>w.tick ||
+        if(u.hp<=0 || u.ammo<=0 || (!close && (!companyHalted || Math.hypot(u.vx, u.vy) >= 8) && u.moving) || u.loadedAt>w.tick || u.fireAt>w.tick ||
             (c.formation==='column' && u.slot>=c.files*2))continue;
+        const uRank = Math.floor(u.slot / Math.max(1, c.files)) % Math.max(1, c.ranks);
+        if ((mode === 'first' || mode === 'platoon' || mode === 'free') && c.ranks >= 4 && uRank >= 3) continue;
         if(close && facing<.5){
             const canTurn=facing<-.707 ? u.slot>=Math.max(0,c.capacity-c.files) :
                 side>0 ? u.slot%c.files>=c.files/2 : u.slot%c.files<c.files/2;
@@ -195,17 +203,23 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
     }
     if(!shooters.length){c.reloadAt=w.tick+6;return;}
     if(!wantedReady)group=firstGroup;
-    if(!close && !first && mode==='rank' && !multipleReady && w.tick-c.firstVolleyAt>110){
-        for(const u of c.members)if(u.hp>0 && u.ammo>0 && Math.floor(u.slot/c.files)%c.ranks!==group &&
-            (c.formation!=='column' || u.slot<c.files*2)){c.reloadAt=w.tick+6;return;}
-    }
     c.fireMode=mode;c.target=t.id;c.volleys++;
     if(first){c.firingSince=w.tick;c.firstVolleyAt=w.tick;}
-    const cycle=Math.round(86*(isGuard(c)?.9:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)));
+    const cycle=Math.round(BASE_RELOAD_CYCLE*(isGuard(c)?GUARD_RELOAD_MULT:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)));
     const aimLead = close ? 0 : mode === 'free' ? FREE_AIM_TICKS : VOLLEY_AIM_TICKS;
     if (!close && mode !== 'free') {
         const officer = c.members.find(u => u.hp > 0 && u.officer);
         if (officer) officer.commandUntil = w.tick + 18;
+    }
+    const maxFiringRank = shooters.reduce((mx, s) => {
+        const sg = mode === 'platoon' ? Math.min(1, Math.floor(s.slot % c.files * 2 / c.files)) : Math.floor(s.slot / c.files) % c.ranks;
+        if (mode !== 'first' && mode !== 'free' && sg !== group) return mx;
+        return Math.max(mx, Math.floor(s.slot / Math.max(1, c.files)) % Math.max(1, c.ranks));
+    }, 0);
+    for(const u of c.members){
+        const rank=Math.floor(u.slot/c.files)%c.ranks;
+        if(mode==='first'||mode==='platoon'||mode==='free'){if(rank<Math.min(2,maxFiringRank))u.kneelUntil=Math.max(u.kneelUntil,w.tick+aimLead+14);}
+        else if(rank<group)u.kneelUntil=Math.max(u.kneelUntil,w.tick+aimLead+14);
     }
     for(const u of shooters){
         const g=mode==='platoon'?Math.min(1,Math.floor(u.slot%c.files*2/c.files)):Math.floor(u.slot/c.files)%c.ranks;
@@ -219,11 +233,7 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
             u.pose='present';
         }
     }
-    for(const u of c.members){
-        const rank=Math.floor(u.slot/c.files)%c.ranks;
-        if((first && rank===0)||(!first && rank<group))u.kneelUntil=w.tick+aimLead+14;
-    }
-    c.nextGroup=(group+1)%groups;c.reloadAt=w.tick+(mode==='first'?cycle:mode==='free'?FREE_AIM_TICKS+8:Math.max(VOLLEY_AIM_TICKS+8,Math.round(cycle/groups)));
+    c.nextGroup=(group+1)%groups;c.reloadAt=w.tick+(mode==='first'?VOLLEY_AIM_TICKS+cycle+16:mode==='free'?FREE_AIM_TICKS+8:Math.max(VOLLEY_AIM_TICKS+8,Math.round(cycle/groups)));
     t.underFire=w.tick+aimLead+90;
     const losing=c.losses>Math.max(1,c.kills)*1.3;
     shake(c,.06*(losing?1.5:1));shake(t,.18*(t.formation==='column'?.7:1)*(t.losses>Math.max(1,t.kills)*1.3?1.5:1));
@@ -287,8 +297,8 @@ export function shoot(w:SimWorld,u:Soldier,c:Company,forceEmergency=false){
         w.ballistics.discipline.ignored++;
     }
     u.ammo--;c.ammo--;u.shotsFired++;
-    const rifleReload=c.variant==='rifles'?1.6:1;
-    u.loadedAt=w.tick+Math.round(w.rng.int(156,176)*rifleReload*(isGuard(c)?.9:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)+(u.shotsFired>15?.15:0)));
+    const rifleReload=c.variant==='rifles'?RIFLE_RELOAD_MULT:1;
+    u.loadedAt=w.tick+Math.round(w.rng.int(MUSKET_RELOAD_MIN,MUSKET_RELOAD_MAX)*rifleReload*(isGuard(c)?GUARD_RELOAD_MULT:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)+(u.shotsFired>15?.15:0)));
     c.smoke=Math.min(1,c.smoke+.04);
     const dx=aim.x-u.x,dy=aim.y-u.y,d=Math.max(1,Math.hypot(dx,dy));
     u.firedAt=w.tick;u.pose=kneeling?'kneelFire':'fire';
@@ -308,11 +318,11 @@ export function strike(w: SimWorld, u: Soldier, foe: Soldier) {
     // R6-02 K8：未上刺刀步兵用枪托格斗，命中与伤害均乘以 BAYONET.unfixedMeleeMult (0.6)
     const unfixedFoot = !isMounted(u) && !isArtillery(u) && c.bayonet !== 'fixed';
     if (unfixedFoot && w.rng.next() > BAYONET.unfixedMeleeMult) {
-        u.cooldown = w.rng.int(92, 126);
+        u.cooldown = w.rng.int(62, 86);
         u.firedAt = w.tick;
         return;
     }
-    let dmg = isMounted(u) ? w.rng.int(3, 9) : w.rng.int(4, 10);
+    let dmg = isMounted(u) ? w.rng.int(30, 50) : w.rng.int(36, 58);
     if (unfixedFoot) dmg *= BAYONET.unfixedMeleeMult;
     if (isMounted(u)) {
         // B2 动量冲击伤害 & E1/E2/E3 骑兵变体差异
@@ -327,19 +337,23 @@ export function strike(w: SimWorld, u: Soldier, foe: Soldier) {
         }
     }
     if (c.variant === 'deep_one_pack') {
-        dmg = w.rng.int(16, 28) * (w.tick - c.chargeAt < 50 ? 1.45 : 1);
+        dmg = w.rng.int(26, 42) * (w.tick - c.chargeAt < 50 ? 1.45 : 1);
     }
-    if (fc.status === 'rout') dmg *= 1.15;
-    if (isGuard(u)) dmg *= 1.2;
+    if (fc.status === 'rout') dmg *= 1.25;
+    if (isGuard(u)) dmg *= 1.25;
     if (c.status === 'shaken') dmg *= .75;
     // I3：记录近战受击来源，便于非白刃状态时附近 1 名同伴协助；孤立混入敌兵遭围刺时士气受创
     foe.meleeHitBy = u.id;
     foe.meleeHitAt = w.tick;
+    if (fc.status !== 'rout' && (c.order === 'assault' || c.order === 'charge' || c.engaged || fc.order === 'assault')) {
+        c.lastMelee = w.tick; c.contactId = fc.id;
+        fc.lastMelee = w.tick; fc.contactId = c.id;
+    }
     const killed = damage(w, foe, dmg, dx / d, dy / d, false, c, true);
     if (u.intruderFoe === foe.id && fc.alive <= 6) shake(fc, 14);
     if (killed) w.ballistics.meleeKills++;
     else if (!isMounted(foe) && !isArtillery(foe)) foe.recoilUntil = w.tick + 6;
-    u.cooldown = w.rng.int(92, 126);
+    u.cooldown = w.rng.int(62, 86);
     u.firedAt = w.tick;
 }
 
@@ -388,7 +402,7 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
         if(friends>risk*10){w.ballistics.discipline.heldFire++;g.cooldown=20;return false;}
         g.pose='recoil';g.firedAt=w.tick;emit(w,'fire',g,dx,dy,true);
         w.ballistics.canister(w,g,c,t.x,t.y);
-        g.cooldown=Math.round(w.rng.int(150,190)*crewScale);
+        g.cooldown=Math.round(w.rng.int(180,220)*crewScale);
         return true;
     }
     if(g.aimTarget!==t.id || Math.hypot(t.x-g.aimX,t.y-g.aimY)>150){
@@ -419,7 +433,7 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
             shell: true, fuse: w.rng.int(30, 60), landed: false
         });
         emit(w, 'fire', g, hDx, hDy, true);
-        g.cooldown = Math.round(w.rng.int(365, 435) * crewScale);
+        g.cooldown = Math.round(w.rng.int(420, 480) * crewScale);
         return true;
     }
 
@@ -434,7 +448,7 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
     w.rounds.push({ x: g.x, y: g.y, tx: ax, ty: ay, dx, dy, age: 0, duration: Math.max(6, Math.ceil(dd / 60)), roll, rolled: 0, speed: 24,
         gun: g, faction: g.faction, company: c.id, apex: apexOf(dd), energy: 1, hit: new Set([g.id]), touched: [], lastH: 1 });
     emit(w, 'fire', g, dx, dy, true);
-    g.cooldown = Math.round(w.rng.int(335,405)*crewScale);
+    g.cooldown = Math.round(w.rng.int(390,450)*crewScale);
     return true;
 }
 export function roundPosition(r: Round, alpha = 0) {

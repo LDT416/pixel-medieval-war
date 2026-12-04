@@ -153,7 +153,8 @@ console.log('[R5-02 Sandbox Presets]',JSON.stringify(presetSummary));
     const midVolleys=lineComps.reduce((n,c)=>n+c.volleys,0);
     assert.ok(midVolleys>=4,`rolling rank/platoon fire increased company volleys (${midVolleys} >= 4)`);
     assert.ok(w.issue(0,{kind:'fireMode',unitKind:'battalion',units:[bat0.id],fireMode:'volley'}).ok);
-    for(let t=0;t<450;t++)w.step();
+    // 全面战争长装弹（~10.3s ≈ 310 tick + 22 tick 瞄准）：打出第 2、第 3 轮全营齐射需约 780 tick
+    for(let t=0;t<780;t++)w.step();
     const afterView=formationSnapshot(w,0).find(v=>v.unitKind==='battalion'&&v.id===bat0.id);
     const totalVolleys=lineComps.reduce((n,c)=>n+c.volleys,0);
     assert.ok(bat0.firstVolleyCount>=3,`player battalion firstVolleyCount=${bat0.firstVolleyCount} >= 3`);

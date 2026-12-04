@@ -203,6 +203,15 @@ export class ArenaRenderer3d {
                 update('gore', 1, '战场伤亡图版已就绪');
             }),
         ]);
+        // Keep 3D grass shells rendering after terrain chunks & props, without hiding ground blood pools beneath grass roots
+        arena.scene.traverse(obj => {
+            const mesh = obj as T.Mesh;
+            const mat = mesh.material as T.Material | undefined;
+            if (mat && typeof mat.customProgramCacheKey === 'function' && mat.customProgramCacheKey() === 'hd2d-shell-fluffy-pixel-grass-v1') {
+                mat.depthWrite = false;
+                mesh.renderOrder = 1;
+            }
+        });
         return arena;
     }
 
@@ -283,6 +292,7 @@ export class ArenaRenderer3d {
         this.terrain.rebuild(targetLayout);
         this.rebuildEdges();
         this.emplacements.reset();
+        this.hi3dSoldiers.reset();
         this.gore.reset();
         this.smoke.reset();
         this.tracers.reset();
@@ -378,6 +388,7 @@ export class ArenaRenderer3d {
         if (useHi3dSoldiers) {
             this.standees.mesh.visible = this.standees.ao.visible = false;
             this.hi3dSoldiers.draw(w.units, w.companies, w.tick, alpha, this.yaw, soldierFade, this.emplacements.lastFlashes, this.terrain.getRampartSlots());
+            this.gore.setExternalCorpseCount(this.hi3dSoldiers.settledCorpseCount);
         } else {
             this.standees.mesh.visible = this.standees.ao.visible = soldierFade > .005;
             const spriteMaterial = this.standees.mesh.material as T.Material;

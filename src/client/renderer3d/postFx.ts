@@ -64,9 +64,9 @@ export class PostFx {
                     }
                     vec3 rgb = mix(center, sum * 0.125, defocus) + glow * (0.028 * bloomBoost);
 
-                    float vig = smoothstep(0.26, 0.84, length((uv - 0.5) * vec2(0.92, 1.0)));
-                    rgb = mix(rgb, vignetteTint * 0.44, vig * 0.10);
-                    rgb *= 1.0 - 0.11 * vig;
+                    float vig = smoothstep(0.24, 0.86, length((uv - 0.5) * vec2(0.92, 1.0)));
+                    rgb = mix(rgb, vignetteTint * 0.42, vig * 0.14);
+                    rgb *= 1.0 - 0.14 * vig;
                     if (distortion > 0.005) {
                         vec2 d = uv - .5;
                         float band = max(abs(d.x), abs(d.y));

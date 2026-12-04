@@ -110,6 +110,19 @@ export function desiredMotion(u: Soldier, c: Company, tick: number): Motion {
         return 'fire';
     }
 
+    // 步兵在漫长装弹期内保持返回 'load' / 'kneelLoad'（防立正发呆站桩）
+    if (
+        !u.moving &&
+        u.pose === 'stand' &&
+        u.kind !== 'field_cannon' &&
+        u.kind !== 'cuirassier' &&
+        u.kind !== 'bannerman' &&
+        u.ammo > 0 &&
+        u.loadedAt > tick
+    ) {
+        return u.kneelUntil > tick ? 'kneelLoad' : 'load';
+    }
+
     return u.pose;
 }
 
@@ -225,9 +238,10 @@ export function motionFor(
         fr = (Math.max(0, Math.floor(strideFrames)) + tr.jitter) % count;
     } else if (motion === 'load' || motion === 'kneelLoad') {
         // 通枪管完整装弹周期：前段放枪倒药(0..1) -> 中段循环通条捣实火药(2..6) -> 末段引火收枪(7)
+        const loadedAt = Number.isFinite(u.loadedAt) ? u.loadedAt : tick + 40;
         const age = Math.max(0, tick - u.firedAt - 8);
-        const total = Math.max(40, u.loadedAt - (u.firedAt + 8));
-        const rem = Math.max(0, u.loadedAt - tick);
+        const total = Math.max(40, loadedAt - (u.firedAt + 8));
+        const rem = Math.max(0, loadedAt - tick);
         if (count >= 8) {
             if (age < 12) fr = Math.min(1, Math.floor(age / 6));
             else if (rem <= 10) fr = count - 1;

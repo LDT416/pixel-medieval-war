@@ -1154,7 +1154,13 @@ body.intel-open .unit-dock-root {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--brass-bright);
 }
 
-.ud-card.rout,
+.ud-card.rout {
+  filter: grayscale(0.55) brightness(0.84);
+  border-color: rgba(168, 42, 42, 0.92);
+  box-shadow: inset 0 0 12px rgba(145, 24, 24, 0.48), 0 0 8px rgba(168, 36, 36, 0.45);
+  animation: underFirePulse 0.75s infinite alternate;
+}
+
 .ud-card.gone {
   filter: grayscale(0.85) brightness(0.62);
 }

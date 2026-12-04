@@ -511,7 +511,12 @@ export function createTerrain(scene: T.Scene) {
                          float contourBand = abs(fract(vTerrainWorld.y * 0.65) - 0.5);
                          float contourLine = (1.0 - smoothstep(0.0, 0.065, contourBand)) * contourElev * (0.25 + 0.75 * smoothstep(0.025, 0.20, slopeSteep));
                          diffuseColor.rgb *= (1.0 - contourLine * 0.15);
-                     }`,
+                     }
+                     // 19世纪《滑铁卢》史诗大片缓慢飘移云影，为广袤原野赋予油画呼吸光影层次
+                     vec2 cloudUv = vTerrainWorld.xz * 0.0068 + vec2(uTime * 0.011, uTime * 0.006);
+                     float cloudPatch = smoothNoise(cloudUv) * 0.65 + smoothNoise(cloudUv * 2.15 - vec2(uTime * 0.008, 0.0)) * 0.35;
+                     float cloudShade = mix(0.84, 1.04, smoothstep(0.32, 0.72, cloudPatch));
+                     diffuseColor.rgb *= cloudShade;`,
                 )
                 .replace(
                     '#include <opaque_fragment>',
@@ -611,7 +616,7 @@ export function createTerrain(scene: T.Scene) {
     }
     shellGeom.setAttribute('aShellT', new T.InstancedBufferAttribute(shellTArr, 1));
 
-    const grassHeightUniform = { value: 0.72 };
+    const grassHeightUniform = { value: 0.38 };
     const grassCenterUniform = { value: new T.Vector2(0, 0) };
 
     const tuftMat = new T.MeshLambertMaterial({
@@ -664,7 +669,7 @@ export function createTerrain(scene: T.Scene) {
             );
 
         s.fragmentShader =
-            `uniform float uSeed, uBiome, uBaseBlend, uHasPxGround;
+            `uniform float uSeed, uBiome, uBaseBlend, uHasPxGround, uWind;
              uniform vec2 uMapSize;
              uniform sampler2D uBaseMap, uPxMeadow, uPxWheat, uPxRock, uPxSnow;
              varying float vShellT;
@@ -695,9 +700,12 @@ export function createTerrain(scene: T.Scene) {
                      vec2 cellJitter = (vec2(sHash21(gCell + 1.3), sHash21(gCell + 5.7)) - 0.5) * 0.44;
                      float bladeSeed = sHash21(gCell);
                      float clumpVar = sNoise(vShellWorld.xz * 0.36 + vec2(uSeed * 0.2, 5.1));
-                     float bladeMaxH = mix(0.28, 1.0, bladeSeed * 0.62 + clumpVar * 0.38) * clamp(vGrassMask * 1.15, 0.0, 1.0);
-                     // Smoothly taper blade cross-section from plush overlapping root base to delicate pixel tip
-                     float bladeRadius = mix(0.64, 0.13, vShellT);
+                     float patchBreak = sNoise(vShellWorld.xz * 0.095 + vec2(3.1, uSeed * 0.15));
+                     // Natural organic turf patches so soil/wheat texture & dark crimson blood pools breathe cleanly!
+                     if (patchBreak < 0.24 && bladeSeed < 0.72) discard;
+                     float bladeMaxH = mix(0.24, 0.96, bladeSeed * 0.60 + clumpVar * 0.40) * clamp(vGrassMask * 1.10, 0.0, 1.0);
+                     // Delicate painterly grass tips without carpet-bristle grid density
+                     float bladeRadius = mix(0.50, 0.11, vShellT);
                      float cellDist = length(gLocal - cellJitter);
                      if (vShellT > bladeMaxH || cellDist > bladeRadius) discard;
 
@@ -738,11 +746,14 @@ export function createTerrain(scene: T.Scene) {
                          turfCol = mix(vec3(0.18, 0.16, 0.14), vec3(0.28, 0.24, 0.19), macroPatch);
                      }
 
-                     // Rich velvety shell AO (deep mossy soil roots -> luminous sunlit blade tips + rolling wind shimmer!)
-                     float aoCurve = mix(0.48, 1.18, pow(vShellT, 0.82));
-                     vec3 tipWarm = mix(vec3(0.88, 0.94, 0.84), vec3(1.16, 1.13, 0.92), vShellT);
+                     // Low-saturation 19th-century oil-painting turf AO + synchronized drifting cloud shadows
+                     float aoCurve = mix(0.46, 0.92, pow(vShellT, 0.85));
+                     vec3 tipWarm = mix(vec3(0.84, 0.88, 0.78), vec3(1.02, 0.98, 0.82), vShellT);
                      vec3 bladeCol = turfCol * aoCurve * tipWarm;
-                     bladeCol += turfCol * (vWindCrest * vShellT * 0.26);
+                     bladeCol += turfCol * (vWindCrest * vShellT * 0.16);
+                     vec2 cloudUvG = vShellWorld.xz * 0.0068 + vec2(uWind * 0.011, uWind * 0.006);
+                     float cloudG = sNoise(cloudUvG) * 0.65 + sNoise(cloudUvG * 2.15 - vec2(uWind * 0.008, 0.0)) * 0.35;
+                     bladeCol *= mix(0.84, 1.04, smoothstep(0.32, 0.72, cloudG));
 
                      // Subtle per-blade tonal sparkle + rare tiny wildflower blossom tips on green meadow
                      bladeCol *= mix(0.88, 1.12, sHash21(gCell + 7.1));
@@ -761,7 +772,7 @@ export function createTerrain(scene: T.Scene) {
                 .replace(
                     '#include <lights_fragment_end>',
                     `#include <lights_fragment_end>
-                     reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.13, 0.15, 0.11);`,
+                     reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.05, 0.06, 0.04);`,
                 );
     };
 

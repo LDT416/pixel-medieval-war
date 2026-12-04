@@ -65,10 +65,45 @@ const CREW_ROLES = [
     { id: 'crew_officer', forward: -2.45, right: -1.35, target: 0, marchFwd: -1.47, marchRight: -1.43 },
 ] as const;
 
+const CREW_DIRS_ORDER = ['dir_n', 'dir_ne', 'dir_e', 'dir_se', 'dir_s'] as const;
+
+interface CrewAnimState {
+    action: string;
+    enteredAt: number;
+    lastTick: number;
+    dirIdx: number;
+    flip: boolean;
+}
+
+function pickSectorWithHysteresis(
+    relRight: number,
+    relDown: number,
+    dirs: readonly string[],
+    prevIdx: number,
+    prevFlip: boolean,
+    hysteresisRad: number,
+    invertFlip = false,
+): { dirIdx: number; dir: string; flip: boolean } {
+    const theta = Math.atan2(relDown, Math.abs(relRight));
+    const n = dirs.length;
+    const step = Math.PI / Math.max(1, n - 1);
+    const rawIdx = Math.max(0, Math.min(n - 1, Math.round((theta + Math.PI * 0.5) / step)));
+    let dirIdx = rawIdx;
+    if (prevIdx >= 0 && prevIdx < n) {
+        const curCenter = -Math.PI * 0.5 + prevIdx * step;
+        if (Math.abs(theta - curCenter) <= step * 0.5 + hysteresisRad) {
+            dirIdx = prevIdx;
+        }
+    }
+    const flip = Math.abs(relRight) < 0.085 ? prevFlip : invertFlip ? relRight > 0 : relRight < 0;
+    return { dirIdx, dir: dirs[dirIdx], flip };
+}
+
 /** Keep the original clips for marching. In deployed frames separate the protruding
  * sponge from the hands so its depth and foreshortening can follow the actual bore. */
 function prepareRammerFrames(atlas: ArtilleryAtlasManifest, diffuse: T.Texture<CanvasImageSource>, normals: T.Texture<CanvasImageSource>) {
-    const clips = Object.values(atlas.clips).filter(c => c.unitId === 'crew_rammer');
+    const sideDirs = new Set(['dir_e', 'dir_se', 'dir_ne']);
+    const clips = Object.values(atlas.clips).filter(c => c.unitId === 'crew_rammer' && sideDirs.has(c.direction) && c.action !== 'march');
     const extra = clips.reduce((n, c) => n + Math.max(...c.rects.map(r => r[3])) + 2, 0);
     const makeSheet = (texture: T.Texture<CanvasImageSource>) => {
         const canvas = document.createElement('canvas');
@@ -186,6 +221,7 @@ export class DeadcellsArtillery25d {
     private readonly grip = new T.Vector3();
     private readonly axis = new T.Vector3();
     private readonly up = new T.Vector3(0, 1, 0);
+    private readonly crewStates = new WeakMap<Soldier, CrewAnimState[]>();
     private loaded = false;
     readonly ready: Promise<void>;
 
@@ -376,6 +412,21 @@ export class DeadcellsArtillery25d {
         set(this.sponges, tip - 0.16, tip);
     }
 
+    private getCrewStates(u: Soldier): CrewAnimState[] {
+        let arr = this.crewStates.get(u);
+        if (!arr) {
+            arr = CREW_ROLES.map((_, idx) => ({
+                action: 'idle',
+                enteredAt: -999,
+                lastTick: -999,
+                dirIdx: -1,
+                flip: idx === 0,
+            }));
+            this.crewStates.set(u, arr);
+        }
+        return arr;
+    }
+
     private pushGroundCrew(
         n: number, u: Soldier, comp: Company, pose: ReturnType<typeof artilleryGroundPose>,
         tick: number, alpha: number, cameraYaw: number, tint: readonly [number, number, number], bore?: T.Vector3,
@@ -390,42 +441,60 @@ export class DeadcellsArtillery25d {
         const anticipating = !marching && fireAge >= 62 && u.cooldown > 0 && u.cooldown < 13 &&
             tick >= Math.max(comp.deployUntil, u.reaimUntil) && u.ammo > 0 && u.crew > 0;
         const off = u.id * 0.67;
+        const states = this.getCrewStates(u);
 
         for (let i = 0; i < CREW_ROLES.length; i++) {
             const role = CREW_ROLES[i];
+            const st = states[i];
             let forward: number = marching ? role.marchFwd : role.forward;
             if (!marching && i === 1) forward -= pose.recoil;
             let right: number = marching ? role.marchRight : role.right;
-            let action = 'idle';
-            let frame = Math.floor(tick * 0.18 + off + i);
+            let desiredAction = 'idle';
+            let targetFrame = Math.floor(tick * 0.18 + off + i);
             let lift = 0;
             if (marching) {
-                if (i === 2) action = 'carry_load';
+                desiredAction = i === 2 && marchStep > 0.02 ? 'carry_load' : 'march';
+                if (marchStep <= 0.02) desiredAction = 'idle';
                 const phase = marchDistance * 6.4 + off + i * Math.PI / 2;
-                frame = Math.floor(phase * 1.27);
+                targetFrame = desiredAction === 'idle'
+                    ? Math.floor(tick * 0.18 + off + i)
+                    : Math.floor(phase * (desiredAction === 'march' ? 0.95 : 1.27));
                 if (marchStep > 0.02) {
                     forward += 0.09 * Math.sin(phase);
                     lift = 0.055 * Math.abs(Math.sin(phase));
                 }
             } else if (i === 0 && fireAge >= 14 && fireAge < 62) {
-                action = 'ram_sponge';
-                frame = Math.floor((fireAge - 14) * 16 / 48);
+                desiredAction = 'ram_sponge';
+                targetFrame = Math.floor((fireAge - 14) * 16 / 48);
             } else if (i === 1 && (firing || anticipating)) {
-                action = 'aim_ignite';
-                frame = firing ? 7 + Math.floor(fireAge * 7 / 18) : Math.min(6, Math.floor((13 - u.cooldown) * 7 / 13));
+                desiredAction = 'aim_ignite';
+                targetFrame = firing
+                    ? 7 + Math.floor(fireAge * 7 / 18)
+                    : Math.min(6, Math.floor((13 - u.cooldown) * 7 / 13));
                 const brace = firing ? 1 - fireAge / 18 : Math.sqrt((13 - u.cooldown) / 13);
                 const stepBack = 0.56 * brace + (firing ? 0.15 * Math.sin(Math.PI * fireAge / 18) : 0);
                 forward -= stepBack;
                 right -= stepBack * 0.62;
             } else if (i === 2 && fireAge >= 14 && fireAge < 70) {
-                action = 'carry_load';
-                frame = Math.floor((fireAge - 14) * 12 / 56);
+                desiredAction = 'carry_load';
+                targetFrame = Math.floor((fireAge - 14) * 12 / 56);
             } else if (i === 3 && (firing || anticipating || (tick + u.id * 17) % 140 < 40)) {
-                action = 'observe_order';
-                frame = Math.floor(tick * 0.27 + off);
+                desiredAction = 'observe_order';
+                targetFrame = Math.floor(tick * 0.27 + off);
             }
 
-            // The gun's local right is (-dz, dx); the camera only selects the facing of the texture.
+            // Smooth crew transition hysteresis: hold rapid transient idle blips for at least 3 ticks
+            if (desiredAction !== st.action) {
+                const isUrgent = desiredAction === 'aim_ignite' || desiredAction === 'ram_sponge';
+                if (isUrgent || tick - st.enteredAt >= 3 || st.enteredAt < 0) {
+                    st.action = desiredAction;
+                    st.enteredAt = tick;
+                }
+            }
+            const action = st.action;
+            const frame = action === desiredAction ? targetFrame : Math.floor((tick - st.enteredAt) * 0.25);
+
+            // The gun's local right is (-dz, dx); choose best of 5 unique directions + mirror with angular hysteresis!
             const cx = x + dx * forward - dz * right;
             const cz = z + dz * forward + dx * right;
             const cy = terrainHeight(cx, cz) + 0.03 + lift;
@@ -435,22 +504,24 @@ export class DeadcellsArtillery25d {
             const lookZ = along ? dz : (rammer?.z ?? z + dz * role.target) - cz;
             const relX = lookX * this.flashCamera.x - lookZ * this.flashCamera.y;
             const relDown = lookX * this.flashCamera.y + lookZ * this.flashCamera.x;
-            // The three-quarter ignition clip foreshortens the linstock as it
-            // reaches across the carriage, including on the far side of the axle.
-            const ignition = i === 1 && action === 'aim_ignite';
-            const dir = ignition || relDown > Math.abs(relX) * 0.42 ? 'dir_se' : 'dir_e';
-            const clip = this.getClip(rammer ? 'deployed_rammer' : role.id, dir, action);
-            // The Blender rammer was baked looking left. The other three actors look right.
-            const flip = i === 0 ? relX > 0 : relX < 0;
+            const picked = pickSectorWithHysteresis(
+                relX, relDown, CREW_DIRS_ORDER, st.dirIdx, st.flip, 0.07, i === 0,
+            );
+            st.dirIdx = picked.dirIdx;
+            st.flip = picked.flip;
+            const dir = picked.dir;
+            const flip = picked.flip;
+            const useDeployed = Boolean(rammer && (dir === 'dir_e' || dir === 'dir_se' || dir === 'dir_ne') && action !== 'march');
+            const clip = this.getClip(useDeployed ? 'deployed_rammer' : role.id, dir, action);
             if (clip) {
-                const lean = marching || i > 1 ? 0 : i === 0 ? 0.18 : -0.21;
-                // The atlas has side and three-quarter art. Shorten the side view
-                // when a tool points into depth, especially on the missing rear view.
-                const width = lean ? 0.70 + 0.30 * Math.abs(relX) / Math.max(0.001, Math.hypot(relX, relDown)) : 1;
+                const isSideView = dir === 'dir_e' || dir === 'dir_se' || dir === 'dir_ne';
+                const lean = marching || i > 1 || !isSideView ? 0 : i === 0 ? 0.18 : -0.21;
                 n = this.pushSprite(n, clip, frame, cx, cy, cz, cameraYaw, flip, 1, ...tint, true,
-                    lean * (dx * 0.86 - dz), lean * (dz * 0.86 + dx), width);
-                if (rammer && clip.grips) this.putRammer(rammer, n - 1, clip, frame, flip,
-                    action === 'ram_sponge' ? Math.sin(Math.PI * frame / (clip.frames - 1)) ** 2 : 0);
+                    lean * (dx * 0.86 - dz), lean * (dz * 0.86 + dx), 1);
+                if (useDeployed && rammer && clip.grips) {
+                    this.putRammer(rammer, n - 1, clip, frame, flip,
+                        action === 'ram_sponge' ? Math.sin(Math.PI * frame / (clip.frames - 1)) ** 2 : 0);
+                }
             }
         }
         return n;
