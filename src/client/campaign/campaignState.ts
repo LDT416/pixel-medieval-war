@@ -5,6 +5,30 @@ export const CAMPAIGN_STORAGE_KEY = '1815-campaign-v1';
 
 export type CampaignNodeKind = 'battle' | 'siege' | 'city' | 'crossing' | 'capital';
 export type NodeStatus = 'locked' | 'available' | 'conquered' | 'failed';
+/** 战役节点评定勋章：3=帝国金鹰、2=荣誉军团银星、1=铁十字 */
+export type CampaignMedalRank = 1 | 2 | 3;
+
+export interface CampaignVeteranBonus {
+  id: string;
+  name: string;
+  titleFr: string;
+  desc: string;
+  effectSummary: string;
+  requirement: string;
+  unlocked: boolean;
+  moraleBonus?: number;
+  reloadSpeedMul?: number;
+  meleePowerMul?: number;
+  artilleryAccuracyBonus?: number;
+}
+
+export interface CampaignVeteranSummary {
+  active: CampaignVeteranBonus[];
+  moraleBonus: number;
+  reloadSpeedMul: number;
+  meleePowerMul: number;
+  artilleryAccuracyBonus: number;
+}
 
 export interface CampaignCommander {
   id?: string;
@@ -43,6 +67,10 @@ export interface CampaignNode {
   playerCommander: string;
   brief: string;
   scenario: CampaignScenarioConfig;
+  /** 实时大战略战区关联的交战 ID（可选，不影响常规战役存档） */
+  liveBattleId?: string;
+  /** 实时大战略动态参战双方统帅名称 [法方统帅, 联军统帅]（可选） */
+  liveCommanderNames?: [string, string];
 }
 
 export interface CampaignRoad {
@@ -114,6 +142,8 @@ export interface CampaignProgress {
   conquered: string[];
   failed: string[];
   lastPlayedNode?: string;
+  /** 各据点最高获颁勋章（3=帝国金鹰、2=荣誉军团银星、1=铁十字），向后兼容旧存档 */
+  medals?: Record<string, CampaignMedalRank>;
 }
 
 export interface CampaignUrlParams {
@@ -131,7 +161,48 @@ export interface CampaignVictoryDelta {
   newlyConquered: boolean;
   newlyUnlockedNodes: string[];
   newlyOpenedRoads: CampaignRoad[];
+  medal?: CampaignMedalRank;
   progress: CampaignProgress;
+}
+
+const DEFAULT_COMMANDERS: Record<string, CampaignCommander> = {
+  commander_fr_01: {
+    id: 'commander_fr_01',
+    name: '克洛蒂尔德 · 德 · 瓦卢瓦',
+    title: '北方军团前锋指挥官',
+    portrait: 'campaign/art/portraits/commander_fr_01.webp',
+  },
+  commander_fr_02: {
+    id: 'commander_fr_02',
+    name: '埃莱娜 · 德 · 圣西尔',
+    title: '帝国老近卫掷弹元帅',
+    portrait: 'campaign/art/portraits/commander_fr_02.webp',
+  },
+  officer_gb_01: {
+    name: '格蕾丝 · 韦尔斯利',
+    title: '反法同盟前线指挥官',
+    portrait: 'campaign/art/portraits/commander_gb_01.webp',
+  },
+  officer_gb_02: {
+    name: '维多利亚 · 霍华德',
+    title: '大不列颠皇家近卫司令',
+    portrait: 'campaign/art/portraits/commander_gb_02.webp',
+  },
+};
+
+let activeChapterCache: ChapterData | null = null;
+
+export function registerActiveChapter(chapter: ChapterData): void {
+  activeChapterCache = chapter;
+}
+
+function sanitizeMedals(raw: unknown): Record<string, CampaignMedalRank> {
+  const out: Record<string, CampaignMedalRank> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (v === 1 || v === 2 || v === 3) out[k] = v;
+  }
+  return out;
 }
 
 export function parseCampaignUrlParams(search = location.search): CampaignUrlParams {
@@ -151,15 +222,19 @@ export function parseCampaignUrlParams(search = location.search): CampaignUrlPar
 }
 
 export function defaultProgress(chapterId = 'ch1_belgium_1815'): CampaignProgress {
-  return { chapterId, conquered: [], failed: [] };
+  return { chapterId, conquered: [], failed: [], medals: {} };
 }
 
 export function loadProgress(chapterId = 'ch1_belgium_1815', urlParams?: CampaignUrlParams): CampaignProgress {
   if (urlParams?.progress) {
+    const conquered = [...new Set(urlParams.progress)];
+    const medals: Record<string, CampaignMedalRank> = {};
+    for (const id of conquered) medals[id] = 3;
     return {
       chapterId,
-      conquered: [...new Set(urlParams.progress)],
+      conquered,
       failed: [],
+      medals,
     };
   }
   try {
@@ -167,13 +242,16 @@ export function loadProgress(chapterId = 'ch1_belgium_1815', urlParams?: Campaig
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<CampaignProgress>;
       if (Array.isArray(parsed.conquered)) {
+        const conquered = [...new Set(parsed.conquered.filter(x => typeof x === 'string'))];
+        const medals = sanitizeMedals(parsed.medals);
         return {
           chapterId: parsed.chapterId || chapterId,
-          conquered: [...new Set(parsed.conquered.filter(x => typeof x === 'string'))],
+          conquered,
           failed: Array.isArray(parsed.failed)
             ? [...new Set(parsed.failed.filter(x => typeof x === 'string'))]
             : [],
           lastPlayedNode: typeof parsed.lastPlayedNode === 'string' ? parsed.lastPlayedNode : undefined,
+          medals,
         };
       }
     }
@@ -217,12 +295,126 @@ export function getNodeStatus(node: CampaignNode, progress: CampaignProgress): N
   return 'available';
 }
 
+export function getNodeMedal(progress: CampaignProgress, nodeId: string): CampaignMedalRank | 0 {
+  const rank = progress.medals?.[nodeId];
+  if (rank === 1 || rank === 2 || rank === 3) return rank;
+  // 兼容旧存档：已克复但未记录星级的节点默认视为已颁 1 级铁十字勋章
+  return progress.conquered.includes(nodeId) ? 1 : 0;
+}
+
+export function getCampaignMedalStats(progress: CampaignProgress): {
+  totalStars: number;
+  goldEagles: number;
+  awardedNodes: number;
+} {
+  let totalStars = 0;
+  let goldEagles = 0;
+  let awardedNodes = 0;
+  for (const id of progress.conquered) {
+    const rank = getNodeMedal(progress, id);
+    if (rank > 0) {
+      awardedNodes += 1;
+      totalStars += rank;
+      if (rank === 3) goldEagles += 1;
+    }
+  }
+  return { totalStars, goldEagles, awardedNodes };
+}
+
+export function getCampaignVeteranBonuses(progress: CampaignProgress): CampaignVeteranBonus[] {
+  const conqueredCount = progress.conquered.length;
+  const { goldEagles } = getCampaignMedalStats(progress);
+  return [
+    {
+      id: 'sambre_veterans',
+      name: '桑布尔老兵',
+      titleFr: 'Vétérans de la Sambre',
+      desc: '经桑布尔渡河血火历练，全军行伍更为坚韧。',
+      effectSummary: '全军士气 +6',
+      requirement: '攻克 1 处要地',
+      unlocked: conqueredCount >= 1,
+      moraleBonus: 6,
+    },
+    {
+      id: 'old_guard_drill',
+      name: '老近卫操典',
+      titleFr: 'Règlement de la Vieille Garde',
+      desc: '各营推行老近卫军齐射装填操典，火力衔接更密。',
+      effectSummary: '装弹速度 +8%',
+      requirement: '攻克 3 处要地',
+      unlocked: conqueredCount >= 3,
+      reloadSpeedMul: 1.08,
+    },
+    {
+      id: 'austerlitz_bayonet',
+      name: '奥斯特里茨刺刀',
+      titleFr: 'Baïonnettes d’Austerlitz',
+      desc: '白刃冲锋锐气重燃，近战突击更具决胜威力。',
+      effectSummary: '近战威力 +10%',
+      requirement: '攻克 5 处要地',
+      unlocked: conqueredCount >= 5,
+      meleePowerMul: 1.1,
+    },
+    {
+      id: 'imperial_eagle_corps',
+      name: '帝国金鹰军团',
+      titleFr: 'Corps de l’Aigle Impérial',
+      desc: '屡获帝国金鹰嘉奖，炮兵校射与军心皆臻化境。',
+      effectSummary: '士气 +4 · 炮兵精度 +8%',
+      requirement: '获颁 3 枚帝国金鹰',
+      unlocked: goldEagles >= 3,
+      moraleBonus: 4,
+      artilleryAccuracyBonus: 0.08,
+    },
+  ];
+}
+
+export function summarizeVeteranBonuses(progress: CampaignProgress): CampaignVeteranSummary {
+  const active = getCampaignVeteranBonuses(progress).filter(b => b.unlocked);
+  let moraleBonus = 0;
+  let reloadSpeedMul = 1;
+  let meleePowerMul = 1;
+  let artilleryAccuracyBonus = 0;
+  for (const bonus of active) {
+    if (bonus.moraleBonus) moraleBonus += bonus.moraleBonus;
+    if (bonus.reloadSpeedMul) reloadSpeedMul *= bonus.reloadSpeedMul;
+    if (bonus.meleePowerMul) meleePowerMul *= bonus.meleePowerMul;
+    if (bonus.artilleryAccuracyBonus) artilleryAccuracyBonus += bonus.artilleryAccuracyBonus;
+  }
+  return {
+    active,
+    moraleBonus,
+    reloadSpeedMul: Number(reloadSpeedMul.toFixed(4)),
+    meleePowerMul: Number(meleePowerMul.toFixed(4)),
+    artilleryAccuracyBonus: Number(artilleryAccuracyBonus.toFixed(4)),
+  };
+}
+
+export function resolveNodeCommanders(
+  node: CampaignNode,
+  chapter?: ChapterData,
+): [CampaignCommander, CampaignCommander] {
+  const src = chapter ?? activeChapterCache;
+  const playerCmd =
+    node.playerCommander === 'commander_fr_02'
+      ? (src?.playerReserveCommander ?? DEFAULT_COMMANDERS.commander_fr_02)
+      : (src?.playerCommander ?? DEFAULT_COMMANDERS.commander_fr_01);
+  const enemyCmd = src?.commanders[node.enemyCommander] ?? DEFAULT_COMMANDERS[node.enemyCommander] ?? {
+    name: node.enemyLabel,
+    title: '反法同盟前线指挥官',
+    portrait: 'campaign/art/portraits/commander_gb_01.webp',
+  };
+  return [playerCmd, enemyCmd];
+}
+
 export function recordCampaignBattle(
   nodeId: string,
   won: boolean,
   chapter: ChapterData,
   current: CampaignProgress,
+  medalRank?: CampaignMedalRank,
 ): CampaignVictoryDelta {
+  registerActiveChapter(chapter);
   const beforeConquered = new Set(current.conquered);
   const beforeUnlocked = new Set(
     chapter.nodes.filter(n => isNodeUnlocked(n, beforeConquered)).map(n => n.id),
@@ -230,14 +422,22 @@ export function recordCampaignBattle(
 
   const nextConquered = new Set(current.conquered);
   const nextFailed = new Set(current.failed);
+  const nextMedals: Record<string, CampaignMedalRank> = { ...sanitizeMedals(current.medals) };
   let newlyConquered = false;
+  let awardedMedal: CampaignMedalRank | undefined;
 
   if (won) {
+    const previouslyFailed = nextFailed.has(nodeId);
     if (!nextConquered.has(nodeId)) {
       nextConquered.add(nodeId);
       newlyConquered = true;
     }
     nextFailed.delete(nodeId);
+    const earned: CampaignMedalRank = medalRank ?? (previouslyFailed ? 2 : 3);
+    const prevRank = nextMedals[nodeId] ?? 0;
+    const bestRank = Math.max(prevRank, earned) as CampaignMedalRank;
+    nextMedals[nodeId] = bestRank;
+    awardedMedal = bestRank;
   } else if (!nextConquered.has(nodeId)) {
     nextFailed.add(nodeId);
   }
@@ -247,6 +447,7 @@ export function recordCampaignBattle(
     conquered: [...nextConquered],
     failed: [...nextFailed],
     lastPlayedNode: nodeId,
+    medals: nextMedals,
   };
   saveProgress(next);
 
@@ -264,14 +465,26 @@ export function recordCampaignBattle(
     newlyConquered,
     newlyUnlockedNodes,
     newlyOpenedRoads,
+    medal: awardedMedal,
     progress: next,
   };
 }
 
-export function nodeToScenario(node: CampaignNode): Scenario {
+export type CampaignScenario = Scenario & {
+  commanderNames?: [string, string];
+  veteranBonuses?: CampaignVeteranSummary;
+};
+
+export function nodeToScenario(
+  node: CampaignNode,
+  chapter?: ChapterData,
+  progress?: CampaignProgress,
+): CampaignScenario {
   const base = freshScenario('command');
   const side = node.scenario.playerSide === 1 ? 1 : 0;
-  return {
+  const effectiveProgress = progress ?? loadProgress(chapter?.id ?? activeChapterCache?.id ?? 'ch1_belgium_1815');
+  const [playerCmd, enemyCmd] = resolveNodeCommanders(node, chapter);
+  const scenario: CampaignScenario = {
     ...base,
     mode: 'command',
     controls: side === 1 ? ['ai', 'player'] : ['player', 'ai'],
@@ -284,8 +497,19 @@ export function nodeToScenario(node: CampaignNode): Scenario {
     free: false,
     placements: [],
     orders: [],
+    commanderNames: node.liveCommanderNames
+      ? (side === 1 ? [node.liveCommanderNames[1], node.liveCommanderNames[0]] : [node.liveCommanderNames[0], node.liveCommanderNames[1]])
+      : (side === 1 ? [enemyCmd.name, playerCmd.name] : [playerCmd.name, enemyCmd.name]),
+    veteranBonuses: summarizeVeteranBonuses(effectiveProgress),
   };
+  return scenario;
 }
+
+export const MEDAL_LABEL: Record<CampaignMedalRank, string> = {
+  3: '帝国金鹰',
+  2: '荣誉军团银星',
+  1: '铁十字',
+};
 
 export const KIND_LABEL: Record<CampaignNodeKind, string> = {
   battle: '野战会战',

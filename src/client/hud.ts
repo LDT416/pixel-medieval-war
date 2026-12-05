@@ -1,3 +1,4 @@
+import { CAPTURE_TICKS } from '../sim/campaignObjectives';
 import { sectorOf, terrainText } from '../sim/maps';
 import { showDeployment, showDebrief } from './battlePlansView';
 import { scales, TRAITS, WEATHER, type Scale, type Faction, type Company } from '../sim/arenaTypes';
@@ -13,6 +14,8 @@ const LIGHT_LABEL: Record<Lighting, [IconName, string]> = {
   storm: ['storm', '阴云血战'],
   fog: ['fog', '晨雾弥漫'],
 };
+
+const ELDRITCH_SIGIL_BADGE = `<span class="flag-badge flag-eldritch" title="星渊旧日入侵" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:14px;border:1px solid #9e3a46;background:radial-gradient(circle at 50% 45%,#58121c,#140a16);border-radius:2px;"><svg viewBox="0 0 20 14" width="18" height="12"><circle cx="10" cy="7" r="4.2" fill="#120710" stroke="#c94b54" stroke-width="1.1"/><circle cx="10" cy="7" r="1.4" fill="#d8685a"/><path d="M3 11 Q6 8 10 9 Q14 8 17 11" fill="none" stroke="#8a3548" stroke-width="1"/></svg></span>`;
 
 const MODE_SUBTITLE: Record<Scenario['mode'], string> = {
   spectator: '千军斗蛐蛐 · 押注观战',
@@ -145,7 +148,7 @@ export class Hud {
           <div class="army east">
             <strong id="gb">0</strong>
             <div class="army-meta"><b>反法同盟</b><small id="gen1"></small></div>
-            ${flagBadge(1)}
+            <span id="flag1-slot">${flagBadge(1)}</span>
           </div>
         </div>
         <div class="topbar-meters">
@@ -154,6 +157,7 @@ export class Hud {
           <span class="morale-track east" title="联军士气"><i id="m1"></i></span>
         </div>
         <div id="defense-san" hidden aria-label="防线理智"><span>防线理智</span><meter min="0" max="100" value="100"></meter><b>100%</b></div>
+        <div id="topbar-objectives" class="topbar-objectives" hidden aria-label="战场战略据点"></div>
         <div id="topbar-status" class="topbar-status-pill" hidden></div>
       </section>
 
@@ -166,7 +170,7 @@ export class Hud {
           <button type="button" id="sandbox-reset" class="btn-accent" hidden title="回到全屏 3D 沙盒重新微调">${svgIcon('undo')}<span class="btn-text-full">重置回布阵</span><span class="btn-text-short">重置</span></button>
           <button type="button" id="pause" class="square-btn" aria-label="暂停">${svgIcon('pause')}</button>
           <div class="speeds" role="group" aria-label="倍速控制">
-            ${[0.5, 1, 2, 4].map(n => `<button type="button" data-speed="${n}">${n}×</button>`).join('')}
+            ${[0.25, 0.5, 1, 2, 4].map(n => `<button type="button" data-speed="${n}" title="${n === 0.25 ? '电影子弹时间慢放 · 欣赏齐射与冲锋' : `${n} 倍速推演`}">${n}×</button>`).join('')}
           </div>
           <span class="ctrl-sep"></span>
           <button type="button" id="restart" title="重新开始">${svgIcon('restart')}<span class="btn-text-collapse">重开</span></button>
@@ -407,6 +411,11 @@ export class Hud {
       badge.querySelector('b')!.textContent=percent+'%';
     }
     const invasion=w.hasEldritch && w.scenario.mode==='command';
+    const flag1Slot = this.root.querySelector<HTMLElement>('#flag1-slot');
+    if (flag1Slot && flag1Slot.dataset.eldritch !== String(invasion)) {
+      flag1Slot.dataset.eldritch = String(invasion);
+      flag1Slot.innerHTML = invasion ? ELDRITCH_SIGIL_BADGE : flagBadge(1);
+    }
     const alive = [this.get('fr'), this.get('gb')];
     alive.forEach((e, i) => {
       e.textContent = String(w.effective(i as Faction));
@@ -430,6 +439,41 @@ export class Hud {
     this.get('odds0').textContent = Math.round(p * 100) + '%';
     this.get('odds1').textContent = Math.round((1 - p) * 100) + '%';
     this.get('clock').textContent = formatTime(w.winner !== null && w.endTick >= 0 ? w.endTick : w.tick);
+
+    // 战略据点实时态势徽章条（点击直飞对应桥头堡/农庄/高地）
+    const objHost = this.get('topbar-objectives');
+    const objs = w.layout.objectives;
+    if (!objs.length || w.hasEldritch) {
+      objHost.hidden = true;
+    } else {
+      objHost.hidden = false;
+      if (objHost.childElementCount !== objs.length) {
+        objHost.replaceChildren();
+        for (const o of objs) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'obj-chip';
+          btn.dataset.objId = String(o.id);
+          btn.innerHTML = `<i class="obj-dot"></i><span class="obj-name">${esc(o.name)}</span><span class="obj-prog"><i></i></span>`;
+          btn.onclick = () => this.cb.jump(o.x, o.y);
+          objHost.append(btn);
+        }
+      }
+      for (let i = 0; i < objs.length; i++) {
+        const o = objs[i];
+        const btn = objHost.children[i] as HTMLButtonElement | undefined;
+        if (!btn) continue;
+        const claim = w.objectives.claim(o.id);
+        const ownerCls = o.owner === 0 ? 'owner-fr' : o.owner === 1 ? 'owner-gb' : 'owner-neu';
+        const claimCls = claim ? (claim.faction === 0 ? 'claiming-fr' : 'claiming-gb') : '';
+        btn.className = `obj-chip ${ownerCls} ${claimCls}`.trim();
+        const pct = claim ? Math.min(100, Math.round((claim.ticks / CAPTURE_TICKS) * 100)) : 0;
+        const progEl = btn.querySelector<HTMLElement>('.obj-prog')!;
+        progEl.hidden = !claim;
+        if (claim) (progEl.firstElementChild as HTMLElement).style.width = `${pct}%`;
+        btn.title = `${o.name}（${o.owner === 0 ? '法军控制' : o.owner === 1 ? '联军控制' : '中立争夺'}${claim ? ` · 夺取中 ${pct}%` : ''}）点击跳转视角`;
+      }
+    }
 
     if (w.news.length < this.shownNews) this.shownNews = 0;
     if (w.news.length > this.shownNews) {
@@ -484,7 +528,7 @@ export class Hud {
     bet: Bet | null,
     delta: number,
     purse: Purse,
-    campaignInfo?: { nodeName: string; playerWon: boolean },
+    campaignInfo?: { nodeName: string; playerWon: boolean; medalRank?: 1 | 2 | 3 },
   ) {
     const f = w.winner as Faction;
     const sides=w.hasEldritch && w.scenario.mode==='command'?['人类联军','旧日入侵军']:['法军','联军'];
@@ -492,8 +536,10 @@ export class Hud {
     const prefix = campaignInfo ? `${campaignInfo.nodeName} · ` : '';
     this.get('victor').textContent = prefix + w.armyName(f) + '胜利';
     const sealEl = this.get<HTMLImageElement>('victory-wax-seal');
+    const playerSide: Faction = w.controller[1] === 'player' && w.controller[0] !== 'player' ? 1 : 0;
+    const playerWon = campaignInfo ? campaignInfo.playerWon : f === playerSide;
     if (sealEl) {
-      sealEl.hidden = !(campaignInfo ? campaignInfo.playerWon : f === 0);
+      sealEl.hidden = !playerWon;
     }
     const returnBtn = this.get<HTMLButtonElement>('return-campaign');
     if (returnBtn) {
@@ -504,17 +550,39 @@ export class Hud {
     this.get('loss0').textContent = `${w.dead[0]} / ${w.fled[0] + w.routing(0)}`;
     this.get('loss1').textContent = `${w.dead[1] + ' / ' + (w.fled[1] + w.routing(1))}`;
 
+    // 计算博物馆级战功星级与陆军部历史评语
+    const ownPeak = w.companies.filter(c => c.faction === playerSide && c.line !== 5).reduce((s, c) => s + c.peak, 0) || 1;
+    const ownLossRatio = (w.dead[playerSide] + w.fled[playerSide]) / ownPeak;
+    const enemyGunsDown = w.units.filter(u => u.faction !== playerSide && u.kind === 'field_cannon' && u.hp <= 0).length;
+    const enemyFlagsTaken = w.companies.filter(c => c.faction !== playerSide && (c.status === 'gone' || c.status === 'rout')).length;
+    const rank: 0 | 1 | 2 | 3 = !playerWon ? 0 : campaignInfo?.medalRank ?? (ownLossRatio <= 0.25 ? 3 : ownLossRatio <= 0.48 ? 2 : 1);
+    const citation =
+      rank === 3
+        ? { title: '★★★ 帝国金鹰大捷', quote: '“以雷霆阵线与精妙炮火摧枯拉朽，足堪媲美奥斯特里茨之旭日。”' }
+        : rank === 2
+          ? { title: '★★ 荣誉军团银星', quote: '“阵脚沉稳、步骑协同得当，全军将士皆堪授勋。”' }
+          : rank === 1
+            ? { title: '★ 铁十字血战克敌', quote: '“虽历经酷烈拉锯，终凭顽强意志夺取战场控制权。”' }
+            : { title: '战局失利 · 整军再战', quote: '“胜败乃兵家常事，重整旗鼓以图来日。”' };
+
     let best: Company | null = null;
     for (const c of w.companies) {
       if (c.line !== 5 && (!best || c.kills > best.kills)) best = c;
     }
     this.get('mvp').innerHTML = best
-      ? `头号战功：<b>${esc(best.name)}</b>（${sides[best.faction]}）歼敌 ${best.kills} 人`
+      ? `头号战功：<b>${esc(best.name)}</b>（${sides[best.faction]}）歼敌 ${best.kills} 人 · 击毁敌炮 ${enemyGunsDown} 门 · 击溃敌团 ${enemyFlagsTaken} 支`
       : '';
-    this.get('betresult').innerHTML = bet
-      ? (delta > 0 ? `<span class="won">押中了！赢得 ${delta} 军饷</span>` : `<span class="lost">押错了，输掉 ${-delta} 军饷</span>`) +
-        `　余额 ${purse.points}`
-      : '本局未押注';
+    const betEl = this.get('betresult');
+    if (w.scenario.mode === 'spectator') {
+      betEl.hidden = false;
+      betEl.innerHTML = bet
+        ? (delta > 0 ? `<span class="won">押中了！赢得 ${delta} 军饷</span>` : `<span class="lost">押错了，输掉 ${-delta} 军饷</span>`) +
+          `　余额 ${purse.points}`
+        : '本局未押注';
+    } else {
+      betEl.hidden = false;
+      betEl.innerHTML = `<div class="victory-citation rank-${rank}"><strong>${citation.title}</strong><span>${citation.quote}</span></div>`;
+    }
 
     const pct = (v: number) => Math.round(v * 100) + '%';
     const end = Math.max(1, w.tick);

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { terrainHeight, toX, toZ, SCALE } from './terrain3d';
 import type { Footprint } from '../../sim/formationSnapshot';
+import { layout as defaultLayout, type Layout } from '../../sim/maps';
 
 export interface OverlayUnitBox {
     key: string;
@@ -32,6 +33,8 @@ export interface OverlayMoveOrder {
     radius?: number;
     run: boolean;
     alpha: number;
+    /** Optional explicit intermediate waypoints in simulation coordinates. */
+    waypoints?: ReadonlyArray<{ x: number; y: number }>;
 }
 
 export interface OverlayAttackOrder {
@@ -118,13 +121,17 @@ function makeSoldierRingMaterial(): T.ShaderMaterial {
                 vec2 p = vUv * 2.0 - 1.0;
                 float r = length(p);
                 if (r > 1.0) discard;
-                float outerEdge = 1.0 - smoothstep(0.91, 0.99, r);
-                float innerEdge = smoothstep(0.75, 0.84, r);
-                float ring = outerEdge * innerEdge;
-                float disc = (1.0 - smoothstep(0.76, 0.85, r)) * 0.06;
-                float alpha = vColor.a * 0.62 * clamp(ring + disc, 0.0, 1.0);
-                if (alpha <= 0.006) discard;
-                vec3 rgb = mix(vColor.rgb * 0.72, vColor.rgb * 0.92, ring);
+                // 高对比复古铜版锚点：深古铜暗边托衬 + 清晰暖金主环 + 柔和中心锚核（在绿草地上清晰无比且无荧光感）
+                float outerRim = (1.0 - smoothstep(0.91, 1.0, r)) * smoothstep(0.79, 0.87, r);
+                float mainRing = (1.0 - smoothstep(0.83, 0.90, r)) * smoothstep(0.60, 0.70, r);
+                float centerDot = (1.0 - smoothstep(0.24, 0.36, r)) * 0.44;
+                float innerTint = (1.0 - smoothstep(0.58, 0.66, r)) * 0.14;
+                float shape = clamp(outerRim * 0.78 + mainRing * 1.0 + centerDot + innerTint, 0.0, 1.0);
+                float alpha = vColor.a * 0.86 * shape;
+                if (alpha <= 0.008) discard;
+                vec3 darkUmber = vec3(0.14, 0.10, 0.05);
+                vec3 fillTone = mix(vColor.rgb * 0.78, vColor.rgb * 1.04, clamp(mainRing + centerDot * 1.2, 0.0, 1.0));
+                vec3 rgb = mix(darkUmber, fillTone, clamp(mainRing * 1.15 + centerDot * 1.1 + innerTint * 0.85, 0.0, 1.0));
                 vec3 lin = pow(max(rgb, vec3(0.0)), vec3(2.2));
                 gl_FragColor = vec4(lin, alpha);
             }
@@ -277,6 +284,15 @@ export class TacticalOverlay3d {
     private dotMatrix = new T.Matrix4();
     private dotColor = new T.Color();
     private dummy = new T.Object3D();
+    private cachedLayout: Layout | null = null;
+
+    setLayout(nextLayout: Layout | null) {
+        this.cachedLayout = nextLayout;
+    }
+
+    private activeLayout(): Layout {
+        return this.cachedLayout ?? defaultLayout;
+    }
 
     constructor(scene: T.Scene) {
         this.fills = new DynamicOverlayMesh(scene, MAX_FILL_VERTS, 17);
@@ -621,7 +637,7 @@ export class TacticalOverlay3d {
             if (g.faction === 0) this.dotColor.setRGB(0.58, 0.80, 1.0);
             else this.dotColor.setRGB(1.0, 0.58, 0.48);
         } else {
-            this.dotColor.setRGB(1.0, 0.94, 0.72);
+            this.dotColor.setRGB(0.95, 0.79, 0.36);
         }
 
         const usableHalfW = Math.max(0.15, halfW - 0.3);
@@ -697,30 +713,163 @@ export class TacticalOverlay3d {
         }
     }
 
+    private segmentsIntersect(
+        ax: number, ay: number, bx: number, by: number,
+        cx: number, cy: number, dx: number, dy: number,
+    ): boolean {
+        const ccw = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) =>
+            (ry - py) * (qx - px) - (qy - py) * (rx - px);
+        const d1 = ccw(ax, ay, bx, by, cx, cy);
+        const d2 = ccw(ax, ay, bx, by, dx, dy);
+        const d3 = ccw(cx, cy, dx, dy, ax, ay);
+        const d4 = ccw(cx, cy, dx, dy, bx, by);
+        return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    }
+
+    /** Compute terrain move path waypoints; if crossing the river, route smoothly over the nearest bridge/ford. */
+    private resolveMoveRoute(
+        fromX: number, fromY: number, toSimX: number, toSimY: number,
+        explicitWaypoints?: ReadonlyArray<{ x: number; y: number }>,
+    ): { pts: Array<{ x: number; y: number }>; bridgeNode: { x: number; y: number } | null } {
+        if (explicitWaypoints && explicitWaypoints.length > 0) {
+            return {
+                pts: [{ x: fromX, y: fromY }, ...explicitWaypoints, { x: toSimX, y: toSimY }],
+                bridgeNode: null,
+            };
+        }
+
+        const l = this.activeLayout();
+        const riverPts = l.river.points;
+        if (riverPts.length < 2 || l.river.width <= 0 || !l.bridges.length) {
+            return { pts: [{ x: fromX, y: fromY }, { x: toSimX, y: toSimY }], bridgeNode: null };
+        }
+
+        let crossesRiver = false;
+        for (let i = 1; i < riverPts.length; i++) {
+            const r0 = riverPts[i - 1];
+            const r1 = riverPts[i];
+            if (this.segmentsIntersect(fromX, fromY, toSimX, toSimY, r0.x, r0.y, r1.x, r1.y)) {
+                crossesRiver = true;
+                break;
+            }
+        }
+        if (!crossesRiver) {
+            return { pts: [{ x: fromX, y: fromY }, { x: toSimX, y: toSimY }], bridgeNode: null };
+        }
+
+        // Prefer stone bridges slightly over fords when computing shortest detour
+        let bestBridge = l.bridges[0];
+        let bestCost = Infinity;
+        for (const br of l.bridges) {
+            const dist = Math.hypot(fromX - br.x, fromY - br.y) + Math.hypot(br.x - toSimX, br.y - toSimY);
+            const cost = dist * (br.kind === 'bridge' ? 0.90 : 1.0);
+            if (cost < bestCost) {
+                bestCost = cost;
+                bestBridge = br;
+            }
+        }
+
+        // Align entry/exit guide points perpendicular to the local river tangent so path traverses bridge deck cleanly
+        let bestD2 = Infinity;
+        let rTx = 0;
+        let rTy = 1;
+        for (let i = 1; i < riverPts.length; i++) {
+            const a = riverPts[i - 1];
+            const b = riverPts[i];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const len2 = dx * dx + dy * dy;
+            if (len2 < 1e-4) continue;
+            const t = Math.max(0, Math.min(1, ((bestBridge.x - a.x) * dx + (bestBridge.y - a.y) * dy) / len2));
+            const px = a.x + dx * t - bestBridge.x;
+            const py = a.y + dy * t - bestBridge.y;
+            const d2 = px * px + py * py;
+            if (d2 < bestD2) {
+                bestD2 = d2;
+                const len = Math.sqrt(len2);
+                rTx = dx / len;
+                rTy = dy / len;
+            }
+        }
+        let nx = rTy;
+        let ny = -rTx;
+        // Orient normal from start side toward destination side
+        if ((toSimX - fromX) * nx + (toSimY - fromY) * ny < 0) {
+            nx = -nx;
+            ny = -ny;
+        }
+        const span = Math.max(l.river.width * 0.65, bestBridge.w * 0.55);
+        const entry = { x: bestBridge.x - nx * span, y: bestBridge.y - ny * span };
+        const exit = { x: bestBridge.x + nx * span, y: bestBridge.y + ny * span };
+
+        const pts: Array<{ x: number; y: number }> = [{ x: fromX, y: fromY }];
+        if (Math.hypot(fromX - bestBridge.x, fromY - bestBridge.y) > span * 1.35) pts.push(entry);
+        pts.push({ x: bestBridge.x, y: bestBridge.y });
+        if (Math.hypot(toSimX - bestBridge.x, toSimY - bestBridge.y) > span * 1.35) pts.push(exit);
+        pts.push({ x: toSimX, y: toSimY });
+
+        return { pts, bridgeNode: { x: bestBridge.x, y: bestBridge.y } };
+    }
+
+    /** Draw a subtle engraved brass diamond marker (e.g., bridge crossing waypoint). */
+    private drawBridgeWaypointDiamond(simX: number, simY: number, r: number, g: number, b: number, alpha: number, zoomScale: number) {
+        const cx = toX(simX);
+        const cz = toZ(simY);
+        const rad = 0.72 * zoomScale;
+        const pts: Array<[number, number]> = [
+            [cx, cz - rad],
+            [cx + rad, cz],
+            [cx, cz + rad],
+            [cx - rad, cz],
+        ];
+        for (let i = 0; i < 4; i++) {
+            const [x0, z0] = pts[i];
+            const [x1, z1] = pts[(i + 1) % 4];
+            this.addGroundRibbon(this.lines, x0, z0, x1, z1, 0.16 * zoomScale, 0.18, 0.13, 0.07, alpha * 0.75, 0.18, 0.13, 0.07, alpha * 0.75, 0.014, 1.5);
+            this.addGroundRibbon(this.lines, x0, z0, x1, z1, 0.09 * zoomScale, r, g, b, alpha, r, g, b, alpha, 0.024, 1.5);
+        }
+    }
+
     private drawFireArc(arc: OverlayFireArc, zoomScale: number) {
         const cx = toX(arc.x);
         const cz = toZ(arc.y);
         const maxR = arc.maxRange * SCALE;
-        const canR = Math.min(maxR * 0.65, arc.canisterRange * SCALE);
-        const steps = 18;
+        const hasCanister = arc.canisterRange > 0;
+        const canR = hasCanister ? Math.min(maxR * 0.56, arc.canisterRange * SCALE) : 0;
+        const steps = 20;
         const startA = arc.heading - arc.halfAngleRad;
         const endA = arc.heading + arc.halfAngleRad;
         const preview = !!arc.preview;
         const limbered = !!arc.limbered;
         const isMusket = arc.style === 'musket';
+        const showArtilleryThreeBand = !isMusket && hasCanister && maxR > canR * 1.45;
+        const shellR = showArtilleryThreeBand ? canR + (maxR - canR) * 0.45 : canR + (maxR - canR) * 0.5;
 
-        const outerR = isMusket ? (preview ? 0.72 : 0.62) : (preview ? 1.0 : 0.94);
-        const outerG = isMusket ? (preview ? 0.90 : 0.82) : (preview ? 0.84 : 0.78);
-        const outerB = isMusket ? (preview ? 1.0 : 0.96) : (preview ? 0.36 : 0.34);
-        const outerFillA = limbered ? 0.035 : isMusket ? (preview ? 0.11 : 0.065) : (preview ? 0.13 : 0.08);
-        const outerLineA = limbered ? 0.42 : isMusket ? (preview ? 0.85 : 0.58) : (preview ? 0.92 : 0.68);
+        // 19 世纪铜版蚀刻色板：彻底替换冷白细线，统一使用复古暖金 / 羊皮纸金 / 赤铜琥珀 / 暗绯红
+        const outerR = isMusket ? (preview ? 0.90 : 0.84) : (preview ? 0.93 : 0.86);
+        const outerG = isMusket ? (preview ? 0.78 : 0.72) : (preview ? 0.81 : 0.73);
+        const outerB = isMusket ? (preview ? 0.48 : 0.44) : (preview ? 0.46 : 0.39);
+        const outerFillA = limbered ? 0.032 : isMusket ? (preview ? 0.115 : 0.068) : (preview ? 0.125 : 0.076);
+        const outerLineA = limbered ? 0.44 : isMusket ? (preview ? 0.88 : 0.66) : (preview ? 0.92 : 0.74);
 
-        const canFillA = limbered ? 0.04 : isMusket ? (preview ? 0.16 : 0.10) : (preview ? 0.20 : 0.13);
-        const canLineA = limbered ? 0.45 : isMusket ? (preview ? 0.88 : 0.68) : (preview ? 0.94 : 0.78);
+        // 中段榴弹 / 破片有效区（炮兵三段弹种专属：复古赤铜琥珀）
+        const shellRCol = preview ? 0.88 : 0.82;
+        const shellGCol = preview ? 0.56 : 0.49;
+        const shellBCol = preview ? 0.24 : 0.21;
+        const shellFillA = limbered ? 0.038 : preview ? 0.16 : 0.105;
+        const shellLineA = limbered ? 0.46 : preview ? 0.90 : 0.72;
 
-        const lineW = (preview ? 0.16 : 0.12) * zoomScale;
+        // 近距霰弹 / 贴脸齐射致命区（低饱和暗绯红 / 干血红）
+        const canRCol = preview ? 0.84 : 0.76;
+        const canGCol = preview ? 0.22 : 0.19;
+        const canBCol = preview ? 0.17 : 0.15;
+        const canFillA = limbered ? 0.045 : isMusket ? (preview ? 0.18 : 0.11) : (preview ? 0.22 : 0.145);
+        const canLineA = limbered ? 0.48 : isMusket ? (preview ? 0.90 : 0.72) : (preview ? 0.95 : 0.80);
 
-        // Side radial boundary lines (from battery to maxRange)
+        const lineW = (preview ? 0.155 : 0.115) * zoomScale;
+        const inkBackA = limbered ? 0.22 : preview ? 0.50 : 0.36;
+
+        // 侧边铜版蚀刻射线（深褐暗底托衬 + 复古暖金主线）
         for (const ang of [startA, endA]) {
             const ex = cx + Math.cos(ang) * maxR;
             const ez = cz + Math.sin(ang) * maxR;
@@ -728,65 +877,110 @@ export class TacticalOverlay3d {
                 this.addDashedRibbon(cx, cz, ex, ez, lineW, 1.8, 1.3, outerR, outerG, outerB, outerLineA, 0.014);
             } else {
                 this.addGroundRibbon(
+                    this.lines, cx, cz, ex, ez, lineW * 1.85,
+                    0.16, 0.11, 0.06, inkBackA * 0.75,
+                    0.16, 0.11, 0.06, inkBackA * 0.35,
+                    0.008, 3.0,
+                );
+                this.addGroundRibbon(
                     this.lines, cx, cz, ex, ez, lineW,
-                    outerR, outerG, outerB, outerLineA * 0.9,
-                    outerR, outerG, outerB, outerLineA * 0.55,
-                    0.014, 3.0,
+                    outerR, outerG, outerB, outerLineA * 0.92,
+                    outerR, outerG, outerB, outerLineA * 0.62,
+                    0.015, 3.0,
                 );
             }
         }
 
-        // Translucent terrain-hugging sector wedges (canister inner ring + roundshot outer ring)
         const ringPts = (rad: number) => {
-            const pts: Array<{ x: number; y: number; z: number }> = [];
+            const pts: Array<{ x: number; y: number; z: number; a: number }> = [];
             for (let i = 0; i <= steps; i++) {
                 const a = startA + ((endA - startA) * i) / steps;
                 const wx = cx + Math.cos(a) * rad;
                 const wz = cz + Math.sin(a) * rad;
-                pts.push({ x: wx, y: this.sampleY(wx, wz, 0.01), z: wz });
+                pts.push({ x: wx, y: this.sampleY(wx, wz, 0.01), z: wz, a });
             }
             return pts;
         };
 
         const cy = this.sampleY(cx, cz, 0.01);
-        const canPts = ringPts(canR);
-        const midPts = ringPts(canR + (maxR - canR) * 0.5);
+        const canPts = hasCanister ? ringPts(canR) : null;
+        const midPts = ringPts(shellR);
         const maxPts = ringPts(maxR);
 
         for (let i = 0; i < steps; i++) {
-            const c0 = canPts[i], c1 = canPts[i + 1];
             const m0 = midPts[i], m1 = midPts[i + 1];
             const o0 = maxPts[i], o1 = maxPts[i + 1];
 
-            // Inner canister kill-zone triangle
-            this.fills.pushTri(
-                cx, cy, cz, 0.98, 0.42, 0.24, canFillA * 1.15,
-                c0.x, c0.y, c0.z, 0.98, 0.42, 0.24, canFillA * 0.72,
-                c1.x, c1.y, c1.z, 0.98, 0.42, 0.24, canFillA * 0.72,
-            );
+            if (canPts) {
+                const c0 = canPts[i], c1 = canPts[i + 1];
 
-            // Outer roundshot sector (2 radial bands for smooth terrain hugging)
-            this.fills.pushQuad(
-                c0.x, c0.y, c0.z, outerR, outerG, outerB, outerFillA * 1.1,
-                c1.x, c1.y, c1.z, outerR, outerG, outerB, outerFillA * 1.1,
-                m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA,
-                m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA,
-            );
-            this.fills.pushQuad(
-                m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA,
-                m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA,
-                o1.x, o1.y, o1.z, outerR, outerG, outerB, outerFillA * 0.45,
-                o0.x, o0.y, o0.z, outerR, outerG, outerB, outerFillA * 0.45,
-            );
+                // 1) 近距暗绯红霰弹 / 贴脸致命区
+                this.fills.pushTri(
+                    cx, cy, cz, canRCol, canGCol, canBCol, canFillA * 1.15,
+                    c0.x, c0.y, c0.z, canRCol, canGCol, canBCol, canFillA * 0.72,
+                    c1.x, c1.y, c1.z, canRCol, canGCol, canBCol, canFillA * 0.72,
+                );
 
-            // Canister arc rim
-            this.addGroundRibbon(
-                this.lines, c0.x, c0.z, c1.x, c1.z, lineW * 1.05,
-                0.98, 0.46, 0.24, canLineA,
-                0.98, 0.46, 0.24, canLineA,
-                0.018, 2.0,
-            );
-            // Max-range arc rim
+                // 2) 中段：炮兵为赤铜琥珀榴弹有效区，步兵为暖金中段衰减带
+                const midFillR = showArtilleryThreeBand ? shellRCol : outerR;
+                const midFillG = showArtilleryThreeBand ? shellGCol : outerG;
+                const midFillB = showArtilleryThreeBand ? shellBCol : outerB;
+                const midFillA = showArtilleryThreeBand ? shellFillA : outerFillA;
+
+                this.fills.pushQuad(
+                    c0.x, c0.y, c0.z, midFillR, midFillG, midFillB, midFillA * 1.08,
+                    c1.x, c1.y, c1.z, midFillR, midFillG, midFillB, midFillA * 1.08,
+                    m1.x, m1.y, m1.z, midFillR, midFillG, midFillB, midFillA * 0.85,
+                    m0.x, m0.y, m0.z, midFillR, midFillG, midFillB, midFillA * 0.85,
+                );
+
+                // 3) 远段：复古暖金实心弹 / 远距齐射射界
+                this.fills.pushQuad(
+                    m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA * 0.96,
+                    m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA * 0.96,
+                    o1.x, o1.y, o1.z, outerR, outerG, outerB, outerFillA * 0.42,
+                    o0.x, o0.y, o0.z, outerR, outerG, outerB, outerFillA * 0.42,
+                );
+
+                // 近距霰弹区暗绯弧线（带深褐蚀刻底边）
+                this.addGroundRibbon(
+                    this.lines, c0.x, c0.z, c1.x, c1.z, lineW * 1.75,
+                    0.18, 0.05, 0.04, inkBackA * 0.8,
+                    0.18, 0.05, 0.04, inkBackA * 0.8,
+                    0.012, 2.0,
+                );
+                this.addGroundRibbon(
+                    this.lines, c0.x, c0.z, c1.x, c1.z, lineW * 1.05,
+                    canRCol, canGCol, canBCol, canLineA,
+                    canRCol, canGCol, canBCol, canLineA,
+                    0.019, 2.0,
+                );
+
+                // 炮兵三段中距榴弹分界弧（虚实相间蚀刻弧）
+                if (showArtilleryThreeBand && (!limbered || i % 2 === 0)) {
+                    this.addGroundRibbon(
+                        this.lines, m0.x, m0.z, m1.x, m1.z, lineW * 0.88,
+                        shellRCol, shellGCol, shellBCol, shellLineA * 0.88,
+                        shellRCol, shellGCol, shellBCol, shellLineA * 0.88,
+                        0.017, 2.0,
+                    );
+                }
+            } else {
+                // 无霰弹区时绘制单段复古暖金扇区
+                this.fills.pushTri(
+                    cx, cy, cz, outerR, outerG, outerB, outerFillA * 1.05,
+                    m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA * 0.88,
+                    m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA * 0.88,
+                );
+                this.fills.pushQuad(
+                    m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA * 0.88,
+                    m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA * 0.88,
+                    o1.x, o1.y, o1.z, outerR, outerG, outerB, outerFillA * 0.40,
+                    o0.x, o0.y, o0.z, outerR, outerG, outerB, outerFillA * 0.40,
+                );
+            }
+
+            // 远距最大射程蚀刻外弧
             if (limbered) {
                 if (i % 2 === 0) {
                     this.addGroundRibbon(
@@ -798,11 +992,29 @@ export class TacticalOverlay3d {
                 }
             } else {
                 this.addGroundRibbon(
+                    this.lines, o0.x, o0.z, o1.x, o1.z, lineW * 1.75,
+                    0.16, 0.11, 0.06, inkBackA * 0.72,
+                    0.16, 0.11, 0.06, inkBackA * 0.72,
+                    0.010, 2.0,
+                );
+                this.addGroundRibbon(
                     this.lines, o0.x, o0.z, o1.x, o1.z, lineW,
                     outerR, outerG, outerB, outerLineA,
                     outerR, outerG, outerB, outerLineA,
-                    0.016, 2.0,
+                    0.017, 2.0,
                 );
+                // 古典铜版测绘分度短刻度（外弧向内蚀刻小刻度）
+                if (i > 0 && i % 4 === 0) {
+                    const tickLen = Math.min(1.8 * zoomScale, maxR * 0.045);
+                    const tx = o0.x - Math.cos(o0.a) * tickLen;
+                    const tz = o0.z - Math.sin(o0.a) * tickLen;
+                    this.addGroundRibbon(
+                        this.lines, o0.x, o0.z, tx, tz, lineW * 0.72,
+                        outerR, outerG, outerB, outerLineA * 0.82,
+                        outerR, outerG, outerB, outerLineA * 0.35,
+                        0.017, 1.5,
+                    );
+                }
             }
         }
     }
@@ -857,29 +1069,42 @@ export class TacticalOverlay3d {
             totalPlannedRings += Math.max(1, g.ranks) * Math.max(1, g.files);
         }
 
-        // 2. Move orders: warm parchment-gold dashed line + Total War per-soldier destination rings (0 old frames) + direction arrow
+        // 2. Move orders: warm parchment-gold dashed polyline (auto-routed over bridge if crossing river) + per-soldier destination rings + direction arrow
         for (const m of state.moveOrders) {
             if (m.alpha <= 0.02) continue;
-            const ax = toX(m.fromX), az = toZ(m.fromY);
             const bx = toX(m.toX), bz = toZ(m.toY);
-            const r = m.run ? 1.0 : 0.96, g = m.run ? 0.76 : 0.83, b = m.run ? 0.24 : 0.38;
-            this.addDashedRibbon(ax, az, bx, bz, 0.13 * zoomScale, 1.15, 0.75, r, g, b, 0.88 * m.alpha, 0.015);
+            const r = m.run ? 0.96 : 0.92, g = m.run ? 0.72 : 0.78, b = m.run ? 0.24 : 0.36;
+            const route = this.resolveMoveRoute(m.fromX, m.fromY, m.toX, m.toY, m.waypoints);
+            for (let i = 1; i < route.pts.length; i++) {
+                const p0 = route.pts[i - 1];
+                const p1 = route.pts[i];
+                const sx0 = toX(p0.x), sz0 = toZ(p0.y);
+                const sx1 = toX(p1.x), sz1 = toZ(p1.y);
+                // 暗褐铜底托衬 + 暖羊皮纸金虚线，绿地水面皆清晰
+                this.addDashedRibbon(sx0, sz0, sx1, sz1, 0.21 * zoomScale, 1.20, 0.72, 0.16, 0.11, 0.06, 0.52 * m.alpha, 0.008);
+                this.addDashedRibbon(sx0, sz0, sx1, sz1, 0.13 * zoomScale, 1.15, 0.77, r, g, b, 0.92 * m.alpha, 0.016);
+            }
+            if (route.bridgeNode) {
+                this.drawBridgeWaypointDiamond(route.bridgeNode.x, route.bridgeNode.y, r, g, b, 0.95 * m.alpha, zoomScale);
+            }
             const destRanks = Math.max(1, m.ranks ?? 3);
             const destFiles = Math.max(1, m.files ?? Math.max(4, Math.round(m.width / 15)));
             this.appendFormationRings(
                 m.toX, m.toY, m.facing, m.width, m.depth,
                 destRanks, destFiles, m.radius ?? 0.34,
-                r, g, b, 0.86 * m.alpha,
-                ringScale, anchorArr, colorArr, ringCount, totalPlannedRings,
+                r, g, b, 0.92 * m.alpha,
+                ringScale * 1.05, anchorArr, colorArr, ringCount, totalPlannedRings,
             );
-            // Forward direction arrow protruding from destination formation
+            // Forward direction arrow protruding from destination formation (with dark bronze backing)
             const fx = Math.cos(m.facing), fz = Math.sin(m.facing);
             const rx = -fz, rz = fx;
             const halfD = Math.max(0.65, m.depth * SCALE * 0.5);
             const sX = bx + fx * (halfD + 0.25), sZ = bz + fz * (halfD + 0.25);
-            const eX = sX + fx * 2.1 * zoomScale, eZ = sZ + fz * 2.1 * zoomScale;
-            this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.14 * zoomScale, r, g, b, 0.9 * m.alpha, r, g, b, 0.9 * m.alpha, 0.025, 1.5);
-            this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.58 * zoomScale, 1.0 * zoomScale, r, g, b, 0.95 * m.alpha, 0.03);
+            const eX = sX + fx * 2.2 * zoomScale, eZ = sZ + fz * 2.2 * zoomScale;
+            this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.24 * zoomScale, 0.16, 0.11, 0.06, 0.62 * m.alpha, 0.16, 0.11, 0.06, 0.62 * m.alpha, 0.018, 1.5);
+            this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.14 * zoomScale, r, g, b, 0.94 * m.alpha, r, g, b, 0.94 * m.alpha, 0.026, 1.5);
+            this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.72 * zoomScale, 1.18 * zoomScale, 0.16, 0.11, 0.06, 0.65 * m.alpha, 0.022);
+            this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.58 * zoomScale, 1.0 * zoomScale, r, g, b, 0.98 * m.alpha, 0.032);
         }
 
         // 3. Attack / charge curved glowing arrows
@@ -888,18 +1113,18 @@ export class TacticalOverlay3d {
             this.drawCurvedAttackArrow(a.fromX, a.fromY, a.toX, a.toY, a.charge, a.alpha, clockSec, zoomScale);
         }
 
-        // 4. Right-drag formation ghosts & sandbox placement ghost: pure Total War per-soldier foot rings (0 old rectangular frames)
+        // 4. Right-drag formation ghosts & sandbox placement ghost: high-contrast vintage parchment-gold anchors + crisp front line & facing arrow
         for (const g of allGhosts) {
-            let cr = 1.0, cg = 0.88, cb = 0.42, ca = 0.96;
+            let cr = 0.96, cg = 0.78, cb = 0.32, ca = 0.99;
             if (g.sandboxMode === 'erase') {
-                cr = 0.96; cg = 0.28; cb = 0.24; ca = 0.94;
+                cr = 0.88; cg = 0.26; cb = 0.22; ca = 0.96;
             } else if (g.sandboxMode) {
                 if (g.valid === false) {
-                    cr = 0.96; cg = 0.30; cb = 0.24; ca = 0.92;
+                    cr = 0.88; cg = 0.28; cb = 0.22; ca = 0.94;
                 } else if (g.faction === 0) {
-                    cr = 0.44; cg = 0.76; cb = 1.0; ca = 0.96;
+                    cr = 0.34; cg = 0.56; cb = 0.86; ca = 0.96;
                 } else {
-                    cr = 0.96; cg = 0.42; cb = 0.36; ca = 0.96;
+                    cr = 0.84; cg = 0.32; cb = 0.28; ca = 0.96;
                 }
             }
 
@@ -907,18 +1132,35 @@ export class TacticalOverlay3d {
                 g.x, g.y, g.facing, g.width, g.depth,
                 g.ranks, g.files, g.radius ?? 0.34,
                 cr, cg, cb, ca,
-                ringScale, anchorArr, colorArr, ringCount, totalPlannedRings,
+                ringScale * 1.12, anchorArr, colorArr, ringCount, totalPlannedRings,
             );
 
-            // Prominent front arrow indicating formation facing direction
+            // 高对比复古羊皮纸金前锋基线 + 双层暗铜托底前锋朝向箭头（草地上清晰无比）
             const cx = toX(g.x), cz = toZ(g.y);
             const fx = Math.cos(g.facing), fz = Math.sin(g.facing);
             const rx = -fz, rz = fx;
+            const halfW = Math.max(0.65, g.width * SCALE * 0.5);
             const halfD = Math.max(0.65, g.depth * SCALE * 0.5);
-            const sX = cx + fx * (halfD + 0.25), sZ = cz + fz * (halfD + 0.25);
-            const eX = sX + fx * 3.1, eZ = sZ + fz * 3.1;
-            this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.15, cr, cg, cb, 0.95, 1.0, 0.95, 0.78, 0.95, 0.03, 1.5);
-            this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.65, 1.15, 1.0, 0.94, 0.74, 0.98, 0.035);
+            const frontBaseX = cx + fx * (halfD + 0.22);
+            const frontBaseZ = cz + fz * (halfD + 0.22);
+            const leftX = frontBaseX - rx * halfW, leftZ = frontBaseZ - rz * halfW;
+            const rightX = frontBaseX + rx * halfW, rightZ = frontBaseZ + rz * halfW;
+
+            // 前锋横向基准线（暗褐铜底 + 暖羊皮纸金线 + 翼端短折耳）
+            this.addGroundRibbon(this.lines, leftX, leftZ, rightX, rightZ, 0.20 * zoomScale, 0.15, 0.10, 0.05, 0.64, 0.15, 0.10, 0.05, 0.64, 0.018, 2.0);
+            this.addGroundRibbon(this.lines, leftX, leftZ, rightX, rightZ, 0.105 * zoomScale, cr, cg, cb, 0.94, cr, cg, cb, 0.94, 0.028, 2.0);
+            const wingBack = Math.min(0.85, halfD * 0.75);
+            for (const [wx, wz] of [[leftX, leftZ], [rightX, rightZ]]) {
+                this.addGroundRibbon(this.lines, wx, wz, wx - fx * wingBack, wz - fz * wingBack, 0.11 * zoomScale, cr, cg, cb, 0.88, cr, cg, cb, 0.55, 0.026, 1.5);
+            }
+
+            // 醒目双层前锋朝向箭头
+            const sX = frontBaseX + fx * 0.12, sZ = frontBaseZ + fz * 0.12;
+            const eX = sX + fx * 3.15 * zoomScale, eZ = sZ + fz * 3.15 * zoomScale;
+            this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.28 * zoomScale, 0.15, 0.10, 0.05, 0.72, 0.15, 0.10, 0.05, 0.72, 0.022, 1.5);
+            this.addGroundRibbon(this.lines, sX, sZ, eX, eZ, 0.16 * zoomScale, cr, cg, cb, 0.96, 0.98, 0.88, 0.56, 0.98, 0.032, 1.5);
+            this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.88 * zoomScale, 1.42 * zoomScale, 0.15, 0.10, 0.05, 0.75, 0.026);
+            this.addFacingArrowhead(eX, eZ, fx, fz, rx, rz, 0.70 * zoomScale, 1.22 * zoomScale, 0.98, 0.89, 0.56, 0.99, 0.038);
         }
 
         // 5. Artillery range & firing arc sectors (roundshot max range + canister close-kill zone)

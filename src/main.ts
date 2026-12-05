@@ -343,6 +343,17 @@ async function start() {
     () => world,
   );
   const unitDock = new UnitDock(document.querySelector('#hud')!, commands);
+  commands.onFeedback(fb => {
+    if (!fb.ok || !fb.action) return;
+    if (fb.action === 'rally_cry' || fb.action === 'grand_charge' || fb.action === 'grand_battery') {
+      const side = commands.getState().activeSide;
+      const hq = world.companies.find(c => c.faction === side && c.line === 5 && c.alive > 0);
+      const anchor = hq ?? world.frontline();
+      const color = fb.action === 'rally_cry' ? 0xd9b45c : fb.action === 'grand_charge' ? 0xb53c34 : 0xc98942;
+      arena.spawnCommanderPulse(anchor.x, anchor.y, color);
+      sound.playCommanderFanfare(fb.action);
+    }
+  });
 
   const sandboxEditor = new SandboxEditor(arena, commands, {
     previewScene: (nextScenario, nextSeed) => {
@@ -425,6 +436,12 @@ async function start() {
       void campaignMap.open({ showMenu: true, playIntro: false });
       controls();
     },
+    () => {
+      activeCampaignNode = null;
+      scenario = createEldritchInvasionScenario();
+      reset(resolveSimScale(scenario.scale ?? 2400), world.seed);
+      placeBet(-1, 0);
+    },
   );
 
   function openSandbox(draft: Draft) {
@@ -443,6 +460,7 @@ async function start() {
   function openMode(mode: Scenario['mode'] | 'menu' | 'settings') {
     sandboxEditor.close();
     hud.closeNews();
+    if (mode !== 'spectator') hud.hideIntel();
     if (mode === 'menu') {
       menu.close();
       paused = true;
@@ -668,7 +686,7 @@ async function start() {
       controls();
       return;
     }
-    if ([0.5, 1, 2, 4].includes(n)) {
+    if ([0.25, 0.5, 1, 2, 4].includes(n)) {
       speed = n;
       if (!hud.intelOpen && !sandboxEditor.isOpen && !menu.isOpen && !campaignMap.isOpen) paused = false;
       controls();

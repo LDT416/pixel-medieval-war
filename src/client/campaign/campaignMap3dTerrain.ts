@@ -39,7 +39,7 @@ async function loadAtlas() {
   ]);
   const imgs = Object.fromEntries(images);
   const projection = geoBonne().parallel(spec.parallel).rotate(spec.rotate).scale(spec.scale).translate(spec.translate);
-  const terrain = new Relief(spec, projection, imgs.L2_land_relief);
+  const terrain = new Relief(spec, projection, imgs.L2_land_relief, imgs.ch1_detail, imgs.L3_water);
   return { spec, borders, chapter, imgs, projection, terrain };
 }
 
@@ -57,12 +57,31 @@ const ridges: { height: number; width: number; axis: Pair[] }[] = [
   { height: 2.1, width: .52, axis: [[16.9,48.7],[19.7,49.32],[22.7,49.14],[25.25,47.44],[26.15,45.75],[24,45.4],[22.6,45.18]] },
   { height: 1.47, width: .65, axis: [[2.65,45.72],[2.85,45.04],[3.52,44.57]] },
   { height: 1.8, width: .59, axis: [[-5.4,56.65],[-4.7,56.85],[-4.2,57.55]] },
-  { height: .78, width: .58, axis: [[4.85,49.94],[5.35,50.04],[5.82,50.25],[6.04,50.42]] },
-  { height: .24, width: .045, axis: [[4.35,50.67],[4.41,50.68],[4.49,50.67]] },
+  { height: .84, width: .56, axis: [[4.85,49.94],[5.35,50.04],[5.82,50.25],[6.04,50.42]] },
+  // 比利时战区精细丘陵与反斜面高地：圣让山脊、布里-利尼高地、那慕尔默兹岩崖、苏瓦涅林地台地、吉利北坡
+  { height: .35, width: .052, axis: [[4.34,50.665],[4.41,50.682],[4.49,50.672]] },
+  { height: .31, width: .068, axis: [[4.49,50.455],[4.565,50.515],[4.66,50.54]] },
+  { height: .45, width: .062, axis: [[4.83,50.455],[4.88,50.470],[4.95,50.482]] },
+  { height: .29, width: .075, axis: [[4.33,50.745],[4.42,50.790],[4.50,50.805]] },
+  { height: .24, width: .055, axis: [[4.44,50.435],[4.495,50.432],[4.54,50.448]] },
 ];
-const valleys: Pair[][] = [
-  [[3.86,50.17],[4.15,50.31],[4.29,50.35],[4.44,50.41],[4.53,50.4],[4.67,50.45],[4.87,50.47]],
-  [[4.88,49.8],[4.82,50.1],[4.91,50.26],[4.87,50.47],[5.09,50.49],[5.24,50.52],[5.58,50.62]],
+const valleys: { width: number; depth: number; axis: Pair[] }[] = [
+  // 桑布尔河谷（Sambre）
+  { width: .092, depth: .28, axis: [[3.86,50.17],[4.15,50.31],[4.29,50.35],[4.44,50.41],[4.53,50.4],[4.67,50.45],[4.87,50.47]] },
+  // 默兹河谷（Meuse）
+  { width: .098, depth: .29, axis: [[4.88,49.8],[4.82,50.1],[4.91,50.26],[4.87,50.47],[5.09,50.49],[5.24,50.52],[5.58,50.62]] },
+  // 拉纳溪与迪尔河支谷（Lasne / Dyle，滑铁卢东翼河谷）
+  { width: .056, depth: .14, axis: [[4.48,50.62],[4.54,50.67],[4.60,50.72],[4.64,50.78]] },
+  // 利尼溪谷（Ligny Brook）
+  { width: .048, depth: .12, axis: [[4.51,50.50],[4.575,50.512],[4.64,50.50]] },
+];
+// 比利时战区历史林地斑块（苏瓦涅森林、乌古蒙与博絮林园、吉利林地、阿登北缘林带）
+const belgianWoodlands: { lon: number; lat: number; rx: number; ry: number; lift: number }[] = [
+  { lon: 4.42, lat: 50.77, rx: .12, ry: .065, lift: .062 },
+  { lon: 4.385, lat: 50.662, rx: .048, ry: .034, lift: .046 },
+  { lon: 4.435, lat: 50.562, rx: .045, ry: .032, lift: .044 },
+  { lon: 4.505, lat: 50.422, rx: .052, ry: .035, lift: .042 },
+  { lon: 4.92, lat: 50.22, rx: .24, ry: .14, lift: .058 },
 ];
 
 function distanceToAxis(lon: number, lat: number, axis: Pair[]) {
@@ -115,7 +134,13 @@ export class Relief {
   readonly bump: HTMLCanvasElement;
   readonly heightMask: HTMLCanvasElement;
 
-  constructor(readonly spec: ProjectionSpec, readonly projection: GeoProjection, land: HTMLImageElement) {
+  constructor(
+    readonly spec: ProjectionSpec,
+    readonly projection: GeoProjection,
+    land: HTMLImageElement,
+    detail?: HTMLImageElement,
+    waterLayer?: HTMLImageElement,
+  ) {
     const [bx,bz] = this.geo(4.6,50.5);
     this.x = axisGrid(BOARD_W,360,bx,4.8,84);
     this.z = axisGrid(BOARD_D,225,bz,4.6,84);
@@ -145,12 +170,29 @@ export class Relief {
         if (d < 8) {
           const fold = Math.sin(lon*4.9+lat*5.4+1.3*Math.sin(lat*3.7));
           const crest = 1-Math.abs(Math.sin(lon*7.8-lat*4.1+.8*fold));
-          const crags = ridge.height>1.8 ? .61+.22*crest+.17*(.5+.5*fold) : .93+.07*crest;
+          const crags = ridge.height>1.8 ? .61+.22*crest+.17*(.5+.5*fold) : .90+.10*crest;
           h += ridge.height*Math.exp(-d)*crags;
         }
       }
-      const cut = Math.exp(-Math.min(distanceToAxis(lon,lat,valleys[0]),distanceToAxis(lon,lat,valleys[1])) / .115**2);
-      h -= Math.min(.22,Math.max(0,h-.28)*.58)*cut;
+      // 比利时战区林地微冠层起伏：营造斜射日光下的森林丘陵质感
+      if (lon > 3.9 && lon < 5.4 && lat > 49.95 && lat < 50.95) {
+        for (const wood of belgianWoodlands) {
+          const dx = (lon - wood.lon) / wood.rx;
+          const dy = (lat - wood.lat) / wood.ry;
+          const r2 = dx * dx + dy * dy;
+          if (r2 < 3.6) {
+            const canopy = .55 + .45 * Math.sin(lon * 62 + lat * 48) * Math.cos(lon * 37 - lat * 71);
+            h += wood.lift * Math.exp(-r2) * canopy;
+          }
+        }
+      }
+      for (const valley of valleys) {
+        const dist2 = distanceToAxis(lon,lat,valley.axis);
+        const cut = Math.exp(-dist2 / valley.width**2);
+        if (cut > .004) {
+          h -= Math.min(valley.depth, Math.max(0, h - .24) * .66) * cut;
+        }
+      }
       return T.MathUtils.lerp(-.45,h,T.MathUtils.smoothstep(alpha,.2,.87));
     };
     const cols = this.x.length, rows = this.z.length;
@@ -175,11 +217,28 @@ export class Relief {
 
     // Etched highlights follow the original copperplate hachures at a finer pitch than the mesh.
     for (let i=0;i<image.data.length;i+=4) {
-      const gray = image.data[i+3] > 80 ? 145 + (226-image.data[i])*.85 : 128;
+      const gray = image.data[i+3] > 80 ? 145 + (226-image.data[i])*.88 : 128;
       image.data[i]=image.data[i+1]=image.data[i+2]=gray;
       image.data[i+3]=255;
     }
     ctx.putImageData(image,0,0);
+    // 将比利时高清地形图与水系河道蚀刻叠加进 bump 通道，显著增强林地、丘陵与河床微浮雕层次
+    if (detail) {
+      const r = spec.ch1Detail.rect;
+      const sx = mask.width / spec.width, sy = mask.height / spec.height;
+      ctx.save();
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.globalAlpha = .46;
+      ctx.drawImage(detail, r.x * sx, r.y * sy, r.width * sx, r.height * sy);
+      ctx.restore();
+    }
+    if (waterLayer) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = .42;
+      ctx.drawImage(waterLayer, 0, 0, mask.width, mask.height);
+      ctx.restore();
+    }
     this.bump = mask;
     this.heightMask = sheet(1024,640);
     const mc = this.heightMask.getContext('2d')!, water = mc.createImageData(1024,640);

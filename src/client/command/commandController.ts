@@ -12,7 +12,7 @@ import type {
 import { CANISTER, MUSKET, gunRange } from '../../sim/combat';
 import type { Footprint, UnitView } from '../../sim/formationSnapshot';
 import type { Command } from '../../sim/commands';
-import type { Company, Faction, Formation } from '../../sim/arenaTypes';
+import type { AmmoMode, CommanderOrderId, Company, Faction, Formation } from '../../sim/arenaTypes';
 import type { SimWorld } from '../../sim/world';
 import { FONT_UI } from '../ui/fonts';
 import { unitTypes } from '../../sim/units/unitTypes';
@@ -24,6 +24,7 @@ import {
     type CommandFeedbackListener,
     type CommandSelectionState,
     type CommandStateListener,
+    type CommanderOrderSnapshot,
     type SandboxGroundActionEvent,
     type SandboxGroundActionListener,
     type SandboxPlacementTool,
@@ -122,6 +123,8 @@ export class CommandController implements CommandBridge {
 
     private paths = new Map<string, ActiveOrderPath>();
     private pendingFiring = new Map<string, boolean>();
+    private pendingFireMode = new Map<string, string>();
+    private pendingAmmoMode = new Map<string, AmmoMode>();
     private lastSimTick = -1;
     private groupTap = { id: -1, time: 0 };
     private edge = { x: 0, y: 0 };
@@ -400,6 +403,49 @@ export class CommandController implements CommandBridge {
         return this.active;
     }
 
+    getCommanderOrderSnapshot(): CommanderOrderSnapshot | null {
+        const world = this.getWorld?.() ?? this.worldRef;
+        if (!world) return null;
+        const side = this.state.activeSide;
+        return {
+            tick: world.tick,
+            faction: side,
+            orders: world.commanderOrders[side],
+            broken: world.broken[side],
+            ended: world.ended || world.winner !== null,
+            canIssue: this.active && !this.state.sandboxEditing && this.state.controllableSides.includes(side),
+        };
+    }
+
+    issueCommanderOrder(orderId: CommanderOrderId): boolean {
+        const world = this.getWorld?.() ?? this.worldRef;
+        if (!world || !this.active || this.state.sandboxEditing) return false;
+        const side = this.state.activeSide;
+        if (!this.state.controllableSides.includes(side)) {
+            this.emitFeedback({ ok: false, action: orderId, message: '当前仅观战模式，无法发动统帅敕令', tick: world.tick });
+            return false;
+        }
+        const res = world.issueCommanderOrder(side, orderId);
+        if (!res.ok) {
+            this.emitFeedback({ ok: false, action: orderId, message: res.reason ?? '敕令尚未就绪', tick: world.tick });
+            return false;
+        }
+        const voiceMap: Record<CommanderOrderId, string> = {
+            rally_cry: '帝国鹰旗，重整军心',
+            grand_charge: '全军总攻，刺刀冲锋',
+            grand_battery: '大炮兵集群，集中轰击',
+        };
+        const msgMap: Record<CommanderOrderId, string> = {
+            rally_cry: '已发动【帝国鹰旗 · 重整军心】！范围友军重整入列、士气大振',
+            grand_charge: '已发动【全军总攻 · 刺刀冲锋鼓点】！步骑提速 +20%，白刃威力 +25%',
+            grand_battery: '已发动【大炮兵集群 · 集中轰击】！炮兵装填缩减 35%，散布缩小 20%',
+        };
+        this.speak(voiceMap[orderId]);
+        this.emitFeedback({ ok: true, action: orderId, message: msgMap[orderId], tick: world.tick });
+        this.emitState();
+        return true;
+    }
+
     private isInteractive(): boolean {
         return this.active || this.state.sandboxEditing;
     }
@@ -495,8 +541,42 @@ export class CommandController implements CommandBridge {
             return anySuccess;
         }
 
+        if (actionId === 'ammoAuto' || actionId === 'ammoRound' || actionId === 'ammoScatter' || actionId === 'ammoShell') {
+            const ammoMap: Record<'ammoAuto' | 'ammoRound' | 'ammoScatter' | 'ammoShell', AmmoMode> = {
+                ammoAuto: 'auto',
+                ammoRound: 'round',
+                ammoScatter: 'scatter',
+                ammoShell: 'shell',
+            };
+            const labelMap: Record<AmmoMode, string> = {
+                auto: '自动选弹',
+                round: '实心铁球弹',
+                scatter: '葡萄霰弹',
+                shell: '爆破榴弹',
+            };
+            const ammoMode = ammoMap[actionId];
+            for (const u of selected) {
+                if (u.kind !== 'field_cannon') continue;
+                if (this.issueOrder(u, { kind: 'ammoMode', ammoMode })) {
+                    this.pendingAmmoMode.set(u.key, ammoMode);
+                    u.ammoMode = ammoMode;
+                    anySuccess = true;
+                }
+            }
+            if (anySuccess) this.speak(`切换${labelMap[ammoMode]}`);
+            this.emitFeedback({
+                ok: anySuccess,
+                action: actionId,
+                message: anySuccess ? `炮兵弹种切换：${labelMap[ammoMode]}` : '需要选中炮兵单位',
+                tick,
+            });
+            if (anySuccess) this.emitState();
+            return anySuccess;
+        }
+
         if (actionId === 'fire' || actionId === 'fireAtWill' || actionId === 'holdFire' || actionId === 'volley' || actionId === 'platoonFire' || actionId === 'rankFire') {
             for (const u of selected) {
+                if (u.maxAmmo <= 0) continue;
                 const currentFiring = this.pendingFiring.get(u.key) ?? u.firing;
                 const mode = actionId === 'fire'
                     ? (currentFiring ? 'holdFire' : 'free')
@@ -510,13 +590,28 @@ export class CommandController implements CommandBridge {
                 if (this.issueOrder(u, { kind: 'fireMode', fireMode: mode })) {
                     const nextFiring = mode !== 'holdFire';
                     this.pendingFiring.set(u.key, nextFiring);
+                    this.pendingFireMode.set(u.key, mode);
                     u.firing = nextFiring;
                     u.fireAtWill = nextFiring;
+                    u.fireMode = mode;
                     anySuccess = true;
                 }
             }
-            const msg = actionId === 'holdFire' ? '全军停火节约弹药' : actionId === 'fire' ? '已切换开火模式' : '已调整射击操典';
-            this.emitFeedback({ ok: anySuccess, action: actionId, message: msg, tick });
+            const msg = actionId === 'holdFire'
+                ? '全军停火节约弹药'
+                : actionId === 'volley'
+                    ? '射击操典：全营齐射'
+                    : actionId === 'platoonFire'
+                        ? '射击操典：排轮射'
+                        : actionId === 'rankFire'
+                            ? '射击操典：列轮射'
+                            : actionId === 'fire'
+                                ? '已切换开火模式'
+                                : '已切换自由射击';
+            if (anySuccess && (actionId === 'volley' || actionId === 'platoonFire')) {
+                this.speak(actionId === 'volley' ? '准备齐射' : '轮番射击');
+            }
+            this.emitFeedback({ ok: anySuccess, action: actionId, message: anySuccess ? msg : '当前所选单位无远程火力', tick });
             if (anySuccess) this.emitState();
             return anySuccess;
         }
@@ -563,6 +658,8 @@ export class CommandController implements CommandBridge {
         if (!active) this.units = [];
         this.paths.clear();
         this.pendingFiring.clear();
+        this.pendingFireMode.clear();
+        this.pendingAmmoMode.clear();
         this.lastSimTick = -1;
         this.edge = { x: 0, y: 0 };
         this.gesture = null;
@@ -586,13 +683,19 @@ export class CommandController implements CommandBridge {
             if (world.tick !== this.lastSimTick) {
                 this.lastSimTick = world.tick;
                 this.pendingFiring.clear();
-            } else if (this.pendingFiring.size > 0) {
+                this.pendingFireMode.clear();
+                this.pendingAmmoMode.clear();
+            } else if (this.pendingFiring.size > 0 || this.pendingFireMode.size > 0 || this.pendingAmmoMode.size > 0) {
                 for (const u of this.units) {
                     const pending = this.pendingFiring.get(u.key);
                     if (pending !== undefined) {
                         u.firing = pending;
                         u.fireAtWill = pending;
                     }
+                    const pf = this.pendingFireMode.get(u.key);
+                    if (pf !== undefined) u.fireMode = pf;
+                    const pa = this.pendingAmmoMode.get(u.key);
+                    if (pa !== undefined) u.ammoMode = pa;
                 }
             }
         }
@@ -1781,12 +1884,22 @@ export class CommandController implements CommandBridge {
             return;
         }
 
+        if (e.altKey && e.code === 'Digit0') {
+            this.executeAction('ammoAuto');
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            return;
+        }
+
         const digit = /^Digit([1-9])$/.exec(e.code);
         if (digit) {
             const i = Number(digit[1]);
             if (e.altKey && i >= 1 && i <= 6) {
                 const action = i <= 4 ? QUICK_FORMATIONS[i - 1] : i === 5 ? 'diamond' : 'wedge';
                 this.executeAction(action);
+            } else if (e.altKey && i >= 7 && i <= 9) {
+                const ammoAction: CommandActionId = i === 7 ? 'ammoRound' : i === 8 ? 'ammoScatter' : 'ammoShell';
+                this.executeAction(ammoAction);
             } else if (e.ctrlKey || e.metaKey) {
                 this.assignGroup(i);
             } else {
@@ -1820,11 +1933,26 @@ export class CommandController implements CommandBridge {
             return;
         }
 
+        const commanderOrderMap: Record<string, CommanderOrderId> = {
+            KeyZ: 'rally_cry',
+            KeyX: 'grand_charge',
+            KeyG: 'grand_battery',
+        };
+        const orderId = commanderOrderMap[e.code];
+        if (orderId && !e.ctrlKey && !e.metaKey && !e.altKey && this.active && !this.state.sandboxEditing) {
+            this.issueCommanderOrder(orderId);
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            return;
+        }
+
         const actionMap: Record<string, CommandActionId> = {
             KeyH: 'halt',
             KeyR: 'run',
             KeyC: 'charge',
             KeyF: 'fire',
+            KeyV: 'volley',
+            KeyB: 'platoonFire',
             KeyL: 'toggleLimber',
             Backspace: 'withdraw',
         };

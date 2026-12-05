@@ -4,12 +4,21 @@ import {BOARD_W, BOARD_D, type Atlas} from './campaignMap3dTerrain';
 import {createMapSurface} from './campaignMap3dTextures';
 import {campaignPieces} from './campaignMap3dPieces';
 import {imperialTable} from './campaignMap3dTable';
+import {LiveTheater3dLayer} from './liveTheater3d';
+import type {LiveTheaterEngine} from './liveTheater';
 import type {CampaignProgress} from './campaignState';
 
 const clamp=T.MathUtils.clamp,rad=T.MathUtils.degToRad;
 const NEAR=11.5,FAR=172;
 type Pose={x:number;z:number;distance:number;pitch:number;yaw:number};
-export type MapControls={hover:(id:string|null)=>void;select:(id:string)=>void;overlay:(scene:WarTable)=>void};
+export type MapControls={
+  hover:(id:string|null)=>void;
+  select:(id:string)=>void;
+  overlay:(scene:WarTable)=>void;
+  tick?:(scene:WarTable,dt:number,t:number)=>void;
+  selectArmy?:(armyId:string)=>void;
+  selectBattle?:(battleId:string)=>void;
+};
 
 function gradePrint(root: T.Object3D) {
   const seen = new Set<T.Material>();
@@ -58,6 +67,7 @@ export class WarTable {
   private readonly camera=new T.PerspectiveCamera(38,1,.12,650);
   private surface!:ReturnType<typeof createMapSurface>;
   private units!:ReturnType<typeof campaignPieces>;
+  private liveLayer:LiveTheater3dLayer|null=null;
   private candles!:(t:number)=>void;
   private sun!:T.DirectionalLight;
   private observer?:ResizeObserver;
@@ -112,6 +122,8 @@ export class WarTable {
       this.units=campaignPieces(atlas,progress);
       if(victory)this.units.stamp(victory.id);
       scene.add(this.units.root);
+      this.liveLayer=new LiveTheater3dLayer(atlas,this.units.anchors);
+      scene.add(this.liveLayer.root);
       gradePrint(scene);
       this.resize();
       this.observer=new ResizeObserver(()=>this.resize());
@@ -161,6 +173,29 @@ export class WarTable {
     const shift=dossier ? Math.min(width*.55,this.width*.31)/this.height*2*NEAR*Math.tan(rad(this.lens(NEAR))/2) : 0;
     Object.assign(this.goal,{x:p.x+Math.cos(this.goal.yaw)*shift,z:p.z-Math.sin(this.goal.yaw)*shift,distance:NEAR,pitch:50});
     this.damping=6;if(snap)this.pose={...this.goal};this.updateCamera();
+  }
+  focusGeo(lon:number,lat:number,distance=13.4,snap=false){
+    const [x,z]=this.atlas.terrain.geo(lon,lat);
+    Object.assign(this.goal,{x,z,distance:clamp(distance,NEAR,FAR),pitch:52});
+    this.damping=5.6;if(snap)this.pose={...this.goal};this.updateCamera();
+  }
+  setLiveVisible(visible:boolean){
+    this.liveLayer?.setVisible(visible);
+  }
+  syncLiveTheater(engine:LiveTheaterEngine,selectedArmyId:string|null,t:number,dt:number){
+    this.liveLayer?.sync(engine,selectedArmyId,t,dt,this.pose.yaw);
+  }
+  armyPosition(armyId:string){
+    const p=this.liveLayer?.getArmyWorldPos(armyId);
+    return p?this.project(p.x,p.y+.36,p.z):null;
+  }
+  battlePosition(battleId:string){
+    const p=this.liveLayer?.getBattleWorldPos(battleId);
+    return p?this.project(p.x,p.y+.32,p.z):null;
+  }
+  projectGeo(lon:number,lat:number,yOffset=.28){
+    const [x,z]=this.atlas.terrain.geo(lon,lat);
+    return this.project(x,this.atlas.terrain.terrainHeightAtXZ(x,z)+yOffset,z);
   }
   north(){
     this.goal.yaw-=Math.atan2(Math.sin(this.goal.yaw),Math.cos(this.goal.yaw));
@@ -221,6 +256,20 @@ export class WarTable {
     while(obj&&!obj.userData.nodeId)obj=obj.parent;
     return obj?.userData.nodeId as string|undefined;
   }
+  private pickLive(x:number,y:number):{battleId?:string;armyId?:string}|null{
+    if(!this.liveLayer||!this.liveLayer.root.visible||!this.liveLayer.rayTargets.length)return null;
+    this.aim(x,y);
+    const hits=this.ray.intersectObjects(this.liveLayer.rayTargets,true);
+    for(const hit of hits){
+      let obj:T.Object3D|null=hit.object;
+      while(obj){
+        if(obj.userData.battleId)return {battleId:obj.userData.battleId as string};
+        if(obj.userData.armyId)return {armyId:obj.userData.armyId as string};
+        obj=obj.parent;
+      }
+    }
+    return null;
+  }
   zoomBy(factor:number,x=this.width/2,y=this.height/2){
     const anchor=this.groundAt(x,y);
     const prev=this.goal.distance,next=clamp(prev/factor,NEAR,FAR);
@@ -241,7 +290,7 @@ export class WarTable {
       e.preventDefault();const p=loc(e);this.zoomBy(Math.exp(-clamp(e.deltaY,-320,320)*.0019),p.x,p.y);
     },{...options,passive:false});
     el.addEventListener('pointerdown',e=>{
-      if((e.target as Element).closest('#cm-area'))return;
+      if((e.target as Element).closest('#cm-area,[data-army-id],[data-battle-id],[data-node-info]'))return;
       const p=loc(e);this.pointers.set(e.pointerId,p);
       if(this.pointers.size===1)this.press={...p,rotate:e.button===2||e.button===1||e.shiftKey,drag:false};
       else if(this.press)this.press.drag=true;
@@ -276,7 +325,12 @@ export class WarTable {
       this.pointers.delete(e.pointerId);if(this.pointers.size)return;
       this.press=null;el.classList.remove('dragging');
       if(e.type!=='pointerup'||!press||press.drag||press.rotate)return;
-      const id=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId??this.pick(p.x,p.y);
+      const topEl=document.elementFromPoint(e.clientX,e.clientY);
+      if(topEl?.closest('[data-army-id],[data-battle-id],[data-node-info]'))return;
+      const liveHit=this.pickLive(p.x,p.y);
+      if(liveHit?.battleId){this.controls.selectBattle?.(liveHit.battleId);return;}
+      if(liveHit?.armyId){this.controls.selectArmy?.(liveHit.armyId);return;}
+      const id=topEl?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId??this.pick(p.x,p.y);
       const t=performance.now(),last=this.lastTap;
       clearTimeout(this.clickTimer);
       if(last && t-last.t<340 && Math.hypot(last.x-p.x,last.y-p.y)<12){
@@ -301,6 +355,7 @@ export class WarTable {
     this.surface.updateProgress(next,stamp,fraction);
     this.units.root.removeFromParent();disposeMeshes(this.units.root);
     this.units=campaignPieces(this.atlas,next);gradePrint(this.units.root);this.scene.add(this.units.root);
+    this.liveLayer?.setAnchors(this.units.anchors);
     if(stamp)this.units.stamp(stamp,fraction);
     this.shadowX=Infinity;
   }
@@ -311,6 +366,7 @@ export class WarTable {
     this.updateCamera();
     const p=this.pose,t=now/1000;
     this.candles(t);this.units.tick(t,dt,p.yaw,this.hovered);this.surface.tick(t,dt,p.distance);
+    this.controls.tick?.(this,dt,t);
     const close=p.distance<39,size=close?Math.max(4,p.distance*.6):125;
     const x=close?p.x:0,z=close?p.z:0;
     if(Math.abs(x-this.shadowX)+Math.abs(z-this.shadowZ)>.2||Math.abs(size-this.shadowDistance)>.22||t-this.lastShadow>(close?.2:2.5)){
@@ -328,6 +384,7 @@ export class WarTable {
   dispose(){
     cancelAnimationFrame(this.rafId);clearTimeout(this.clickTimer);
     this.observer?.disconnect();this.events.abort();this.pointers.clear();
+    this.liveLayer?.dispose();this.liveLayer=null;
     if(this.scene)disposeMeshes(this.scene,this.surface?.extraTextures);
     if(this.renderer){
       this.renderer.renderLists.dispose();this.renderer.dispose();

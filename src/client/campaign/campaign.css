@@ -769,6 +769,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+.plaque-medals {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  color: #7D5923;
+  border-left: 1px solid rgba(107, 86, 64, 0.45);
+  padding-left: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .campaign-top-actions {
   pointer-events: auto;
   display: flex;
@@ -986,6 +997,42 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dossier-head-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dossier-medal-badge {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  letter-spacing: 0.04em;
+  border: 1px solid currentColor;
+  background: rgba(239, 228, 204, 0.78);
+}
+
+.dossier-medal-badge.rank-3 {
+  color: #7C5518;
+  border-color: #B69557;
+  background: rgba(214, 180, 108, 0.22);
+}
+
+.dossier-medal-badge.rank-2 {
+  color: #41556A;
+  border-color: #73889E;
+  background: rgba(115, 136, 158, 0.14);
+}
+
+.dossier-medal-badge.rank-1 {
+  color: #544B41;
+  border-color: #827668;
+  background: rgba(130, 118, 104, 0.12);
 }
 
 .dossier-chapter-tag {
@@ -1194,9 +1241,76 @@
   color: var(--wax-red);
 }
 
+/* 军团老兵加成徽章区 */
+.dossier-veterans {
+  padding: 8px 10px;
+  background: rgba(217, 201, 166, 0.42);
+  border: 1px solid rgba(107, 86, 64, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dossier-veterans-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--ink-faded);
+}
+
+.dossier-veterans-head strong {
+  color: #6B4D1C;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dossier-veteran-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dossier-veteran-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: rgba(239, 228, 204, 0.92);
+  border: 1px solid var(--empire-brass);
+  border-left: 3px solid var(--empire-blue);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
+.dossier-veteran-badge b {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dossier-veteran-badge small {
+  color: var(--empire-blue);
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.dossier-veteran-empty,
+.dossier-veteran-next {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  color: var(--ink-faded);
+  line-height: 1.45;
+}
+
 /* 军令简报正文（严格使用朱雀仿宋 15.5px / 1.7 行高） */
 .dossier-brief-box {
-  padding: 10px 12px;
+  padding: 11px 13px 15px;
+  margin-bottom: 12px;
   background: rgba(239, 228, 204, 0.72);
   border-left: 3px solid var(--empire-brass);
 }
@@ -1261,26 +1375,34 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 10px;
   padding: 9px 18px;
-  background: var(--wax-red);
-  color: var(--paper);
-  border: 1.5px solid var(--ink);
+  background: #6D1B17;
+  color: #F6ECD6;
+  border: 1.5px solid #2A1912;
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 16px;
   letter-spacing: 0.12em;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(59, 42, 30, 0.35);
+  box-shadow: 0 4px 12px rgba(59, 42, 30, 0.36), inset 0 0 0 1px rgba(214, 180, 114, 0.52);
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .dossier-btn-launch:hover {
-  background: #671714;
+  background: #7E1F1B;
+  box-shadow: 0 5px 14px rgba(59, 42, 30, 0.44), inset 0 0 0 1px rgba(235, 204, 140, 0.78);
 }
 
 .dossier-btn-launch img {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #F5E8CE 0%, #DFCA9F 74%, #C5A162 100%);
+  border: 1px solid #DFBD7A;
+  box-shadow: 0 1px 4px rgba(20, 10, 8, 0.55);
+  filter: contrast(1.08) saturate(1.12);
 }
 
 /* ── 响应式：1366×768 与 844×390 横屏移动端 ── */
@@ -1404,143 +1526,286 @@
   }
 }
 
-/* ── 旧日日蚀 · 未开启满屏红字彩蛋 ── */
-.eldritch-tease-overlay {
+/* ── 旧日日蚀 · 圣但尼地下圣室封缄密令确认卷宗 ── */
+.eldritch-seal-overlay {
   position: fixed;
   inset: 0;
   z-index: 95;
-  background: radial-gradient(circle at 50% 50%, rgba(28, 8, 8, 0.86) 0%, rgba(16, 4, 5, 0.96) 100%);
-  overflow: hidden;
+  padding: 20px;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(72, 16, 18, 0.36) 0%, rgba(15, 9, 11, 0.90) 64%, rgba(8, 5, 7, 0.96) 100%);
   display: grid;
   place-items: center;
-  animation: eldritchShake 0.42s ease-out;
+  opacity: 0;
+  transition: opacity 0.24s ease;
   user-select: none;
+  overflow-y: auto;
 }
 
-.eldritch-flood-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.eldritch-whisper {
-  position: absolute;
-  font-family: var(--font-display);
-  font-weight: 600;
-  color: #B22222;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-  opacity: 0;
-  transform: rotate(var(--rot, 0deg)) scale(1.25);
-  text-shadow: 0 2px 10px rgba(10, 0, 0, 0.9);
-  animation: eldritchAppear 0.28s ease-out forwards;
-}
-
-.eldritch-whisper.heavy {
-  font-weight: 900;
-  color: #C82824;
-  letter-spacing: 0.14em;
-}
-
-.eldritch-whisper.italic-lat {
-  font-family: var(--font-latin-display);
-  font-style: italic;
-  color: #9E2420;
-}
-
-.eldritch-center-card {
-  position: relative;
-  z-index: 2;
-  width: min(540px, calc(100vw - 36px));
-  padding: 28px 30px 24px;
-  text-align: center;
-  background: rgba(18, 9, 9, 0.94);
-  border: 2px solid #8F201C;
-  box-shadow:
-    0 18px 54px rgba(0, 0, 0, 0.85),
-    inset 0 0 0 4px rgba(18, 9, 9, 0.95),
-    inset 0 0 0 5px rgba(185, 154, 96, 0.42);
-  opacity: 0;
-  transform: scale(0.92);
-  transition: opacity 0.35s ease, transform 0.35s ease;
-}
-
-.eldritch-center-card.visible {
+.eldritch-seal-overlay.open {
   opacity: 1;
-  transform: scale(1);
 }
 
-.eldritch-latin {
+.eldritch-dossier-card {
+  position: relative;
+  width: min(690px, calc(100vw - 32px));
+  padding: 26px 30px 24px;
+  background: linear-gradient(168deg, #1A1214 0%, #130D0F 58%, #100B0C 100%);
+  color: #E8DCC4;
+  border: 1.5px solid #8E6F42;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.86),
+    inset 0 0 0 5px #140E10,
+    inset 0 0 0 6px rgba(154, 42, 38, 0.56);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transform: translateY(10px) scale(0.985);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.eldritch-seal-overlay.open .eldritch-dossier-card {
+  transform: translateY(0) scale(1);
+}
+
+.eldritch-card-corners {
+  position: absolute;
+  inset: 10px;
+  border: 1px solid rgba(182, 149, 87, 0.24);
+  pointer-events: none;
+}
+
+.eldritch-dossier-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(182, 149, 87, 0.34);
+}
+
+.eldritch-seal-wrap {
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.65));
+}
+
+.eldritch-seal-emblem {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.eldritch-head-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.eldritch-archive-code {
   font-family: var(--font-latin-display);
-  font-style: italic;
-  font-size: 13px;
-  letter-spacing: 0.26em;
-  color: #B99A60;
-  margin-bottom: 8px;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: #B69557;
+  margin-bottom: 4px;
 }
 
-.eldritch-headline {
+.eldritch-dossier-title {
   margin: 0;
   font-family: var(--font-display);
-  font-weight: 900;
-  font-size: clamp(34px, 5vw, 52px);
-  letter-spacing: 0.16em;
-  color: #CC2925;
-  text-shadow: 0 3px 16px rgba(126, 31, 27, 0.75);
-  animation: eldritchPulse 1.8s ease-in-out infinite;
+  font-weight: 600;
+  font-size: clamp(22px, 2.5vw, 28px);
+  letter-spacing: 0.08em;
+  color: #EFE4CC;
+  line-height: 1.2;
 }
 
-.eldritch-sub {
-  margin: 14px 0 22px;
+.eldritch-dossier-subtitle {
+  margin: 5px 0 0;
+  font-family: var(--font-latin-text);
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: #C47A74;
+}
+
+.eldritch-proclamation {
+  margin: 0;
+  padding: 11px 14px;
+  background: rgba(126, 31, 27, 0.14);
+  border-left: 3px solid #8E2521;
   font-family: var(--font-text);
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.72;
+  color: #E6DAC2;
+  text-align: justify;
+}
+
+.eldritch-intel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.eldritch-intel-col {
+  padding: 12px 14px;
+  background: rgba(28, 20, 22, 0.72);
+  border: 1px solid rgba(142, 111, 66, 0.34);
+}
+
+.eldritch-intel-col.threat {
+  border-top: 2px solid #962A24;
+}
+
+.eldritch-intel-col.counter {
+  border-top: 2px solid #B69557;
+}
+
+.eldritch-col-head {
+  margin-bottom: 9px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(182, 149, 87, 0.2);
+}
+
+.eldritch-col-latin {
+  display: block;
+  font-family: var(--font-latin-display);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: #A48B62;
+}
+
+.eldritch-col-head h3 {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: #EFE4CC;
 }
 
-.eldritch-dismiss-btn {
-  padding: 10px 24px;
-  background: #EFE4CC;
-  color: #3B2A1E;
-  border: 1.5px solid #B99A60;
+.eldritch-intel-col.threat .eldritch-col-head h3 {
+  color: #D88B83;
+}
+
+.eldritch-intel-col ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.eldritch-intel-col li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.eldritch-intel-col li strong {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #EFE4CC;
+}
+
+.eldritch-intel-col li span {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.5;
+  color: #BEB29B;
+}
+
+.eldritch-dossier-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(182, 149, 87, 0.28);
+}
+
+.eldritch-btn-reseal {
+  padding: 10px 18px;
+  background: transparent;
+  color: #D8CCB4;
+  border: 1px solid rgba(182, 149, 87, 0.55);
   border-radius: 1px;
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 15px;
-  letter-spacing: 0.08em;
+  font-size: 14px;
+  letter-spacing: 0.06em;
   cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
-.eldritch-dismiss-btn:hover {
-  background: #7E1F1B;
-  color: #EFE4CC;
-  border-color: #EFE4CC;
+.eldritch-btn-reseal:hover {
+  background: rgba(182, 149, 87, 0.14);
+  border-color: #D6B472;
 }
 
-@keyframes eldritchAppear {
-  from {
-    opacity: 0;
-    transform: rotate(var(--rot, 0deg)) scale(1.32);
+.eldritch-btn-unseal {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 22px;
+  background: linear-gradient(180deg, #7E201C 0%, #5F1412 100%);
+  color: #F6EBD4;
+  border: 1.5px solid #C9A668;
+  border-radius: 1px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 15.5px;
+  letter-spacing: 0.10em;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(235, 206, 148, 0.32);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.eldritch-btn-unseal:hover:not(:disabled) {
+  background: linear-gradient(180deg, #912621 0%, #6E1815 100%);
+  border-color: #E6C785;
+  transform: translateY(-1px);
+}
+
+.eldritch-btn-unseal:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.eldritch-wax-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #F2D79B 0%, #C48B44 55%, #7E1F1B 100%);
+  border: 1px solid #EFE4CC;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px), (max-height: 520px) {
+  .eldritch-dossier-card {
+    padding: 16px 18px;
+    gap: 10px;
   }
-  to {
-    opacity: var(--op, 0.8);
-    transform: rotate(var(--rot, 0deg)) scale(1);
+  .eldritch-seal-wrap {
+    width: 52px;
+    height: 52px;
   }
-}
-
-@keyframes eldritchShake {
-  0%, 100% { transform: translate3d(0, 0, 0); }
-  15% { transform: translate3d(-7px, 4px, 0); }
-  30% { transform: translate3d(6px, -5px, 0); }
-  45% { transform: translate3d(-5px, -3px, 0); }
-  60% { transform: translate3d(5px, 4px, 0); }
-  75% { transform: translate3d(-3px, 2px, 0); }
-}
-
-@keyframes eldritchPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.78; }
+  .eldritch-intel-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .eldritch-proclamation {
+    font-size: 13.5px;
+    line-height: 1.55;
+    padding: 8px 10px;
+  }
+  .eldritch-dossier-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
 }
 .campaign-screen .campaign-map-switch {
   position: absolute;
@@ -1573,11 +1838,27 @@
   position: static; transform: none; padding: 3px 8px; border: 1px solid #93805d;
   background: #e7dcc5; box-shadow: 0 1px 3px #493a2840;
 }
-.mode-3d .terrain-node[data-status="available"] .node-label,
-.mode-3d .terrain-node[data-status="failed"] .node-label { border-left: 3px solid #7a282d; }
-.mode-3d .terrain-node[data-status="conquered"] .node-label { border-left: 3px solid #4a709c; }
-.mode-3d .terrain-node[data-status="locked"] .node-label { background: #d9ceba; }
+.mode-3d .terrain-node[data-status="available"] .node-label {
+  border-left: 3px solid #C89844;
+  background: #F1E6CE;
+}
+.mode-3d .terrain-node[data-status="failed"] .node-label {
+  border-left: 3px solid #8E2521;
+  background: #EFE0D1;
+}
+.mode-3d .terrain-node[data-status="conquered"] .node-label {
+  border-left: 3px solid #2A5686;
+}
+.mode-3d .terrain-node[data-status="locked"] .node-label {
+  background: #D6CEBF;
+  border-left: 3px solid #6E7276;
+  opacity: .84;
+}
 .mode-3d .terrain-node:hover .node-label { border-color: #6b5034; background: #efe4cc; }
+.mode-3d .map-geo-label.river .geo-cn,
+.mode-3d .map-geo-label.river .geo-lat {
+  text-shadow: 0 1px 3px rgba(239, 228, 204, 0.92), 0 0 6px rgba(239, 228, 204, 0.72);
+}
 .mode-3d .theatre-pin {
   position:absolute; top:0; left:0; pointer-events:auto; cursor:pointer; transition:none;
   padding:4px 10px; background:#3b3026; color:#dfcba1; border:1px solid #b69557;
@@ -1616,4 +1897,1014 @@
   .campaign-screen:has(.campaign-map-switch) .campaign-dossier { top: 49px; }
   .mode-3d .empire-menu-stack { width: min(270px, 70vw); }
   .mode-3d .campaign-menu-layer { padding-top: 52px; }
+}
+
+
+/* ==========================================================================
+   HOI4 × Total War · 实时欧陆大战略战区 HUD 样式
+   严格延续 1815 帝国铜版羊皮纸与黄铜火漆质感
+   ========================================================================== */
+
+.live-theater-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.live-theater-overlay [hidden] {
+  display: none;
+}
+
+/* 城镇标签内的快捷卷宗按钮 */
+.mode-3d .terrain-node .node-label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.mode-3d .terrain-node .node-label-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mode-3d .terrain-node[data-owner="france"] .node-label {
+  border-left: 3px solid #2A5686;
+  background: #ECE6D4;
+}
+
+.mode-3d .terrain-node[data-owner="coalition"] .node-label {
+  border-left: 3px solid #A73830;
+  background: #EFE2D2;
+}
+
+.node-dossier-pin {
+  pointer-events: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink);
+  background: rgba(217, 201, 166, 0.85);
+  border: 1px solid rgba(107, 86, 64, 0.65);
+  cursor: pointer;
+  line-height: 1;
+}
+
+.node-dossier-pin:hover {
+  background: var(--wax-red);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+/* ── 顶部居中大战略实时时钟栏 ── */
+.live-clock-bar {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 12px;
+  background: rgba(239, 228, 204, 0.95);
+  border: 1.5px solid var(--ink);
+  box-shadow:
+    0 5px 16px rgba(24, 16, 10, 0.36),
+    inset 0 0 0 2px var(--paper),
+    inset 0 0 0 3px var(--empire-brass);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.live-clock-bar[hidden] {
+  display: none;
+}
+
+.lt-clock-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-clock-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8B7B65;
+  border: 1px solid var(--ink);
+}
+
+.lt-clock-dot.running {
+  background: #2E6B47;
+  box-shadow: 0 0 0 2px rgba(46, 107, 71, 0.28);
+  animation: ltDotPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ltDotPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.22); opacity: 0.7; }
+}
+
+.lt-front-ratio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(107, 86, 64, 0.42);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-ratio-fr { color: #244F80; }
+.lt-ratio-co { color: #962E28; }
+
+.lt-ratio-track {
+  width: 68px;
+  height: 7px;
+  background: #A7443B;
+  border: 1px solid var(--ink);
+  overflow: hidden;
+}
+
+.lt-ratio-fill {
+  display: block;
+  height: 100%;
+  background: #336094;
+  transition: width 0.35s ease;
+}
+
+.lt-speed-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--ink-faded);
+  background: rgba(217, 201, 166, 0.55);
+}
+
+.lt-speed-btn {
+  min-width: 30px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-speed-btn + .lt-speed-btn {
+  border-left: 1px solid rgba(107, 86, 64, 0.42);
+}
+
+.lt-speed-btn:hover {
+  background: rgba(185, 154, 96, 0.35);
+}
+
+.lt-speed-btn.active {
+  background: var(--ink);
+  color: #F4E9D2;
+}
+
+.lt-reset-btn {
+  padding: 4px 9px;
+  background: rgba(217, 201, 166, 0.72);
+  border: 1px solid var(--ink-faded);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lt-reset-btn:hover {
+  background: var(--wax-red);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+/* ── 玩家主力调度提示条（紧贴时钟栏正下方） ── */
+.live-order-banner {
+  position: absolute;
+  top: 114px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(720px, calc(100vw - 80px));
+  padding: 4px 10px 4px 12px;
+  background: rgba(42, 31, 23, 0.90);
+  color: #EFE4CC;
+  border: 1px solid var(--empire-brass);
+  box-shadow: 0 4px 14px rgba(18, 12, 8, 0.42);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.live-order-banner[hidden] {
+  display: none;
+}
+
+.live-order-banner.is-selected {
+  border-color: #E5C270;
+  box-shadow: 0 4px 16px rgba(18, 12, 8, 0.46), inset 0 0 0 1px rgba(229, 194, 112, 0.32);
+}
+
+.lt-order-emblem {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.lt-order-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lt-order-subbtn {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  background: rgba(239, 228, 204, 0.14);
+  border: 1px solid rgba(185, 154, 96, 0.65);
+  color: #F0DFB8;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lt-order-subbtn:hover {
+  background: rgba(229, 194, 112, 0.28);
+  color: #FFF7E4;
+}
+
+/* ── 地图实时军团悬浮牌（DOM 投影到 3D 棋子上方） ── */
+.live-army-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px 3px 5px;
+  background: rgba(239, 228, 204, 0.94);
+  border: 1.5px solid var(--ink);
+  border-left: 4px solid var(--empire-blue);
+  box-shadow: 0 3px 10px rgba(24, 16, 10, 0.38);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  white-space: nowrap;
+  will-change: transform;
+  transition: box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.live-army-tag.faction-france {
+  border-left-color: #245084;
+}
+
+.live-army-tag.faction-coalition {
+  border-left-color: #A43028;
+}
+
+.live-army-tag.sub-prussia {
+  border-left-color: #2B323D;
+}
+
+.live-army-tag.is-player {
+  background: #F6ECD6;
+  border-color: #B48A3B;
+  border-left: 4px solid #1E497C;
+}
+
+.live-army-tag.is-player.is-selected {
+  border-color: #E5BC5E;
+  box-shadow: 0 0 0 2px rgba(235, 196, 102, 0.55), 0 5px 14px rgba(24, 16, 10, 0.48);
+  z-index: 5;
+}
+
+.live-army-tag.is-fighting {
+  border-color: #B83A2E;
+}
+
+.live-army-tag.is-retreating {
+  opacity: 0.84;
+}
+
+.live-army-tag:hover {
+  z-index: 7;
+  background: #FAF3E2;
+}
+
+.lt-army-crest {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.lt-army-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 72px;
+}
+
+.lt-army-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.1;
+}
+
+.lt-army-top b {
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lt-army-top em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #513D2C;
+}
+
+.lt-army-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  background: rgba(59, 42, 30, 0.22);
+  overflow: hidden;
+}
+
+.lt-army-bar i {
+  display: block;
+  height: 100%;
+  background: #2C5B92;
+}
+
+.live-army-tag.faction-coalition .lt-army-bar i {
+  background: #AA342C;
+}
+
+.live-army-tag.sub-prussia .lt-army-bar i {
+  background: #3B4452;
+}
+
+.lt-army-state {
+  padding: 1px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(59, 42, 30, 0.10);
+  color: var(--ink-faded);
+  border: 1px solid rgba(107, 86, 64, 0.32);
+}
+
+.lt-army-state.state-marching {
+  background: rgba(42, 86, 134, 0.16);
+  color: #214B7A;
+}
+
+.lt-army-state.state-fighting {
+  background: rgba(154, 42, 36, 0.18);
+  color: #8E1F1B;
+  border-color: rgba(154, 42, 36, 0.45);
+}
+
+.lt-army-state.state-retreating {
+  background: rgba(138, 108, 68, 0.2);
+  color: #6E502A;
+}
+
+/* ── HOI4 风格跳动双剑交战气泡 ── */
+.live-battle-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 5px;
+  background: rgba(34, 24, 18, 0.94);
+  border: 1.5px solid #DFBA68;
+  box-shadow:
+    0 6px 18px rgba(14, 9, 6, 0.62),
+    0 0 0 2px rgba(216, 90, 52, 0.32);
+  color: #F5EBD4;
+  white-space: nowrap;
+  will-change: transform;
+  animation: ltBattlePulse 1.75s ease-in-out infinite;
+}
+
+.live-battle-bubble:hover {
+  z-index: 9;
+  border-color: #F7DC94;
+  background: rgba(48, 32, 22, 0.97);
+}
+
+@keyframes ltBattlePulse {
+  0%, 100% {
+    box-shadow: 0 6px 18px rgba(14, 9, 6, 0.62), 0 0 0 2px rgba(216, 90, 52, 0.35);
+  }
+  50% {
+    box-shadow: 0 8px 22px rgba(14, 9, 6, 0.7), 0 0 0 5px rgba(235, 192, 98, 0.45);
+  }
+}
+
+.lt-bubble-ring {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(
+    #3E79BE 0% var(--battle-prog, 50%),
+    #C24036 var(--battle-prog, 50%) 100%
+  );
+  border: 1px solid #DFBA68;
+}
+
+.lt-bubble-core {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #231914;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  line-height: 1;
+  color: #F3D587;
+}
+
+.lt-bubble-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+}
+
+.lt-bubble-men {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-bubble-men .fr { color: #8EC0F5; }
+.lt-bubble-men .co { color: #F08B82; }
+.lt-bubble-men small { color: #B8A98E; font-size: 10px; }
+
+.lt-bubble-cta {
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: #ECCB78;
+  letter-spacing: 0.04em;
+}
+
+/* ── 左下可折叠【实时战地电报卷轴】 ── */
+.live-telegraph-panel {
+  position: absolute;
+  left: 34px;
+  bottom: 72px;
+  z-index: 9;
+  pointer-events: auto;
+  width: 318px;
+  max-width: calc(100vw - 260px);
+  background: rgba(239, 228, 204, 0.94);
+  border: 1.5px solid var(--ink);
+  box-shadow:
+    0 6px 18px rgba(24, 16, 10, 0.34),
+    inset 0 0 0 2px var(--paper),
+    inset 0 0 0 3px rgba(185, 154, 96, 0.72);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+}
+
+.live-telegraph-panel[hidden] {
+  display: none;
+}
+
+.lt-telegraph-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(107, 86, 64, 0.42);
+  background: rgba(217, 201, 166, 0.56);
+}
+
+.live-telegraph-panel.collapsed .lt-telegraph-head {
+  border-bottom: 0;
+}
+
+.lt-telegraph-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lt-telegraph-title strong {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.lt-telegraph-count {
+  padding: 0 5px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-telegraph-toggle {
+  padding: 2px 8px;
+  background: rgba(239, 228, 204, 0.85);
+  border: 1px solid var(--ink-faded);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lt-telegraph-toggle:hover {
+  background: var(--paper-dark);
+}
+
+.lt-telegraph-body {
+  max-height: 196px;
+  overflow-y: auto;
+  padding: 6px 7px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(138, 108, 64, 0.48) transparent;
+}
+
+.live-telegraph-panel.collapsed .lt-telegraph-body {
+  display: none;
+}
+
+.lt-telegraph-item {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  background: rgba(247, 240, 224, 0.78);
+  border: 1px solid rgba(107, 86, 64, 0.34);
+  border-left: 3px solid var(--empire-brass);
+  color: var(--ink);
+  cursor: pointer;
+  font-family: var(--font-ui);
+}
+
+.lt-telegraph-item:hover {
+  background: #FAF3E2;
+  border-color: var(--ink);
+}
+
+.lt-telegraph-item.kind-capture_fr { border-left-color: #245084; }
+.lt-telegraph-item.kind-capture_co,
+.lt-telegraph-item.kind-alert { border-left-color: #9E2A23; background: rgba(244, 229, 219, 0.86); }
+.lt-telegraph-item.kind-battle { border-left-color: #C28A32; }
+.lt-telegraph-item.kind-victory { border-left-color: #2E6B47; background: rgba(232, 242, 230, 0.9); }
+
+.lt-tg-time {
+  font-size: 10.5px;
+  color: var(--ink-faded);
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-tg-text {
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--ink);
+}
+
+.lt-telegraph-empty {
+  padding: 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-faded);
+}
+
+/* ── 《前线实时战局介入令》弹窗 ── */
+.live-battle-modal-backdrop,
+.live-outcome-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(22, 16, 12, 0.62);
+  backdrop-filter: blur(2px);
+}
+
+.live-battle-modal-backdrop[hidden],
+.live-outcome-backdrop[hidden] {
+  display: none;
+}
+
+.live-battle-modal-card {
+  width: min(620px, calc(100vw - 28px));
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  padding: 18px 22px;
+  background: var(--paper);
+  background-image: url('./campaign/art/paper_laid_tile.webp');
+  background-size: 360px 360px;
+  border: 2px solid var(--ink);
+  border-top: 5px solid var(--wax-red);
+  box-shadow:
+    0 20px 52px rgba(14, 9, 6, 0.68),
+    inset 0 0 0 4px var(--paper),
+    inset 0 0 0 5px var(--empire-brass);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.lt-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.lt-modal-latin {
+  display: block;
+  font-family: var(--font-latin-display);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--ink-faded);
+}
+
+.lt-modal-head h2 {
+  margin: 3px 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0.05em;
+}
+
+.lt-modal-close {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--ink-faded);
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.lt-modal-close:hover {
+  background: var(--paper-dark);
+}
+
+.lt-modal-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lt-gauge-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-gauge-labels .fr { color: #214B7A; }
+.lt-gauge-labels .co { color: #962A24; }
+.lt-gauge-labels .mid { color: var(--ink-faded); font-size: 12px; }
+.lt-gauge-labels small { font-weight: 400; color: var(--ink-faded); }
+
+.lt-gauge-track {
+  height: 12px;
+  display: flex;
+  border: 1px solid var(--ink);
+  overflow: hidden;
+  background: #8B7B65;
+}
+
+.lt-gauge-fr {
+  background: linear-gradient(90deg, #1E4470 0%, #3F74B0 100%);
+  transition: width 0.28s ease;
+}
+
+.lt-gauge-co {
+  background: linear-gradient(90deg, #B83D35 0%, #86221C 100%);
+  transition: width 0.28s ease;
+}
+
+.lt-modal-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.lt-modal-col {
+  padding: 10px 11px;
+  background: rgba(217, 201, 166, 0.45);
+  border: 1px solid rgba(107, 86, 64, 0.45);
+}
+
+.lt-modal-col.fr { border-top: 3px solid #2A5686; }
+.lt-modal-col.co { border-top: 3px solid #A43028; }
+
+.lt-modal-col h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.lt-modal-col ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lt-modal-unit {
+  padding: 6px 8px;
+  background: rgba(239, 228, 204, 0.9);
+  border: 1px solid rgba(107, 86, 64, 0.38);
+}
+
+.lt-modal-unit.is-player {
+  border-color: #C49B4B;
+  background: #F8EFDA;
+}
+
+.lt-mu-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-mu-head strong {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.lt-mu-sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ink-faded);
+}
+
+.lt-modal-empty {
+  font-size: 12px;
+  color: var(--ink-faded);
+  padding: 4px 0;
+}
+
+.lt-modal-note {
+  margin: 0;
+  padding: 8px 11px;
+  background: rgba(239, 228, 204, 0.72);
+  border-left: 3px solid var(--empire-brass);
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.lt-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(59, 42, 30, 0.28);
+}
+
+.lt-btn-auto {
+  padding: 10px 14px;
+  background: rgba(239, 228, 204, 0.92);
+  border: 1px solid var(--ink-faded);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lt-btn-auto:hover {
+  background: var(--paper-dark);
+  border-color: var(--ink);
+}
+
+.lt-btn-command {
+  flex: 1;
+  padding: 10px 16px;
+  background: #6D1B17;
+  color: #F6ECD6;
+  border: 1.5px solid #2A1912;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(59, 42, 30, 0.36), inset 0 0 0 1px rgba(214, 180, 114, 0.55);
+}
+
+.lt-btn-command:hover {
+  background: #84221D;
+}
+
+/* ── 战区胜负结局弹窗 ── */
+.live-outcome-card {
+  width: min(500px, calc(100vw - 32px));
+  padding: 24px 26px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow:
+    0 22px 58px rgba(10, 6, 4, 0.72),
+    inset 0 0 0 4px var(--paper),
+    inset 0 0 0 5px var(--empire-brass);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.live-outcome-card.victory { border-top: 5px solid #265486; }
+.live-outcome-card.defeat { border-top: 5px solid #8E201B; }
+
+.lt-outcome-latin {
+  font-family: var(--font-latin-display);
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: var(--ink-faded);
+}
+
+.live-outcome-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 26px;
+  color: var(--ink);
+}
+
+.lt-outcome-desc {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+
+.lt-outcome-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+@media (max-width: 900px), (max-height: 480px) {
+  .live-clock-bar {
+    top: max(46px, calc(env(safe-area-inset-top) + 42px));
+    max-width: calc(100vw - 14px);
+    gap: 5px;
+    padding: 4px 7px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .live-clock-bar::-webkit-scrollbar { display: none; }
+  .lt-clock-readout { font-size: 11.5px; white-space: nowrap; }
+  .lt-ratio-track { width: 38px; }
+  .live-clock-bar button { min-height: 28px; padding: 2px 6px; font-size: 11px; }
+  .live-order-banner {
+    top: max(84px, calc(env(safe-area-inset-top) + 80px));
+    max-width: calc(100vw - 20px);
+    font-size: 11px;
+    padding: 3px 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .live-telegraph-panel {
+    left: max(8px, env(safe-area-inset-left));
+    bottom: max(40px, calc(env(safe-area-inset-bottom) + 34px));
+    width: min(260px, calc(100vw - 110px));
+  }
+  .lt-telegraph-body {
+    max-height: 118px;
+    padding-bottom: 12px;
+  }
+  .live-army-tag {
+    padding: 2px 6px;
+    font-size: 10.5px;
+  }
+  .live-battle-bubble {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .live-battle-modal,
+  .live-outcome-card,
+  .eldritch-seal-card {
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .lt-modal-columns {
+    grid-template-columns: 1fr;
+  }
+  .lt-modal-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .lt-btn-command,
+  .lt-btn-auto {
+    min-height: 42px;
+  }
+}
+
+@media (max-width: 600px) {
+  .campaign-topbar {
+    padding: max(6px, env(safe-area-inset-top)) 8px 4px;
+    gap: 6px;
+  }
+  .campaign-chapter-plaque {
+    padding: 4px 8px;
+  }
+  .campaign-chapter-plaque strong {
+    font-size: 13px;
+  }
+  .campaign-chapter-plaque .plaque-fr {
+    display: none;
+  }
+  .campaign-top-actions {
+    gap: 4px;
+  }
+  .chrome-slip-btn {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  .live-clock-bar {
+    top: max(54px, calc(env(safe-area-inset-top) + 48px));
+  }
+  .live-order-banner {
+    top: max(92px, calc(env(safe-area-inset-top) + 86px));
+  }
+  .live-telegraph-panel {
+    width: min(230px, calc(100vw - 96px));
+  }
 }

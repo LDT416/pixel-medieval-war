@@ -1,4 +1,4 @@
-import type {Battalion, Company, Faction, Formation, Order} from './arenaTypes';
+import type {AmmoMode, Battalion, Company, Faction, Formation, Order} from './arenaTypes';
 import {artillery, mounted} from './units/abilities';
 import {unitTypes} from './units/unitTypes';
 import {setupTicks} from './units/roster';
@@ -11,8 +11,10 @@ import {routePlayerCommandViaCourier} from './ai/commandChain';
 import type {Control} from './scenario';
 
 export {getSelectableUnits} from './formationSnapshot';
-const kinds = ['move','attack','halt','hold','formation','fireMode','charge','retreat','face','limber','unlimber'] as const;
+export type {AmmoMode};
+const kinds = ['move','attack','halt','hold','formation','fireMode','ammoMode','charge','retreat','face','limber','unlimber'] as const;
 const fireModes = ['volley','platoon','rank','free','holdFire'] as const;
+const ammoModes = ['auto','round','scatter','shell'] as const;
 export type CommandKind = typeof kinds[number];
 export type FireMode = typeof fireModes[number];
 export type Controller = 'player' | 'ai';
@@ -28,7 +30,7 @@ export interface Command {
     kind: CommandKind;
     x?: number; y?: number; facing?: number; width?:number; run?:boolean; keepSpacing?:boolean;
     target?: number; targetKind?: UnitKind;
-    formation?: Formation; fireMode?: FireMode;
+    formation?: Formation; fireMode?: FireMode; ammoMode?: AmmoMode;
 }
 
 export type PlayerCommand=Omit<Command,'tick'|'faction'|'source'|'kind'> & {
@@ -63,7 +65,7 @@ export interface UnitIntent {
     run?:boolean;width?:number;
     movement?: 'hold' | 'move' | 'retreat' | 'attack' | 'charge';
     x?: number; y?: number; facing?: number; formation?: Formation;
-    fireMode?: FireMode; limbered?: boolean;
+    fireMode?: FireMode; ammoMode?: AmmoMode; limbered?: boolean;
 }
 const intents = new WeakMap<Unit, UnitIntent>();
 export function commandIntent(unit: Unit): Readonly<UnitIntent> | undefined { return intents.get(unit); }
@@ -118,6 +120,7 @@ export function invalidCommand(w: SimWorld, cmd: Command, due: boolean): string 
     if(cmd.width!==undefined && (!Number.isFinite(cmd.width)||cmd.width<=0))return 'Invalid frontage';
     if (cmd.kind === 'formation' && !cmd.formation) return 'Expected formation';
     if ((cmd.kind === 'fireMode' || cmd.fireMode !== undefined) && !fireModes.includes(cmd.fireMode!)) return 'Unknown fire mode';
+    if ((cmd.kind === 'ammoMode' || cmd.ammoMode !== undefined) && !ammoModes.includes(cmd.ammoMode!)) return 'Unknown ammo mode';
     for (const id of cmd.units) {
         const unit = validId(id) && lookup(w, cmd.unitKind, id);
         if (!unit || unit.faction !== cmd.faction) return 'Unknown unit or incorrect owner';
@@ -125,7 +128,7 @@ export function invalidCommand(w: SimWorld, cmd: Command, due: boolean): string 
         if (!group.length) return 'Unit has routed or been eliminated';
         for (const c of group) {
             if (cmd.formation !== undefined && !unitTypes[c.kind].formation.allowed.includes(cmd.formation)) return 'Formation unavailable';
-            if ((cmd.kind === 'limber' || cmd.kind === 'unlimber') && !artillery(c)) return 'Requires an artillery unit';
+            if ((cmd.kind === 'limber' || cmd.kind === 'unlimber' || cmd.kind === 'ammoMode' || cmd.ammoMode !== undefined) && !artillery(c)) return 'Requires an artillery unit';
             if (cmd.kind==='charge' && c.line===5)return 'Staff cannot charge';
             if (cmd.kind === 'charge' && artillery(c)) return 'Artillery cannot charge';
         }
@@ -148,6 +151,7 @@ function remember(unit: Unit, cmd: Command, x?: number, y?: number) {
     if (cmd.facing !== undefined) state.facing = cmd.facing;
     if (cmd.formation !== undefined) state.formation = cmd.formation;
     if (cmd.fireMode !== undefined) state.fireMode = cmd.fireMode;
+    if (cmd.ammoMode !== undefined) state.ammoMode = cmd.ammoMode;
     if (cmd.kind === 'limber' || cmd.kind === 'unlimber') state.limbered = cmd.kind === 'limber';
     intents.set(unit, state);
 }
@@ -240,6 +244,9 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
         if ((cmd.kind === 'limber' || cmd.kind === 'unlimber') && unit.limbered !== (cmd.kind === 'limber')) {
             unit.limbered = cmd.kind === 'limber'; unit.deployUntil = w.tick + setupTicks(unit);
         }
+        if (cmd.ammoMode !== undefined && artillery(unit)) {
+            unit.ammoMode = cmd.ammoMode;
+        }
         if (cmd.fireMode === 'holdFire') for (const u of unit.members) if (u.fireAt >= w.tick) u.fireAt = -1;
     }
     if (cmd.fireMode && cmd.fireMode !== 'holdFire') unit.fireMode = cmd.fireMode === 'volley' ? 'first' : cmd.fireMode;
@@ -299,7 +306,7 @@ function copyCommand(cmd: Command): ExternalRecord {
     return {
         tick:cmd.tick, faction:cmd.faction, source:cmd.source ?? 'player', unitKind:cmd.unitKind,
         units:[...cmd.units], kind:cmd.kind, width:cmd.width,run:cmd.run,keepSpacing:cmd.keepSpacing, x:cmd.x, y:cmd.y, facing:cmd.facing,
-        target:cmd.target, targetKind:cmd.targetKind, formation:cmd.formation, fireMode:cmd.fireMode
+        target:cmd.target, targetKind:cmd.targetKind, formation:cmd.formation, fireMode:cmd.fireMode, ammoMode:cmd.ammoMode
     };
 }
 

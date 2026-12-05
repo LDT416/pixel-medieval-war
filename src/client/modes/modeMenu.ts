@@ -4,7 +4,7 @@ import { MAP_PRESETS, getMapPresetMeta, type MapPresetMeta } from '../../sim/map
 import { freshScenario, type Scenario } from '../../sim/scenario';
 import { artPath } from '../artLoader';
 import { flagBadge, LAUREL_CREST_SVG, svgIcon, type IconName } from '../ui/icons';
-import { triggerEldritchAwakenTease } from '../campaign/eldritchTease';
+import { openEldritchSealDossier } from '../campaign/eldritchTease';
 
 type Station = { company: number; faction: Faction; name: string; x: number; y: number; facing?: number; width?: number };
 export type Draft = { scenario: Scenario; seed: number };
@@ -18,7 +18,7 @@ const BRIEFING_SCALES = [
 
 function routeBadgeHtml(meta: MapPresetMeta): string {
   if (meta.routeTag === 'Route B 精绘') return '<span class="map-route-badge route-b">精绘</span>';
-  if (meta.routeTag === 'Route A 程序') return '<span class="map-route-badge route-a">异形</span>';
+  if (meta.routeTag === 'Route A 程序') return '<span class="map-route-badge route-a">险要</span>';
   return '<span class="map-route-badge classic">经典</span>';
 }
 
@@ -175,6 +175,7 @@ export class ModeMenu {
     private enterSandbox?: (draft: Draft) => void,
     private loadLastReplay?: () => void,
     private onBackToMap?: () => void,
+    private onStartEldritch?: () => void,
   ) {
     this.screen.className = 'mode-screen';
     this.screen.hidden = true;
@@ -296,7 +297,10 @@ export class ModeMenu {
     });
 
     this.get('eldritch-invasion').onclick = () => {
-      triggerEldritchAwakenTease();
+      openEldritchSealDossier(() => {
+        this.close();
+        this.onStartEldritch?.();
+      });
     };
     const replayBtn = this.screen.querySelector<HTMLButtonElement>('#menu-replay');
     if (replayBtn && this.loadLastReplay) {

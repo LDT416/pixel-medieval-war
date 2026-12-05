@@ -1,6 +1,6 @@
 import { BattleAudio } from './audio';
 import type { BattlePhase, MusicMode } from './marchMusic';
-import type { BattleEvent, Faction } from '../sim/arenaTypes';
+import type { BattleEvent, CommanderOrderId, Faction } from '../sim/arenaTypes';
 import type { SimWorld } from '../sim/world';
 import type { ArenaRenderer3d } from './renderer3d/arenaRenderer3d';
 
@@ -244,6 +244,89 @@ class WarAcousticsLayer {
             this.playRippingVolley(musketCount, mx / musketCount, my / musketCount, ear);
         }
     }
+
+    /** 19 世纪统帅部敕令古典声学：铜管鹰旗号角 / 刺刀冲锋战鼓 / 大炮兵集群雷鸣 */
+    playCommanderFanfare(orderId: CommanderOrderId) {
+        const a = this.ctx;
+        const bus = this.bus;
+        if (!a || !bus || !this.noise || a.state !== 'running') return;
+        const now = a.currentTime;
+
+        const playBrass = (freq: number, start: number, dur: number, gainAmp: number) => {
+            const osc = a.createOscillator();
+            const bp = a.createBiquadFilter();
+            const g = a.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, start);
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(freq * 2.1, start);
+            bp.Q.value = 1.6;
+            g.gain.setValueAtTime(0.001, start);
+            g.gain.linearRampToValueAtTime(gainAmp, start + 0.045);
+            g.gain.setValueAtTime(gainAmp * 0.85, start + dur * 0.72);
+            g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+            osc.connect(bp);
+            bp.connect(g);
+            g.connect(bus);
+            osc.onended = () => { osc.disconnect(); bp.disconnect(); g.disconnect(); };
+            osc.start(start);
+            osc.stop(start + dur + 0.02);
+        };
+
+        const playSnare = (start: number, amp: number) => {
+            const src = a.createBufferSource();
+            src.buffer = this.noise!;
+            const bp = a.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(1350, start);
+            bp.Q.value = 1.2;
+            const g = a.createGain();
+            g.gain.setValueAtTime(amp, start);
+            g.gain.exponentialRampToValueAtTime(0.001, start + 0.09);
+            src.connect(bp);
+            bp.connect(g);
+            g.connect(bus);
+            src.onended = () => { src.disconnect(); bp.disconnect(); g.disconnect(); };
+            src.start(start);
+            src.stop(start + 0.1);
+        };
+
+        if (orderId === 'rally_cry') {
+            // 帝国鹰旗五度-八度辉煌军号
+            const notes: [number, number, number][] = [
+                [392.0, 0.00, 0.16],
+                [523.25, 0.15, 0.18],
+                [659.25, 0.32, 0.22],
+                [783.99, 0.54, 0.58],
+            ];
+            for (const [f, dt, dur] of notes) playBrass(f, now + dt, dur, 0.24);
+        } else if (orderId === 'grand_charge') {
+            // 拿破仑“冲锋步（Pas de Charge）”急促军鼓滚奏 + 冲锋铜号
+            for (let i = 0; i < 10; i++) {
+                const dt = i * (i < 6 ? 0.095 : 0.068);
+                playSnare(now + dt, i % 2 === 0 ? 0.26 : 0.17);
+            }
+            playBrass(440.0, now + 0.18, 0.18, 0.22);
+            playBrass(587.33, now + 0.36, 0.22, 0.24);
+            playBrass(880.0, now + 0.58, 0.54, 0.26);
+        } else {
+            // 大炮兵集群：号哨 + 双重远山炮雷滚响
+            playBrass(349.23, now, 0.22, 0.20);
+            playBrass(523.25, now + 0.20, 0.34, 0.22);
+            const sub = a.createOscillator();
+            const sg = a.createGain();
+            sub.type = 'sine';
+            sub.frequency.setValueAtTime(92, now + 0.24);
+            sub.frequency.exponentialRampToValueAtTime(26, now + 0.92);
+            sg.gain.setValueAtTime(0.42, now + 0.24);
+            sg.gain.exponentialRampToValueAtTime(0.001, now + 0.94);
+            sub.connect(sg);
+            sg.connect(bus);
+            sub.onended = () => { sub.disconnect(); sg.disconnect(); };
+            sub.start(now + 0.24);
+            sub.stop(now + 0.96);
+        }
+    }
 }
 
 export class BattleSound {
@@ -362,6 +445,16 @@ export class BattleSound {
         });
     }
 
+    playCommanderFanfare(orderId: CommanderOrderId) {
+        if (this.audio.muted) return;
+        if (!this.unlocked && typeof AudioContext !== 'undefined') {
+            this.audio.unlock();
+            this.acoustics.unlock(this.audio.muted);
+            this.unlocked = true;
+        }
+        this.acoustics.playCommanderFanfare(orderId);
+    }
+
     onBattleStart(betSide: Faction | -1) {
         if (!this.unlocked && !this.audio.muted && typeof AudioContext !== 'undefined') {
             this.audio.unlock();
@@ -413,6 +506,18 @@ export class BattleSound {
         let winner: Faction | null = null;
         if (world) {
             winner = world.winner;
+            if (world.hasEldritch && this.audio.march.mode !== 'off') {
+                if (this.trackBadge.dataset.eldritch !== '1') {
+                    this.trackBadge.dataset.eldritch = '1';
+                    this.trackBadge.textContent = '♪ 渊·圣但尼血月哀歌';
+                    this.trackBadge.className = 'music-track f0';
+                    this.trackBadge.title = 'Saint-Denis 地下圣室暗黑低频防线曲';
+                }
+            } else if (this.trackBadge.dataset.eldritch === '1') {
+                this.trackBadge.dataset.eldritch = '0';
+                const t = this.audio.march.currentTrack;
+                this.trackBadge.textContent = this.audio.march.mode === 'off' ? '已静音' : `♪ ${t.faction ? '联' : '法'}·${t.title}`;
+            }
             if (winner !== null) phase = 'victory';
             else if (world.tick < world.deployEnd) phase = 'march';
             else if (world.companies.some(c => c.alive && (c.order === 'charge' || c.assaultStage === 'rush' || c.assaultStage === 'melee')))

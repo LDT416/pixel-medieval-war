@@ -357,7 +357,8 @@ body.sandbox-editing #hud .headline {
   position: absolute;
   top: 92px;
   left: 14px;
-  width: min(336px, 42vw);
+  width: 340px;
+  max-width: 90vw;
   max-height: min(260px, 34vh);
   display: flex;
   flex-direction: column;
@@ -412,8 +413,10 @@ body.sandbox-editing #hud .headline {
 
 .ticker li {
   font-size: 11.5px;
-  line-height: 1.38;
-  padding: 4px 8px;
+  line-height: 1.45;
+  white-space: normal;
+  word-break: break-word;
+  padding: 5px 8px;
   background: rgba(14, 21, 20, 0.72);
   border-left: 3px solid var(--brass);
   border-radius: 2px;
@@ -811,18 +814,172 @@ body.intel-open .unit-dock-root {
   z-index: var(--z-dock);
 }
 
-/* 居中浮现式 SVG 快捷命令栏（位于兵牌栏正上方，留出 10px 呼吸隙） */
-.cmd-palette {
+/* 居中浮现式指挥栈：Toast + 统帅敕令栏 + 快捷战术命令栏（位于兵牌栏正上方，零重叠） */
+.cmd-hud-stack {
   position: absolute;
   left: 50%;
-  bottom: 132px;
+  bottom: 120px;
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  max-width: calc(100vw - 490px);
+  z-index: var(--z-dock);
+}
+
+/* 统帅敕令栏（复古黄铜圆徽，随时可发动） */
+.commander-orders-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-color: rgba(212, 179, 110, 0.52);
+  background: linear-gradient(180deg, rgba(24, 34, 32, 0.94), rgba(14, 21, 20, 0.96));
+}
+
+.co-bar-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--brass-bright);
+  letter-spacing: 0.14em;
+  writing-mode: vertical-rl;
+  padding-right: 4px;
+  border-right: 1px solid var(--brass-border-soft);
+  user-select: none;
+}
+
+.co-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(191, 160, 101, 0.36);
+  background: rgba(20, 29, 27, 0.88);
+  color: var(--ink-text);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease, background 0.16s ease;
+}
+
+.co-btn:hover:not(:disabled) {
+  border-color: var(--brass-bright);
+  background: rgba(45, 58, 52, 0.96);
+  color: var(--ink-bright);
+  transform: translateY(-1px);
+  box-shadow: 0 0 12px rgba(236, 209, 148, 0.25);
+}
+
+.co-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+
+.co-btn.is-active {
+  border-color: #f6dc93;
+  background: linear-gradient(180deg, rgba(196, 156, 78, 0.36), rgba(114, 84, 34, 0.36));
+  color: #fff3cf;
+  box-shadow: 0 0 14px rgba(246, 220, 147, 0.45), inset 0 0 8px rgba(246, 220, 147, 0.25);
+}
+
+.co-medallion {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--brass);
+  background: radial-gradient(circle at 35% 28%, rgba(226, 193, 126, 0.32), rgba(20, 28, 26, 0.96) 72%);
+  color: var(--brass-bright);
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 3px rgba(255, 240, 195, 0.24), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.co-btn.is-active .co-medallion {
+  border-color: #ffe7a1;
+  color: #fff3cf;
+  box-shadow: 0 0 10px rgba(255, 231, 161, 0.55), inset 0 0 6px rgba(255, 231, 161, 0.35);
+}
+
+.co-medallion .ui-ico {
+  width: 18px;
+  height: 18px;
+  position: relative;
+  z-index: 1;
+}
+
+.co-cd-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: rgba(8, 12, 12, 0.76);
+  z-index: 2;
+  transition: height 0.25s linear;
+}
+
+.co-cd-text,
+.co-active-text {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+.co-cd-text {
+  color: #e6dcc4;
+}
+
+.co-active-text {
+  color: #ffe99e;
+  background: rgba(34, 24, 8, 0.48);
+}
+
+.co-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1;
+}
+
+.co-label {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.co-hotkey {
+  font-family: inherit;
+  font-size: 9px;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(12, 18, 17, 0.8);
+  border: 1px solid rgba(191, 160, 101, 0.28);
+  color: var(--brass);
+}
+
+/* 居中浮现式 SVG 快捷命令栏 */
+.cmd-palette {
+  position: relative;
   pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 3px;
   padding: 5px 8px;
-  max-width: calc(100vw - 560px);
+  max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -839,7 +996,7 @@ body.intel-open .unit-dock-root {
 
 .cmd-divider {
   width: 1px;
-  height: 32px;
+  height: 34px;
   background: var(--brass-border-soft);
   margin: 0 4px;
   flex-shrink: 0;
@@ -850,11 +1007,11 @@ body.intel-open .unit-dock-root {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 3px;
   min-width: 54px;
-  height: 50px;
-  padding: 9px 7px 5px;
+  height: 54px;
+  padding: 13px 6px 5px;
   border: 1px solid rgba(191, 160, 101, 0.24);
   border-radius: var(--radius-sm);
   background: rgba(24, 34, 32, 0.88);
@@ -872,23 +1029,29 @@ body.intel-open .unit-dock-root {
 .cmd-btn .ui-ico {
   width: 18px;
   height: 18px;
+  flex-shrink: 0;
 }
 
 .cmd-btn .cmd-label {
   font-size: 10px;
-  line-height: 1;
+  line-height: 1.1;
   white-space: nowrap;
+  text-align: center;
 }
 
 .cmd-btn .cmd-hotkey {
   position: absolute;
-  right: 3px;
+  right: 2px;
   top: 2px;
-  font-size: 8.5px;
+  font-size: 9px;
   line-height: 1;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(12, 18, 17, 0.72);
   color: var(--ink-muted);
-  opacity: 0.72;
+  opacity: 0.78;
   letter-spacing: -0.02em;
+  pointer-events: none;
 }
 
 .cmd-btn[aria-pressed="true"],
@@ -993,6 +1156,102 @@ body.intel-open .unit-dock-root {
   color: #ffc2bc;
 }
 
+/* 通条装弹进度条 + 战术状态词条徽章 */
+.ud-reload-wrap {
+  margin-top: 7px;
+  padding: 5px 7px;
+  border-radius: var(--radius-sm);
+  background: rgba(12, 18, 17, 0.72);
+  border: 1px solid rgba(191, 160, 101, 0.22);
+}
+
+.ud-reload-wrap.is-ready {
+  border-color: rgba(132, 198, 128, 0.55);
+  background: rgba(24, 42, 32, 0.72);
+}
+
+.ud-reload-wrap.is-empty {
+  border-color: rgba(226, 100, 90, 0.55);
+}
+
+.ud-reload-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  margin-bottom: 4px;
+  color: var(--ink-muted);
+}
+
+.ud-reload-head b {
+  color: var(--brass-bright);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ud-reload-wrap.is-ready .ud-reload-head b {
+  color: #9be795;
+}
+
+.ud-reload-wrap.is-empty .ud-reload-head b {
+  color: #ff9c92;
+}
+
+.ud-reload-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.ud-reload-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b8914b, #f1d287);
+  transition: width 0.14s linear;
+}
+
+.ud-reload-wrap.is-ready .ud-reload-bar i {
+  background: linear-gradient(90deg, #5eb86c, #b9f5a8);
+  box-shadow: 0 0 8px rgba(155, 231, 149, 0.45);
+}
+
+.ud-tactical-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.ud-tag {
+  padding: 1.5px 6px;
+  border-radius: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  border: 1px solid transparent;
+}
+
+.ud-tag.tone-good {
+  color: #c8f5be;
+  background: rgba(48, 108, 66, 0.34);
+  border-color: rgba(114, 198, 130, 0.48);
+}
+
+.ud-tag.tone-warn {
+  color: #ffe3a3;
+  background: rgba(158, 114, 34, 0.32);
+  border-color: rgba(232, 184, 92, 0.52);
+}
+
+.ud-tag.tone-bad {
+  color: #ffc2bc;
+  background: rgba(168, 52, 48, 0.34);
+  border-color: rgba(230, 96, 86, 0.62);
+}
+
 .ud-detail-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1084,6 +1343,49 @@ body.intel-open .unit-dock-root {
 .ud-side-switch:disabled {
   opacity: 0.85;
   cursor: default;
+}
+
+/* 底部兵牌分类筛选微按钮（全 / 步 / 骑 / 炮 / 将） */
+.ud-filter-strip {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  height: 94px;
+  flex-shrink: 0;
+}
+
+.ud-filter-btn {
+  width: 24px;
+  height: 17px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  border: 1px solid rgba(191, 160, 101, 0.28);
+  background: rgba(20, 29, 27, 0.9);
+  color: var(--ink-muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ud-filter-btn:hover {
+  border-color: var(--brass);
+  color: var(--ink-bright);
+  background: rgba(45, 59, 54, 0.95);
+}
+
+.ud-filter-btn[aria-pressed="true"] {
+  border-color: var(--brass-bright);
+  background: linear-gradient(180deg, rgba(212, 179, 110, 0.38), rgba(138, 107, 52, 0.36));
+  color: var(--brass-bright);
+  box-shadow: 0 0 6px rgba(236, 209, 148, 0.24);
+}
+
+.ud-filter-btn.is-empty {
+  opacity: 0.42;
 }
 
 .ud-scroll-btn {
@@ -1302,17 +1604,15 @@ body.intel-open .unit-dock-root {
 }
 
 .ud-toast {
-  position: absolute;
-  left: 50%;
-  bottom: 194px;
-  transform: translateX(-50%);
+  position: relative;
   padding: 4px 12px;
   border-radius: 999px;
-  background: rgba(16, 24, 23, 0.92);
+  background: rgba(16, 24, 23, 0.94);
   border: 1px solid var(--brass-border);
   font-size: 11px;
   color: var(--brass-bright);
   white-space: nowrap;
+  pointer-events: none;
 }
 
 /* ==========================================================================
@@ -2696,8 +2996,9 @@ body.menu-open #hud {
 
   .news-drawer {
     top: 76px;
-    width: 242px;
-    max-height: 126px;
+    width: 340px;
+    max-width: 90vw;
+    max-height: min(240px, 34vh);
   }
 
   .hud-topbar {
@@ -2726,34 +3027,38 @@ body.menu-open #hud {
   }
 
   .ud-scroll-btn,
-  .ud-side-switch {
+  .ud-side-switch,
+  .ud-filter-strip {
     height: 88px;
   }
 
+  .ud-filter-btn {
+    height: 16px;
+  }
+
+  .cmd-hud-stack {
+    bottom: 108px;
+    max-width: calc(100vw - 440px);
+  }
+
   .cmd-palette {
-    bottom: 114px;
-    max-width: calc(100vw - 520px);
     padding: 4px 6px;
   }
 
   .cmd-btn {
-    min-width: 48px;
-    height: 44px;
-    padding: 7px 5px 4px;
+    min-width: 50px;
+    height: 50px;
+    padding: 12px 5px 4px;
   }
 
   .ud-detail {
-    bottom: 114px;
-    width: 218px;
-    padding: 6px 8px;
-  }
-
-  .ud-toast {
-    bottom: 168px;
+    bottom: 108px;
+    width: 236px;
+    padding: 7px 9px;
   }
 
   .tactical-map {
-    bottom: 114px;
+    bottom: 108px;
     width: 168px;
   }
 
@@ -2813,8 +3118,8 @@ body.menu-open #hud {
     width: 224px;
   }
 
-  .cmd-palette {
-    max-width: calc(100vw - 440px);
+  .cmd-hud-stack {
+    max-width: calc(100vw - 420px);
   }
 
   .tactical-map {
@@ -2934,8 +3239,8 @@ body.menu-open #hud {
     display: none;
   }
 
-  .cmd-palette {
-    bottom: 124px;
+  .cmd-hud-stack {
+    bottom: 114px;
     max-width: calc(100vw - 20px);
   }
 
@@ -3330,7 +3635,11 @@ body.menu-open #hud {
 .mode-screen[data-page][hidden],
 .overlay[hidden],
 .news-drawer[hidden],
+.commander-orders-bar[hidden],
 .cmd-palette[hidden],
+.cmd-group[hidden],
+.cmd-divider[hidden],
+.cmd-btn[hidden],
 .ud-detail[hidden],
 .unit-dock-root[hidden],
 .unit-dock-wrap[hidden],
@@ -3861,4 +4170,276 @@ body.sandbox-editing .hud-audio-bar {
 .menu-order-card::-webkit-scrollbar-thumb:hover,
 .overlay::-webkit-scrollbar-thumb:hover {
   background: rgba(182, 144, 78, 0.78);
+}
+
+/* ==========================================================================
+   战略据点态势条 & 博物馆级战功星级评语
+   ========================================================================== */
+.topbar-objectives {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(640px, 92vw);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 8px;
+  background: rgba(14, 19, 19, 0.86);
+  border: 1px solid rgba(182, 149, 87, 0.36);
+  border-radius: 3px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  z-index: 4;
+}
+
+.hud-topbar:has(.topbar-objectives:not([hidden])) .topbar-status-pill {
+  top: calc(100% + 36px);
+}
+
+.topbar-objectives[hidden] {
+  display: none;
+}
+
+.obj-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: #e6dac0;
+  background: rgba(18, 22, 22, 0.84);
+  border: 1px solid rgba(164, 134, 82, 0.42);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+}
+
+.obj-chip:hover {
+  border-color: #d8b56c;
+  background: rgba(38, 34, 26, 0.94);
+  transform: translateY(-1px);
+}
+
+.obj-chip .obj-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8a7c62;
+  border: 1px solid rgba(255, 244, 214, 0.45);
+  flex: none;
+}
+
+.obj-chip.owner-fr {
+  border-color: rgba(74, 122, 192, 0.78);
+}
+.obj-chip.owner-fr .obj-dot {
+  background: #3567ad;
+}
+
+.obj-chip.owner-gb {
+  border-color: rgba(186, 68, 60, 0.78);
+}
+.obj-chip.owner-gb .obj-dot {
+  background: #a4342d;
+}
+
+.obj-chip.claiming-fr,
+.obj-chip.claiming-gb {
+  box-shadow: 0 0 8px rgba(214, 174, 92, 0.48);
+  border-color: #e2bd70;
+}
+
+.obj-chip .obj-prog {
+  width: 24px;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(200, 168, 102, 0.4);
+  overflow: hidden;
+  border-radius: 1px;
+}
+
+.obj-chip .obj-prog[hidden] {
+  display: none;
+}
+
+.obj-chip .obj-prog i {
+  display: block;
+  height: 100%;
+  background: #dfb868;
+}
+
+.obj-chip.claiming-fr .obj-prog i {
+  background: #4e88db;
+}
+
+.obj-chip.claiming-gb .obj-prog i {
+  background: #cf4c44;
+}
+
+.victory-citation {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 12px;
+  margin-top: 2px;
+  border: 1px solid rgba(182, 149, 87, 0.48);
+  background: linear-gradient(180deg, rgba(44, 34, 22, 0.72), rgba(24, 20, 16, 0.82));
+  border-radius: 2px;
+}
+
+.victory-citation strong {
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: #e6c373;
+}
+
+.victory-citation.rank-0 strong {
+  color: #c97a72;
+}
+
+.victory-citation span {
+  font-size: 12px;
+  font-style: italic;
+  color: #d7ccb4;
+}
+
+/* ==========================================================================
+   移动端（竖屏 <= 600px & 横屏 <= 520px）全套新玩法 UI 精调适配
+   ========================================================================== */
+@media (max-width: 820px) {
+  .topbar-objectives {
+    top: calc(100% + 44px);
+    max-width: calc(100vw - 16px);
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 6px;
+  }
+  .topbar-objectives::-webkit-scrollbar {
+    display: none;
+  }
+  .obj-chip {
+    flex: 0 0 auto;
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+  .hud-topbar:has(.topbar-objectives:not([hidden])) .topbar-status-pill {
+    top: calc(100% + 76px);
+  }
+  .commander-orders-bar {
+    gap: 5px;
+    padding: 4px 7px;
+    max-width: calc(100vw - 16px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .commander-orders-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .co-bar-title {
+    display: none;
+  }
+  .co-btn {
+    padding: 2px 6px 2px 3px;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+  .cmd-palette {
+    max-width: calc(100vw - 14px);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    justify-content: flex-start;
+  }
+  .cmd-palette::-webkit-scrollbar {
+    display: none;
+  }
+  .ud-filter-strip {
+    gap: 2px;
+  }
+  .ud-filter-btn {
+    min-width: 24px;
+    height: 16px;
+    font-size: 9.5px;
+  }
+}
+
+@media (max-width: 600px) {
+  .speeds button {
+    min-width: 22px;
+    padding: 0 2px;
+    font-size: 10px;
+  }
+  .topbar-objectives {
+    top: calc(100% + 80px);
+    max-width: calc(100vw - 16px);
+  }
+  .hud-topbar:has(.topbar-objectives:not([hidden])) .topbar-status-pill {
+    top: calc(100% + 112px);
+  }
+  .ud-detail {
+    max-width: min(210px, calc(100vw - 16px));
+    padding: 6px 7px;
+    font-size: 10.5px;
+  }
+  .ud-detail-tip {
+    display: none;
+  }
+  .cmd-btn {
+    min-width: 44px;
+    padding: 11px 4px 4px;
+  }
+  .cmd-btn .cmd-hotkey {
+    display: none;
+  }
+  .co-btn .co-key {
+    display: none;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-topbar {
+    top: max(4px, env(safe-area-inset-top));
+    height: 42px;
+    padding: 3px 10px;
+  }
+  .topbar-objectives {
+    top: calc(100% + 2px);
+    padding: 1px 6px;
+  }
+  .hud-topbar:has(.topbar-objectives:not([hidden])) .topbar-status-pill {
+    top: calc(100% + 28px);
+  }
+  .unit-dock-wrap {
+    bottom: max(4px, env(safe-area-inset-bottom));
+    padding: 3px 5px;
+  }
+  .ud-card {
+    flex: 0 0 60px;
+    width: 60px;
+    height: 70px;
+  }
+  .ud-card-art {
+    height: 30px;
+  }
+  .ud-detail {
+    max-width: 196px;
+    padding: 5px 7px;
+  }
+  .ud-detail-tip {
+    display: none;
+  }
+  .commander-orders-bar {
+    padding: 3px 6px;
+    gap: 4px;
+  }
+  .co-bar-title {
+    display: none;
+  }
 }

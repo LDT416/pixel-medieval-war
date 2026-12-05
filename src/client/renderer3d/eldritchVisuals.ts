@@ -40,17 +40,21 @@ export class EldritchStandeeMaterial extends T.ShaderMaterial {
             }`,
             fragmentShader:`
             uniform sampler2D map;
-            uniform float uTime;
+            uniform float uTime,organic;
             varying vec2 v;varying vec2 flash;
             void main(){
                 vec4 ink=texture2D(map,v);if(ink.a<.48)discard;
+                // 真实 sRGB->Linear 压实，避免 ShaderMaterial 在 ACES + Bloom 下过曝成惨白纸板
+                vec3 lin=pow(max(ink.rgb,vec3(0.0)),vec3(2.05));
                 vec2 texel=1./vec2(textureSize(map,0));
                 float rim=1.-min(texture2D(map,v+vec2(texel.x,0.)).a,texture2D(map,v+vec2(0.,texel.y)).a);
-                float eye=smoothstep(.12,.45,ink.g-ink.r);
-                vec3 lit=ink.rgb*1.18+rim*mix(vec3(.13,.035,.18),vec3(.08,.36,.30),v.y)
-                    +vec3(.05,.23,.15)*eye*(.65+.35*sin(uTime*3.8));
-                lit+=flash.y*vec3(.08,.13,.24)*(.5+.5*sin(27.*uTime+v.y*25.));
-                gl_FragColor=vec4(mix(lit,vec3(.78,.91,1.),flash.x*.78),1.);
+                float eye=smoothstep(.10,.42,ink.g-ink.r);
+                // 异界生物压为暗墨紫/腐黑血肉质地，银弹近卫保留复古金属可读性
+                vec3 body=mix(lin*0.86,lin*vec3(0.46,0.40,0.52),organic);
+                vec3 rimCol=mix(vec3(.24,.20,.14),mix(vec3(.22,.05,.12),vec3(.07,.24,.20),v.y),organic);
+                vec3 lit=body+rim*rimCol*0.62+vec3(.12,.38,.22)*eye*organic*(.65+.35*sin(uTime*3.8));
+                lit+=flash.y*vec3(.10,.14,.26)*(.5+.5*sin(27.*uTime+v.y*25.));
+                gl_FragColor=vec4(mix(lit,vec3(.55,.68,.76),flash.x*.65),1.);
             }`});
     }
 }
@@ -70,8 +74,8 @@ const fieldFragment=`
             vec2 sigil=vec2(fract(a*3.5+time*.035)-.5,(r-.862)*7.);
             float rune=(1.-smoothstep(.035,.085,abs(abs(sigil.x)+abs(sigil.y)-.27)))*step(.78,r);
             float wave=.5+.5*cos(r*40.-time*1.7);
-            alpha=.045*wave+.44*ring+.27*arc+.3*rune;
-            tint=mode<.5?mix(vec3(.20,.065,.35),vec3(.11,.46,.39),wave*.7+noise(p*145.)*.28):vec3(.77,.50,.16);
+            alpha=(.028*wave+.24*ring+.15*arc+.18*rune);
+            tint=mode<.5?mix(vec3(.22,.055,.16),vec3(.14,.09,.24),wave*.7+noise(p*145.)*.28):vec3(.68,.46,.16);
         }else if(mode<2.5){
             float grit=noise(p*64.);
             float ripple=.5+.5*sin(r*29.-time*4.+2.*sin(a*5.));

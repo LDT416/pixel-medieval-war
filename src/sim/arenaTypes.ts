@@ -33,6 +33,23 @@ export type { Action, Motion };
 /** 连队队形：线列火力最强，纵队行军快，方阵克骑兵但怕炮，散兵适合轻步兵掩护，菱形用于骑兵冲锋。 */
 export type Formation = 'line'|'column'|'square'|'battery'|'wedge'|'staff'|'skirmish'|'diamond';
 export type BattalionFireMode = 'first'|'platoon'|'rank'|'free';
+export type AmmoMode = 'auto'|'round'|'scatter'|'shell';
+export type CommanderOrderId = 'rally_cry'|'grand_charge'|'grand_battery';
+export interface CommanderOrderSlot {
+    cooldownUntil: number;
+    activeUntil: number;
+}
+export type CommanderOrderState = Record<CommanderOrderId, CommanderOrderSlot>;
+export interface VeteranBonuses {
+    moraleBonus?: number;
+    reloadMult?: number;
+    meleeBonus?: number;
+}
+export const COMMANDER_ORDER_SPEC: Record<CommanderOrderId, { cooldownTicks: number; durationTicks: number; label: string }> = {
+    rally_cry: { cooldownTicks: 1350, durationTicks: 240, label: '帝国鹰旗 · 重整军心' },
+    grand_charge: { cooldownTicks: 1800, durationTicks: 360, label: '全军总攻 · 刺刀冲锋鼓点' },
+    grand_battery: { cooldownTicks: 1500, durationTicks: 450, label: '大炮兵集群 · 集中轰击' },
+};
 export type ChargePhase = 'idle'|'form'|'walk'|'trot'|'gallop'|'charge'|'impact'|'pursue'|'rally';
 export type CavalryTask = 'none'|'counter'|'flank'|'pursue'|'threaten'|'battery'|'screen';
 export type Order = 'hold'|'advance'|'assault'|'charge'|'reserve'|'rally';
@@ -98,6 +115,8 @@ export interface Soldier {
     lowerUntil?: number;
     recoilUntil?: number;
     commandUntil?: number;
+    reloadDuration?: number;
+    cooldownMax?: number;
 }
 export interface Company {
     objectiveParking?:import('./objectivePassage').ObjectiveParking;
@@ -157,6 +176,8 @@ export interface Company {
     madnessReady?: number;
     damageChannel?: DamageChannel;
     navalHull?: NavalHullSpec;
+    ammoMode?: AmmoMode;
+    steadfastTicks?: number;
 }
 export interface Battalion {
     id: number; faction: Faction; kind: Kind; name: string; sector: 0|1|2; line: number;
@@ -244,5 +265,12 @@ declare module './world' {
         theatre?: TheatreMode;
         wind?: EnvironmentWind;
         structures?: DestructibleStructure[];
+    }
+}
+
+declare module './scenario' {
+    interface Scenario {
+        commanderNames?: [string, string];
+        veteranBonuses?: VeteranBonuses;
     }
 }

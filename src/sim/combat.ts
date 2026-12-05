@@ -1,7 +1,7 @@
 import {applyDamageChannelMultiplier} from './eldritch/eldritchUnits';
 import type {DamageChannel} from './arenaTypes';
 import {artillery as isArtillery, guard as isGuard, mounted as isMounted, standard as isStandard} from './units/abilities';
-import type { Soldier, BattleEvent, Company, Round } from './arenaTypes';
+import type { AmmoMode, Soldier, BattleEvent, Company, Round } from './arenaTypes';
 import {commandIntent} from './commands';
 import type { SimWorld } from './world';
 import { WIDTH, HEIGHT, behindCrest } from './maps';
@@ -22,7 +22,8 @@ export function emit(w: SimWorld, type: BattleEvent['type'], u: Soldier, dx: num
 /** 士气打击。士气是这场斗蛐蛐的核心：大部分连队不是被杀光，而是被吓跑。 */
 export function shake(c: Company, amount: number) {
     if (c.status === 'gone') return;
-    c.morale = Math.max(0, c.morale - amount * (c.sanityProfile?.sanityLinkedToMorale === false ? .08 : 1));
+    const shieldMult = c.steadfastTicks && c.steadfastTicks > 0 ? 0.25 : 1;
+    c.morale = Math.max(0, c.morale - amount * shieldMult * (c.sanityProfile?.sanityLinkedToMorale === false ? .08 : 1));
 }
 export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: number, explosive: boolean, by: Company | null, fromMelee = false, channel?: DamageChannel) {
     if (u.hp <= 0) return false;
@@ -70,7 +71,8 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
     const c = w.companies[u.company];
     c.ammo-=u.ammo;c.alive--;c.losses++;c.recentLosses.push(w.tick);if(!c.alive){c.order='hold';c.forced=-1;}
     const lost = 1 - c.alive / c.peak;
-    shake(c, (isArtillery(c) ? 42 : isGuard(c) ? 32 : 40) / Math.max(6, c.peak) * (1 + lost * 1.05));
+    const grandChargeShock = fromMelee && by && w.isCommanderOrderActive(by.faction, 'grand_charge') ? 1.25 : 1;
+    shake(c, (isArtillery(c) ? 42 : isGuard(c) ? 32 : 40) / Math.max(6, c.peak) * (1 + lost * 1.05) * grandChargeShock);
     if (isStandard(u) && --c.colors === 0 && c.alive > 3) {
         shake(c, 12);
         if (isGuard(c) || (w.tick > 900 && w.rng.next() < .2)) w.say(`${c.name}的军旗倒下了`, c.faction, u.x, u.y, 1);
@@ -205,7 +207,7 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
     if(!wantedReady)group=firstGroup;
     c.fireMode=mode;c.target=t.id;c.volleys++;
     if(first){c.firingSince=w.tick;c.firstVolleyAt=w.tick;}
-    const cycle=Math.round(BASE_RELOAD_CYCLE*(isGuard(c)?GUARD_RELOAD_MULT:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)));
+    const cycle=Math.round(BASE_RELOAD_CYCLE*(isGuard(c)?GUARD_RELOAD_MULT:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0))*w.getVeteranReloadMult(c.faction));
     const aimLead = close ? 0 : mode === 'free' ? FREE_AIM_TICKS : VOLLEY_AIM_TICKS;
     if (!close && mode !== 'free') {
         const officer = c.members.find(u => u.hp > 0 && u.officer);
@@ -298,7 +300,9 @@ export function shoot(w:SimWorld,u:Soldier,c:Company,forceEmergency=false){
     }
     u.ammo--;c.ammo--;u.shotsFired++;
     const rifleReload=c.variant==='rifles'?RIFLE_RELOAD_MULT:1;
-    u.loadedAt=w.tick+Math.round(w.rng.int(MUSKET_RELOAD_MIN,MUSKET_RELOAD_MAX)*rifleReload*(isGuard(c)?GUARD_RELOAD_MULT:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)+(u.shotsFired>15?.15:0)));
+    const reloadTicks=Math.round(w.rng.int(MUSKET_RELOAD_MIN,MUSKET_RELOAD_MAX)*rifleReload*(isGuard(c)?GUARD_RELOAD_MULT:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)+(u.shotsFired>15?.15:0))*w.getVeteranReloadMult(c.faction));
+    u.loadedAt=w.tick+reloadTicks;
+    u.reloadDuration=reloadTicks;
     c.smoke=Math.min(1,c.smoke+.04);
     const dx=aim.x-u.x,dy=aim.y-u.y,d=Math.max(1,Math.hypot(dx,dy));
     u.firedAt=w.tick;u.pose=kneeling?'kneelFire':'fire';
@@ -342,6 +346,10 @@ export function strike(w: SimWorld, u: Soldier, foe: Soldier) {
     if (fc.status === 'rout') dmg *= 1.25;
     if (isGuard(u)) dmg *= 1.25;
     if (c.status === 'shaken') dmg *= .75;
+    const grandCharge = w.isCommanderOrderActive(c.faction, 'grand_charge');
+    if (grandCharge) dmg *= 1.25;
+    const vetMelee = w.getVeteranMeleeMult(c.faction);
+    if (vetMelee !== 1) dmg *= vetMelee;
     // I3：记录近战受击来源，便于非白刃状态时附近 1 名同伴协助；孤立混入敌兵遭围刺时士气受创
     foe.meleeHitBy = u.id;
     foe.meleeHitAt = w.tick;
@@ -350,6 +358,7 @@ export function strike(w: SimWorld, u: Soldier, foe: Soldier) {
         fc.lastMelee = w.tick; fc.contactId = c.id;
     }
     const killed = damage(w, foe, dmg, dx / d, dy / d, false, c, true);
+    if (grandCharge && fc.status !== 'gone') shake(fc, 0.55);
     if (u.intruderFoe === foe.id && fc.alive <= 6) shake(fc, 14);
     if (killed) w.ballistics.meleeKills++;
     else if (!isMounted(foe) && !isArtillery(foe)) foe.recoilUntil = w.tick + 6;
@@ -394,7 +403,14 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
     if (g.crew < 6) w.artilleryStats.slowedReloads++;
     const risk=w.generals[c.faction]?.trait==='aggressive'?.15:w.generals[c.faction]?.trait==='cautious'?0:.05;
     const d = dist(g, t);
-    if (d < CANISTER) {
+    const ammoMode: AmmoMode = commandIntent(c)?.ammoMode ?? c.ammoMode ?? 'auto';
+    const grandBattery = w.isCommanderOrderActive(c.faction, 'grand_battery');
+    const cdMult = (grandBattery ? 0.65 : 1) * w.getVeteranReloadMult(c.faction);
+    const spreadMult = grandBattery ? 0.8 : 1;
+
+    const wantScatter = ammoMode === 'scatter' || (ammoMode === 'auto' && d < CANISTER);
+    if (wantScatter) {
+        if (ammoMode === 'scatter' && d > CANISTER * 1.15) return false;
         const dx=(t.x-g.x)/Math.max(1,d),dy=(t.y-g.y)/Math.max(1,d);
         // 霰弹锥里有友军就不打。
         let friends=0;
@@ -402,7 +418,8 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
         if(friends>risk*10){w.ballistics.discipline.heldFire++;g.cooldown=20;return false;}
         g.pose='recoil';g.firedAt=w.tick;emit(w,'fire',g,dx,dy,true);
         w.ballistics.canister(w,g,c,t.x,t.y);
-        g.cooldown=Math.round(w.rng.int(180,220)*crewScale);
+        const cd=Math.round(w.rng.int(180,220)*crewScale*cdMult);
+        g.cooldown=cd;g.cooldownMax=cd;
         return true;
     }
     if(g.aimTarget!==t.id || Math.hypot(t.x-g.aimX,t.y-g.aimY)>150){
@@ -413,13 +430,19 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
     for(const o of c.members)if(o.hp>0 && o.shotsOnTarget>0 && o.aimTarget===t.id && Math.hypot(t.x-o.aimX,t.y-o.aimY)<=150 && Math.abs(o.rangeError)<Math.abs(g.rangeError))g.rangeError=o.rangeError;
     const lx=(t.x-g.x)/d, ly=(t.y-g.y)/d;
     const lateral=(w.rng.next()+w.rng.next()-1)*(15+d*.032)*(g.shotsOnTarget<2?1.8:1);
-    const ax=t.x+lx*g.rangeError-ly*lateral, ay=t.y+ly*g.rangeError+lx*lateral;
+    const effErr = g.rangeError * spreadMult;
+    const effLat = lateral * spreadMult;
+    const ax=t.x+lx*effErr-ly*effLat, ay=t.y+ly*effErr+lx*effLat;
     const dd=Math.max(1,Math.hypot(ax-g.x,ay-g.y)),dx=(ax-g.x)/dd,dy=(ay-g.y)/dd;
 
-    // I1：榴弹炮（howitzer）高抛物线越过友军，只检查落点 150px 内有无友军
-    if (c.variant === 'howitzer') {
-        const hAx = t.x + lx * g.rangeError * 1.35 - ly * lateral * 1.35;
-        const hAy = t.y + ly * g.rangeError * 1.35 + lx * lateral * 1.35;
+    // I1：榴弹炮（howitzer）或玩家手动切换爆破榴弹：高抛物线越过友军，只检查落点 150px 内有无友军
+    const wantShell = ammoMode === 'shell' || (ammoMode === 'auto' && c.variant === 'howitzer');
+    if (wantShell) {
+        const isHowitzer = c.variant === 'howitzer';
+        if (ammoMode === 'shell' && (d < 160 || (!isHowitzer && d > Math.min(gunRange(w), 3800)))) return false;
+        const errFactor = isHowitzer ? 1.35 : 1.55;
+        const hAx = t.x + lx * effErr * errFactor - ly * effLat * errFactor;
+        const hAy = t.y + ly * effErr * errFactor + lx * effLat * errFactor;
         const hDd = Math.max(1, Math.hypot(hAx - g.x, hAy - g.y)), hDx = (hAx - g.x) / hDd, hDy = (hAy - g.y) / hDd;
         let nearFriend = 0;
         w.hash.visit(hAx, hAy, 150, u => { if (u.faction === g.faction && u.company !== g.company) nearFriend++; });
@@ -433,7 +456,8 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
             shell: true, fuse: w.rng.int(30, 60), landed: false
         });
         emit(w, 'fire', g, hDx, hDy, true);
-        g.cooldown = Math.round(w.rng.int(420, 480) * crewScale);
+        const cd = Math.round(w.rng.int(isHowitzer ? 420 : 450, isHowitzer ? 480 : 520) * crewScale * cdMult);
+        g.cooldown = cd; g.cooldownMax = cd;
         return true;
     }
 
@@ -448,7 +472,8 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
     w.rounds.push({ x: g.x, y: g.y, tx: ax, ty: ay, dx, dy, age: 0, duration: Math.max(6, Math.ceil(dd / 60)), roll, rolled: 0, speed: 24,
         gun: g, faction: g.faction, company: c.id, apex: apexOf(dd), energy: 1, hit: new Set([g.id]), touched: [], lastH: 1 });
     emit(w, 'fire', g, dx, dy, true);
-    g.cooldown = Math.round(w.rng.int(390,450)*crewScale);
+    const cd = Math.round(w.rng.int(390,450)*crewScale*cdMult);
+    g.cooldown = cd; g.cooldownMax = cd;
     return true;
 }
 export function roundPosition(r: Round, alpha = 0) {

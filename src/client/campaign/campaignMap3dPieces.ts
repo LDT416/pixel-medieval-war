@@ -14,11 +14,45 @@ const plinthOffset: Record<string,[number,number]>={
 const scale=.27;
 const up=new T.Vector3(0,1,0);
 function palette() {
-  return {gold:finish('#C5A66B',.41,.47), bronze:finish('#A18A60',.35,.56),
-    wood:finish('#684534',.07,.66), stone:finish('#98907E'),roof:finish('#4A4F52'),
-    linen:finish('#CFC9BC'),blue:finish('#1E2B3B'),red:finish('#7A282D'),wax:finish('#7E1F1B',.09,.58),iron:finish('#393938',.36)};
+  return {
+    gold: finish('#C9A868', .44, .42),
+    bronze: finish('#A18A60', .35, .56),
+    wood: finish('#684534', .07, .66),
+    stone: finish('#98907E'),
+    roof: finish('#4A4F52'),
+    linen: finish('#CFC9BC'),
+    blue: finish('#1E2B3B'),
+    red: finish('#7A282D'),
+    wax: finish('#7E1F1B', .09, .58),
+    iron: finish('#393938', .36),
+    // 按 NodeStatus 严格区分的四种棋子底座漆色/石色
+    plinthConquered: finish('#1E416B', .16, .50),
+    plinthAvailable: finish('#C89844', .38, .40),
+    plinthFailed: finish('#7D211F', .18, .48),
+    plinthLocked: finish('#4C5156', .12, .80),
+  };
 }
 type Paint=ReturnType<typeof palette>;
+
+function createMilitaryArrowhead(mat: T.Material, size = 1): T.Mesh {
+  const shape = new T.Shape();
+  shape.moveTo(0, .17 * size);
+  shape.lineTo(.115 * size, -.11 * size);
+  shape.lineTo(0, -.045 * size);
+  shape.lineTo(-.115 * size, -.11 * size);
+  shape.closePath();
+  const geo = new T.ExtrudeGeometry(shape, {
+    depth: .036 * size,
+    bevelEnabled: true,
+    bevelThickness: .01 * size,
+    bevelSize: .009 * size,
+    bevelSegments: 1,
+  });
+  geo.center();
+  const mesh = new T.Mesh(geo, mat);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
 
 function cannon(g: T.Object3D,p: Paint,x: number,z: number) {
   const gun=new T.Group();gun.position.set(x,0,z);gun.rotation.y=-1.09;gun.scale.setScalar(.76);g.add(gun);
@@ -127,9 +161,22 @@ export function campaignPieces(atlas:Atlas,progress:CampaignProgress) {
     if(!tex){tex=canvasTexture(atlas.imgs[key]);textures.set(key,tex);}
     return tex;
   };
-  const pieces=new Map<string,{base:T.Group; card:T.Group; ring:T.MeshStandardMaterial; seal?:T.Group; status:NodeStatus; top:number}>();
+  const pieces=new Map<string,{
+    base:T.Group;
+    card:T.Group;
+    ring:T.MeshStandardMaterial;
+    pulseHalo?:{mesh:T.Mesh;mat:T.MeshBasicMaterial};
+    seal?:T.Group;
+    status:NodeStatus;
+    top:number;
+  }>();
   const sparks:{obj:T.Points;smoke:boolean}[]=[];
-  const arcs:{curve:T.QuadraticBezierCurve3;arrow:T.Mesh;time:{value:number}}[]=[];
+  const arcs:{
+    curve:T.QuadraticBezierCurve3;
+    runner:T.Mesh;
+    phaseOffset:number;
+    time:{value:number};
+  }[]=[];
   const anchors=new Map<string,T.Vector3>();
   const rayTargets:T.Object3D[]=[];
   const frontier=atlas.chapter.nodes[0];
@@ -153,32 +200,68 @@ export function campaignPieces(atlas:Atlas,progress:CampaignProgress) {
     let deck=h;
     for(let i=0;i<20;i++) deck=Math.max(deck,terrain.terrainHeightAtXZ(x+radius*Math.cos(i*Math.PI/10),z+radius*Math.sin(i*Math.PI/10)));
     const rimHeight=(deck-h)/scale+.05;
-    const rim=finish(fr?'#C4A46A':status==='locked'?'#9C8868':'#C9A972',.32,.49);
+    const plinthMat =
+      status === 'conquered' ? p.plinthConquered :
+      status === 'available' ? p.plinthAvailable :
+      status === 'failed' ? p.plinthFailed :
+      p.plinthLocked;
+    const rim =
+      status === 'conquered' ? finish('#DAB872', .46, .38) :
+      status === 'available' ? finish('#F3D58A', .56, .28) :
+      status === 'failed' ? finish('#E4BA6C', .48, .34) :
+      finish('#767B80', .18, .76);
+    const badgeMat =
+      status === 'conquered' ? p.plinthConquered :
+      status === 'available' ? p.gold :
+      status === 'failed' ? p.plinthFailed :
+      p.iron;
     const top=rimHeight+.13;
     for (const dye of [p.blue,p.linen,p.red]) dye.side=T.DoubleSide;
-    castBatch(n.id+'/'+status,station,[...Object.values(p),rim],()=>{
-    const skirt=new T.CylinderGeometry(.64,.67,.15,32,1);
-    const verts=skirt.getAttribute('position');
-    for(let i=0;i<verts.count;i++){
-      const vx=verts.getX(i),vz=verts.getZ(i);
-      verts.setY(i,verts.getY(i)>0 ? rimHeight : (terrain.terrainHeightAtXZ(x+vx*scale,z+vz*scale)-h)/scale-.015);
-    }
-    skirt.computeVertexNormals();
-    part(station,skirt,p.wood);
-    turned(station,rim,[[.62,rimHeight],[.65,rimHeight+.025],[.64,rimHeight+.065],[.60,rimHeight+.09],[0,rimHeight+.09]]);
-    turned(station,p.wood,[[.61,rimHeight+.085],[.59,rimHeight+.13],[0,rimHeight+.13]]);
-    const ornaments=new T.Group();ornaments.position.y=top;station.add(ornaments);
-    if(!outpost) landmark(ornaments,p,n);
-    standard(ornaments,p,fr);cannon(ornaments,p,.17,.34);
-    box(ornaments,p.bronze,.65,.08,.105,-.05,.04,.02);
-    if(active)for(const r of [.71,.80]){
-      const ring=part(ornaments,new T.TorusGeometry(r,.011,6,48),rim,0,-.068,0);ring.rotation.x=-Math.PI/2;
-    }
+    castBatch(n.id+'/'+status+'/v2',station,[...Object.values(p),rim],()=>{
+      const skirt=new T.CylinderGeometry(.64,.68,.15,32,1);
+      const verts=skirt.getAttribute('position');
+      for(let i=0;i<verts.count;i++){
+        const vx=verts.getX(i),vz=verts.getZ(i);
+        verts.setY(i,verts.getY(i)>0 ? rimHeight : (terrain.terrainHeightAtXZ(x+vx*scale,z+vz*scale)-h)/scale-.015);
+      }
+      skirt.computeVertexNormals();
+      part(station,skirt,plinthMat);
+      turned(station,rim,[[.62,rimHeight],[.67,rimHeight+.028],[.66,rimHeight+.072],[.60,rimHeight+.095],[0,rimHeight+.095]]);
+      turned(station,plinthMat,[[.60,rimHeight+.088],[.58,rimHeight+.13],[0,rimHeight+.13]]);
+      // 顶面内嵌细金/铁徽圈，增强俯视角下的状态辨识度
+      const topInlay=part(station,new T.TorusGeometry(.49,.018,6,36),rim,0,rimHeight+.132,0);
+      topInlay.rotation.x=-Math.PI/2;
+      const ornaments=new T.Group();ornaments.position.y=top;station.add(ornaments);
+      if(!outpost) landmark(ornaments,p,n);
+      standard(ornaments,p,fr);cannon(ornaments,p,.17,.34);
+      box(ornaments,badgeMat,.66,.085,.11,-.05,.042,.02);
+      if(active){
+        const outerRing=part(ornaments,new T.TorusGeometry(.76,.024,8,48),rim,0,-.062,0);
+        outerRing.rotation.x=-Math.PI/2;
+      }
     });
+    let pulseHalo:{mesh:T.Mesh;mat:T.MeshBasicMaterial}|undefined;
+    if(active){
+      const haloMat=new T.MeshBasicMaterial({
+        color:status==='failed'?'#C7453A':'#ECC770',
+        transparent:true,
+        opacity:.52,
+        side:T.DoubleSide,
+        depthWrite:false,
+      });
+      const haloMesh=new T.Mesh(new T.RingGeometry(.76,1.02,44),haloMat);
+      haloMesh.rotation.x=-Math.PI/2;
+      haloMesh.position.y=rimHeight+.045;
+      base.add(haloMesh);
+      pulseHalo={mesh:haloMesh,mat:haloMat};
+    }
     const key=outpost?'token_fr_hq':n.token.split('/').pop()!.replace('.webp','').replace('token_gb_',fr?'token_fr_':'token_gb_');
     const tex=getTex(key), paper=new T.MeshStandardMaterial({
-      map:tex,emissiveMap:tex,emissive:'#DFD2B8',emissiveIntensity:.72,
-      alphaTest:.31,side:T.DoubleSide,roughness:.87,color:status==='locked'?'#BEB29B':'#EDE3CE',
+      map:tex,emissiveMap:tex,
+      emissive:status==='locked'?'#8F8C84':'#E5D7BC',
+      emissiveIntensity:status==='locked'?.34:.76,
+      alphaTest:.31,side:T.DoubleSide,roughness:.87,
+      color:status==='locked'?'#969288':'#EFE5D0',
     });
     const tile=part(card,new T.PlaneGeometry(1.12,1.36),paper,0,.76,.12);
     tile.receiveShadow=false;
@@ -198,8 +281,8 @@ export function campaignPieces(atlas:Atlas,progress:CampaignProgress) {
         const ax=T.MathUtils.lerp(gx,x,i/10),az=T.MathUtils.lerp(gz,z,i/10);
         return new T.Vector3(ax,terrain.terrainHeightAtXZ(ax,az)+.014,az);
       });
-      part(pin,new T.TubeGeometry(new T.CatmullRomCurve3(points),10,.007,5,false),p.bronze);
-      part(pin,new T.CylinderGeometry(.034,.038,.024,12),p.gold,gx,points[0].y,gz);
+      part(pin,new T.TubeGeometry(new T.CatmullRomCurve3(points),10,.008,5,false),status==='locked'?p.iron:p.bronze);
+      part(pin,new T.CylinderGeometry(.036,.040,.026,12),status==='locked'?p.plinthLocked:p.gold,gx,points[0].y,gz);
       batch(pin);
       rayTargets.push(base);
     }
@@ -208,53 +291,117 @@ export function campaignPieces(atlas:Atlas,progress:CampaignProgress) {
       for(const smoke of [false,true]){
         const coords=new Float32Array((smoke?9:17)*3);
         const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(coords,3).setUsage(T.DynamicDrawUsage));
-        const mat=new T.PointsMaterial({map:sprite,color:smoke?'#798383':'#B99760',transparent:true,opacity:smoke?.29:.84,size:smoke?.069:.022,depthWrite:false});
+        const mat=new T.PointsMaterial({map:sprite,color:smoke?'#798383':status==='failed'?'#C95748':'#DFB766',transparent:true,opacity:smoke?.29:.88,size:smoke?.069:.025,depthWrite:false});
         const obj=new T.Points(geo,mat);obj.frustumCulled=false;
         obj.position.set(x+.13,deck+.10,z+.10);root.add(obj);sparks.push({obj,smoke});
       }
     }
-    pieces.set(n.id,{base,card,ring:rim,seal:fr?stampBase:undefined,status,top});
+    pieces.set(n.id,{base,card,ring:rim,pulseHalo,seal:fr?stampBase:undefined,status,top});
   }
 
   const routes=atlas.chapter.roads.filter(r=>progress.conquered.includes(r.from)&&['available','failed'].includes(pieces.get(r.to)!.status));
-  const edges=routes.map(r=>[r.from,r.to]);
-  if(!progress.conquered.includes('charleroi'))edges.push([frontId,'charleroi']);
-  for(const [from,to] of edges){
+  const edges=routes.map(r=>[r.from,r.to] as const);
+  if(!progress.conquered.includes('charleroi'))edges.push([frontId,'charleroi'] as const);
+  edges.forEach(([from,to],edgeIndex)=>{
     const a=anchors.get(from)!.clone(),b=anchors.get(to)!.clone();
+    const targetStatus=pieces.get(to)?.status??'available';
     const length=a.distanceTo(b);
     const center=a.clone().lerp(b,.5);
     const dir=b.clone().sub(a);dir.y=0;dir.normalize();
     // Bow to the side of the survey line so a northbound march is readable in elevation.
-    const bow=Math.min(.70,length*.58)*(dir.x>=0?1:-1);
+    const bow=Math.min(.72,length*.56)*(dir.x>=0?1:-1);
     center.x+=dir.z*bow;center.z-=dir.x*bow;
-    a.addScaledVector(dir,.69*scale);b.addScaledVector(dir,-.72*scale);
-    a.y=terrain.terrainHeightAtXZ(a.x,a.z)+.12;b.y=terrain.terrainHeightAtXZ(b.x,b.z)+.14;
-    center.y=Math.max(a.y,b.y,terrain.terrainHeightAtXZ(center.x,center.z))+.62+length*.42;
+    a.addScaledVector(dir,.72*scale);b.addScaledVector(dir,-.84*scale);
+    a.y=terrain.terrainHeightAtXZ(a.x,a.z)+.11;b.y=terrain.terrainHeightAtXZ(b.x,b.z)+.13;
+    center.y=Math.max(a.y,b.y,terrain.terrainHeightAtXZ(center.x,center.z))+.56+length*.36;
     const curve=new T.QuadraticBezierCurve3(a,center,b);
     const time={value:0};
-    const gold=new T.MeshStandardMaterial({color:'#BE9B5C',emissive:'#B69557',emissiveIntensity:.38,metalness:.32,roughness:.48});
-    gold.customProgramCacheKey=()=>'march-arc';
-    gold.onBeforeCompile=s=>{
+    const isRetry=targetStatus==='failed';
+    // 粗实古典军事态势主弧：法军北伐采用经典朱红态势弧线配帝国深蓝底轨，受挫重战采用暗绯红警示弧
+    const mainMat=new T.MeshStandardMaterial({
+      color:isRetry?'#9D241E':'#B8342A',
+      emissive:isRetry?'#781A16':'#8E241C',
+      emissiveIntensity:.42,
+      metalness:.26,
+      roughness:.42,
+    });
+    mainMat.customProgramCacheKey=()=>isRetry?'march-arc-retry-v2':'march-arc-v2';
+    mainMat.onBeforeCompile=s=>{
       s.uniforms.marchTime=time;
       s.vertexShader='varying float arcU;\n'+s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\narcU=uv.x;');
-      s.fragmentShader='varying float arcU; uniform float marchTime;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb *= .72+.56*pow(.5+.5*cos((arcU-marchTime*.4)*12.566),4.);');
+      s.fragmentShader='varying float arcU; uniform float marchTime;\n'+s.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\nfloat pulse=pow(.5+.5*cos((arcU-marchTime*.55)*12.566),4.5);\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.76,.44),pulse*.55);');
     };
-    part(root,new T.TubeGeometry(curve,36,.013,8,false),gold);
-    const arrow=part(root,new T.ConeGeometry(.047,.135,8),gold);
-    arcs.push({curve,arrow,time});
-  }
+    part(root,new T.TubeGeometry(curve,44,.032,10,false),mainMat);
+    // 贴近下沿的帝国蓝衬轨，增加军事图上红蓝实心态势箭头的厚重层次
+    const underCurve=new T.QuadraticBezierCurve3(
+      a.clone().add(new T.Vector3(0,-.028,0)),
+      center.clone().add(new T.Vector3(0,-.034,0)),
+      b.clone().add(new T.Vector3(0,-.028,0)),
+    );
+    const underMat=new T.MeshStandardMaterial({
+      color:isRetry?'#3D1615':'#254A75',
+      emissive:isRetry?'#2B0E0D':'#1B3759',
+      emissiveIntensity:.26,
+      metalness:.22,
+      roughness:.54,
+    });
+    part(root,new T.TubeGeometry(underCurve,36,.024,8,false),underMat);
+
+    // 末端固定宽实箭镞（直指目标据点）
+    const tipMat=new T.MeshStandardMaterial({
+      color:isRetry?'#B32B24':'#C83B2E',
+      emissive:'#8F241C',
+      emissiveIntensity:.38,
+      metalness:.30,
+      roughness:.38,
+    });
+    const tipArrow=createMilitaryArrowhead(tipMat,1.15);
+    curve.getPoint(.92,tipArrow.position);
+    tipArrow.quaternion.setFromUnitVectors(up,curve.getTangent(.92));
+    root.add(tipArrow);
+
+    // 沿弧线单向推进的暖金领航箭镞
+    const runnerMat=new T.MeshStandardMaterial({
+      color:'#E4C274',
+      emissive:'#C59A49',
+      emissiveIntensity:.52,
+      metalness:.46,
+      roughness:.32,
+    });
+    const runner=createMilitaryArrowhead(runnerMat,.92);
+    root.add(runner);
+    arcs.push({curve,runner,phaseOffset:edgeIndex*.37,time});
+  });
 
   let slamId='',slamStart=0;
   return {root,anchors,rayTargets,
     stamp(id:string,fraction=0){slamId=id;slamStart=performance.now()/1000-fraction*.72;},
     tick(t:number,dt:number,yaw:number,hover:string|null){
       for(const [id,piece] of pieces){
-        const lift=id===hover?.085:0;
+        const lift=id===hover?.095:0;
         piece.card.position.y=T.MathUtils.damp(piece.card.position.y,piece.top+.035+lift,10,dt);
         piece.card.rotation.y=yaw;
         const active=piece.status==='available'||piece.status==='failed';
-        piece.ring.emissive.set(id===hover?'#9D8254':piece.status==='failed'?'#7E1F1B':'#B69557');
-        piece.ring.emissiveIntensity=id===hover?.28:active?.065+.055*Math.sin(t*1.9):0;
+        if(piece.status==='locked'){
+          piece.ring.emissive.set('#222426');
+          piece.ring.emissiveIntensity=0;
+        }else if(piece.status==='conquered'){
+          piece.ring.emissive.set(id===hover?'#C7A45C':'#3B6696');
+          piece.ring.emissiveIntensity=id===hover?.32:.08;
+        }else if(piece.status==='failed'){
+          piece.ring.emissive.set(id===hover?'#E3BA68':'#A62B25');
+          piece.ring.emissiveIntensity=id===hover?.42:.16+.12*Math.sin(t*2.6);
+        }else{
+          piece.ring.emissive.set('#E8C572');
+          piece.ring.emissiveIntensity=id===hover?.46:.18+.13*Math.sin(t*2.2);
+        }
+        if(piece.pulseHalo&&active){
+          const wave=(Math.sin(t*(piece.status==='failed'?2.8:2.1))+1)*.5;
+          const s=1+.14*wave+(id===hover?.08:0);
+          piece.pulseHalo.mesh.scale.set(s,s,1);
+          piece.pulseHalo.mat.opacity=(id===hover?.78:.28+.38*(1-wave*.55));
+        }
         if(piece.seal && id===slamId){
           const elapsed=Math.max(0,t-slamStart);
           piece.seal.position.y=piece.seal.userData.restY+(elapsed<.32?.72*(1-(elapsed/.32)**2):Math.abs(Math.sin((elapsed-.32)*18))*.10*Math.exp(-(elapsed-.32)*9));
@@ -268,9 +415,14 @@ export function campaignPieces(atlas:Atlas,progress:CampaignProgress) {
         }
         positions.needsUpdate=true;
       }
-      for(const {curve,arrow,time} of arcs){
-        const u=.65+.14*(.5+.5*Math.sin(t*1.61));curve.getPoint(u,arrow.position);
-        arrow.quaternion.setFromUnitVectors(up,curve.getTangent(u));time.value=t;
+      for(const {curve,runner,phaseOffset,time} of arcs){
+        const cyc=(t*.38+phaseOffset)%1;
+        const u=.18+cyc*.66;
+        curve.getPoint(u,runner.position);
+        runner.quaternion.setFromUnitVectors(up,curve.getTangent(u));
+        const edgeFade=Math.min(1,cyc*5.5)*Math.min(1,(1-cyc)*5.5);
+        runner.scale.setScalar(.55+.45*edgeFade);
+        time.value=t;
       }
     },
   };

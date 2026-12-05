@@ -35,6 +35,7 @@ export class HistoricalLoadingScreen {
 
   begin(options: LoadingBeginOptions = {}): void {
     this.forceHide();
+    document.body.classList.add('hls-active');
     const context = options.contextKey ?? 'default';
     const first = Math.max(0, scenes.findIndex(scene => scene.battleNodeIds.includes(context)));
     const root = document.createElement('dialog');
@@ -42,7 +43,7 @@ export class HistoricalLoadingScreen {
     this.progress = 0;
     this.allowSkip = options.allowSkip !== false;
     this.skip = new URLSearchParams(location.search).get('skipIntro') === '1';
-    this.earliestExit = performance.now() + Math.max(0, options.minDurationMs ?? 1200);
+    this.earliestExit = performance.now() + Math.max(0, options.minDurationMs ?? 650);
     root.className = 'historical-loading-screen';
     root.setAttribute('aria-labelledby', 'hls-heading');
     root.innerHTML = `
@@ -185,7 +186,7 @@ export class HistoricalLoadingScreen {
     if (this.skip) this.fade();
     else this.exitTimer = window.setTimeout(() => {
       this.setProgress(1, '卷宗已就绪');
-      this.exitTimer = window.setTimeout(() => this.fade(), 180);
+      this.exitTimer = window.setTimeout(() => this.fade(), 40);
     }, Math.max(0, this.earliestExit - performance.now()));
     return this.completion;
   }
@@ -196,7 +197,7 @@ export class HistoricalLoadingScreen {
     clearTimeout(this.exitTimer);
     this.setProgress(1, '卷宗已就绪');
     this.root.classList.add('hls-leaving');
-    this.exitTimer = window.setTimeout(() => this.forceHide(), reducedMotion() ? 0 : 480);
+    this.exitTimer = window.setTimeout(() => this.forceHide(), reducedMotion() ? 0 : 300);
   }
 
   forceHide(): void {
@@ -204,6 +205,7 @@ export class HistoricalLoadingScreen {
     clearInterval(this.quoteTimer);
     clearTimeout(this.exitTimer);
     window.removeEventListener('keydown', this.keyboard, true);
+    document.body.classList.remove('hls-active');
     if (this.root?.open) this.root.close();
     this.root?.remove();
     this.root = undefined;

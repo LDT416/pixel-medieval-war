@@ -52,29 +52,54 @@ function surface(water: boolean) {
             let b: number;
             let alpha: number;
             if (water) {
-                // 高分辨率细腻水岸羽化：消除内岸水沙交界锯齿块，平滑呈献碧水->湿泥水线->暖黄沙土砾石滩->柔化草岸
+                // 19 世纪巴比松画派/欧洲古典战地油画河水：深沉暗钢灰蓝/墨青绿水色 -> 湿润黑褐水岸阴影 -> 深褐泥岸 -> 暗橄榄草泥过渡
                 const across = Math.abs(t - 0.5) * 2.0; // 0=河心, 1=外岸肩
-                const edgeNoise = 0.030 * Math.sin(ny * 4) + 0.016 * Math.cos(ny * 7 + x * 0.03);
+                const edgeNoise =
+                    0.026 * Math.sin(ny * 3) +
+                    0.015 * Math.cos(ny * 6 + x * 0.018) +
+                    0.008 * Math.sin(ny * 2 - x * 0.012);
                 const bankPos = Math.max(0, Math.min(1, across + edgeNoise));
-                const sandMask = Math.max(0, Math.min(1, (bankPos - 0.28) / 0.20));
-                const wetLine = Math.exp(-Math.pow((bankPos - 0.37) * 16.0, 2.0));
-                const deepWater = Math.max(0, Math.min(1, 1.0 - bankPos / 0.36));
-                const pebble = rng.next() > 0.85 && bankPos > 0.46 ? (rng.next() > 0.5 ? 15 : -14) : 0;
 
-                const sr = (216 + grain * 1.1 + pebble) * (1 - wetLine * 0.26);
-                const sg = (186 + grain * 0.9 + pebble * 0.85) * (1 - wetLine * 0.28);
-                const sb = (126 + grain * 0.65 + pebble * 0.5) * (1 - wetLine * 0.32);
+                // 低频柔和油画水流明暗起伏（去除廉价高频白噪点）
+                const lowFlow =
+                    0.5 +
+                    0.32 * Math.sin(ny * 2 + across * 5.2) +
+                    0.18 * Math.cos(ny * 4 - across * 3.8);
+                const subtleGrain = (rng.next() - 0.5) * 3.2;
 
-                const wr = 70 - deepWater * 24 + grain * 0.35;
-                const wg = 156 - deepWater * 30 + grain * 0.35;
-                const wb = 166 - deepWater * 16 + grain * 0.45;
+                // 水体核心占比扩大至 ~0.58，窄化并压暗泥岸带，彻底消除宽奶黄沙滩感
+                const bankMask = Math.max(0, Math.min(1, (bankPos - 0.48) / 0.16));
+                const grassBlend = Math.max(0, Math.min(1, (bankPos - 0.64) / 0.26));
+                const wetShadow = Math.exp(-Math.pow((bankPos - 0.54) * 14.5, 2.0));
+                const deepWater = Math.max(0, Math.min(1, 1.0 - bankPos / 0.50));
 
-                r = wr * (1 - sandMask) + sr * sandMask;
-                g = wg * (1 - sandMask) + sg * sandMask;
-                b = wb * (1 - sandMask) + sb * sandMask;
+                // 深水区 RGB ≈ (38, 56, 62)，浅水区 RGB ≈ (62, 78, 76)，叠加冷银灰低频流波
+                const wr = 62 - deepWater * 24 + (lowFlow - 0.5) * 7.5 + subtleGrain * 0.6;
+                const wg = 78 - deepWater * 22 + (lowFlow - 0.5) * 8.5 + subtleGrain * 0.6;
+                const wb = 76 - deepWater * 14 + (lowFlow - 0.5) * 9.0 + subtleGrain * 0.7;
 
-                const outerFade = Math.max(0, Math.min(1, (1.0 - bankPos) / 0.24));
-                alpha = Math.round(outerFade * outerFade * (3 - 2 * outerFade) * 248);
+                // 湿润深褐泥岸 -> 暗橄榄草泥过渡，含稀疏深褐砾石颗粒
+                const gravel = rng.next() > 0.92 && bankPos > 0.55 && bankPos < 0.84 ? (rng.next() > 0.5 ? 8 : -11) : 0;
+                const mudR = 84 + subtleGrain * 1.4 + gravel;
+                const mudG = 72 + subtleGrain * 1.2 + gravel * 0.85;
+                const mudB = 53 + subtleGrain * 0.9 + gravel * 0.65;
+
+                const turfR = 76 + subtleGrain * 1.1;
+                const turfG = 83 + subtleGrain * 1.1;
+                const turfB = 52 + subtleGrain * 0.8;
+
+                const bankR = (mudR * (1 - grassBlend) + turfR * grassBlend) * (1 - wetShadow * 0.34);
+                const bankG = (mudG * (1 - grassBlend) + turfG * grassBlend) * (1 - wetShadow * 0.35);
+                const bankB = (mudB * (1 - grassBlend) + turfB * grassBlend) * (1 - wetShadow * 0.32);
+
+                // 水岸交界浸润暗影，让河道厚重嵌入河床
+                const waterEdgeDark = 1 - wetShadow * 0.24;
+                r = wr * waterEdgeDark * (1 - bankMask) + bankR * bankMask;
+                g = wg * waterEdgeDark * (1 - bankMask) + bankG * bankMask;
+                b = wb * waterEdgeDark * (1 - bankMask) + bankB * bankMask;
+
+                const outerFade = Math.max(0, Math.min(1, (1.0 - bankPos) / 0.28));
+                alpha = Math.round(outerFade * outerFade * (3 - 2 * outerFade) * 244);
             } else {
                 const microWobble = 0.012 * Math.sin(ny * 3) + 0.006 * Math.cos(ny * 7);
                 const rutDist = Math.min(Math.abs(t - (0.35 + microWobble)), Math.abs(t - (0.65 - microWobble)));
@@ -98,14 +123,24 @@ function surface(water: boolean) {
     ctx.putImageData(img, 0, 0);
 
     if (water) {
-        for (let i = 0; i < 1600; i++) {
-            const onBank = i < 720;
-            const x = onBank ? (i % 2 === 0 ? rng.int(18, 112) : rng.int(W - 112, W - 18)) : rng.int(108, W - 108);
+        // 稀疏深褐砾石/湿苔岸斑 + 极淡低频冷银灰丝状水纹（杜绝高频廉价白噪点）
+        for (let i = 0; i < 420; i++) {
+            const onBank = i < 240;
+            const x = onBank
+                ? (i % 2 === 0 ? rng.int(36, 126) : rng.int(W - 126, W - 36))
+                : rng.int(134, W - 134);
             const y = rng.int(0, H - 1);
-            ctx.fillStyle = onBank ? (i % 3 === 0 ? '#786c52' : i % 3 === 1 ? '#cbb88b' : '#586944') : i % 2 === 0 ? '#b7ebe6' : '#2d6876';
-            ctx.globalAlpha = onBank ? 0.30 + rng.next() * 0.26 : 0.16 + rng.next() * 0.22;
-            ctx.fillRect(x, y, onBank ? rng.int(2, 4) : 1, onBank ? rng.int(2, 3) : rng.int(6, 18));
+            if (onBank) {
+                ctx.fillStyle = i % 3 === 0 ? '#4a3f2f' : i % 3 === 1 ? '#3c3428' : '#535b3b';
+                ctx.globalAlpha = 0.14 + rng.next() * 0.16;
+                ctx.fillRect(x, y, rng.int(2, 5), rng.int(2, 4));
+            } else {
+                ctx.fillStyle = i % 2 === 0 ? '#798b8e' : '#25373d';
+                ctx.globalAlpha = 0.06 + rng.next() * 0.08;
+                ctx.fillRect(x, y, rng.int(1, 2), rng.int(18, 42));
+            }
         }
+        ctx.globalAlpha = 1;
     } else {
         const stones = 5400;
         for (let i = 0; i < stones; i++) {
@@ -486,15 +521,15 @@ function buildRoadGeometry(allRoads: readonly Corridor[], forts: readonly FortEx
 function riverMesh(path: Corridor, uniforms: RiverUniforms) {
     if (path.points.length < 2) return null;
     const samples = smoothSpline(path.points, 28);
-    // 7 列横断面轮廓：外岸羽化 -> 暖黄沙土砾石滩 -> 浅水 -> 河心深水
+    // 7 列横断面轮廓：外岸暗橄榄草泥羽化 -> 湿润深褐泥岸 -> 浅水 -> 河心深水
     const cols = [
-        { u: 0.0, lift: 0.08 },
-        { u: 0.16, lift: 0.20 },
-        { u: 0.30, lift: 0.32 },
-        { u: 0.5, lift: 0.44 },
-        { u: 0.70, lift: 0.32 },
-        { u: 0.84, lift: 0.20 },
-        { u: 1.0, lift: 0.08 },
+        { u: 0.0, lift: 0.05 },
+        { u: 0.16, lift: 0.13 },
+        { u: 0.30, lift: 0.24 },
+        { u: 0.5, lift: 0.32 },
+        { u: 0.70, lift: 0.24 },
+        { u: 0.84, lift: 0.13 },
+        { u: 1.0, lift: 0.05 },
     ];
     const positions: number[] = [];
     const uv: number[] = [];
@@ -537,8 +572,8 @@ function riverMesh(path: Corridor, uniforms: RiverUniforms) {
         depthWrite: false,
         alphaTest: 0.008,
         side: T.DoubleSide,
-        roughness: 0.34,
-        metalness: 0.08,
+        roughness: 0.44,
+        metalness: 0.14,
     });
     mat.onBeforeCompile = s => {
         s.uniforms.uTime = uniforms.uTime;
@@ -560,24 +595,31 @@ function riverMesh(path: Corridor, uniforms: RiverUniforms) {
                 '#include <map_fragment>',
                 `vec4 waterTex = texture2D(map, vMapUv);
                  float across = abs(vMapUv.x - 0.5) * 2.0; // 0=河心, 1=外岸边
-                 float inWater = 1.0 - smoothstep(0.36, 0.52, across);
+                 float inWater = 1.0 - smoothstep(0.46, 0.62, across);
+                 float bankRim = smoothstep(0.36, 0.54, across) * (1.0 - smoothstep(0.54, 0.72, across));
 
-                 // 细腻有机碎像素流波波光
-                 vec2 flowCell = floor(vRiverWorld.xz * vec2(5.4, 2.4) + vec2(0.0, -uTime * 1.25));
-                 float n1 = sin(flowCell.x * 1.9 + cos(flowCell.y * 1.3) * 2.1);
-                 float n2 = cos(flowCell.y * 2.7 - sin(flowCell.x * 2.3) * 1.7);
-                 float glint = smoothstep(0.68, 0.96, 0.5 + 0.25 * (n1 + n2)) * inWater;
-                 float caustic = smoothstep(0.2, 0.85, 0.5 + 0.5 * sin(vRiverWorld.z * 0.55 - uTime * 0.9 + sin(vRiverWorld.x * 0.8) * 1.6)) * inWater;
+                 // 巴比松画派低频水流波纹与含蓄冷银灰反光（无高频碎点噪波）
+                 vec2 wp = vRiverWorld.xz;
+                 float swell1 = sin(wp.y * 0.24 - uTime * 0.52 + sin(wp.x * 0.19) * 1.4);
+                 float swell2 = cos(wp.y * 0.41 - uTime * 0.78 - cos(wp.x * 0.31) * 1.1);
+                 float gentleCurrent = 0.5 + 0.30 * swell1 + 0.20 * swell2;
+                 float silverGlint = smoothstep(0.74, 0.95, 0.5 + 0.28 * sin(wp.y * 0.68 - uTime * 0.85 + wp.x * 0.42) + 0.22 * cos(wp.x * 0.58 - wp.y * 0.26 + uTime * 0.45)) * inWater;
 
                  vec3 waterCol = waterTex.rgb;
                  if (uEclipse > 0.01) {
-                     vec3 darkWater = mix(vec3(0.065, 0.068, 0.095), vec3(0.028, 0.036, 0.052), inWater);
-                     waterCol = mix(waterCol, darkWater, uEclipse * (0.45 + 0.52 * inWater));
-                     waterCol += vec3(0.11, 0.16, 0.18) * glint * 0.22 * uEclipse;
+                     vec3 darkWater = mix(vec3(0.058, 0.062, 0.078), vec3(0.024, 0.032, 0.044), inWater);
+                     waterCol = mix(waterCol, darkWater, uEclipse * (0.48 + 0.48 * inWater));
+                     waterCol += vec3(0.10, 0.13, 0.15) * silverGlint * 0.16 * uEclipse;
                  } else {
-                     waterCol = mix(waterCol, waterCol * mix(vec3(0.84, 0.96, 1.02), uSkyColor * 1.14, 0.35), inWater * 0.38);
-                     waterCol = mix(waterCol, waterCol * 1.12, caustic * 0.25);
-                     waterCol += uSunColor * glint * 0.18;
+                     // 低饱和暗钢蓝天空微反射 + 河岸暗影浸润，绝不漂白成荧光青蓝
+                     vec3 oilSkyTint = mix(vec3(0.42, 0.50, 0.53), uSkyColor * vec3(0.54, 0.62, 0.66), 0.38);
+                     waterCol = mix(waterCol, waterCol * (0.86 + 0.22 * gentleCurrent), inWater * 0.55);
+                     waterCol = mix(waterCol, mix(waterCol, oilSkyTint, 0.22), inWater * 0.42);
+                     // 含蓄冷银灰水面反光
+                     vec3 silverRefl = mix(vec3(0.46, 0.53, 0.55), uSunColor * 0.52, 0.22);
+                     waterCol += silverRefl * silverGlint * 0.13;
+                     // 水岸边缘暗湿阴影压重
+                     waterCol *= 1.0 - bankRim * 0.14;
                  }
 
                  diffuseColor *= vec4(waterCol, waterTex.a);`,

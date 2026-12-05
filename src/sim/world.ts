@@ -4,10 +4,10 @@ import {formationSnapshot} from './formationSnapshot';
 import {freshScenario,names,type Scenario,type Control} from './scenario';
 import {CommandQueue,nextCommand,invalidCommand,type SimCommand,type ReferencedCommand, type Command, type CommandRecord, type ConfigRecord, type IntentPatch} from './commands';
 import {stateHash} from './stateHash';
-import {guard as isGuard,lineTroop as isLineTroop,artillery as isArtillery,standard as isStandard} from './units/abilities';
-import { simulationScales, type Scale, type Faction, type Kind, type Soldier, type BattleEvent, type Round, type Company, type Battalion, type General,
+import {guard as isGuard,lineTroop as isLineTroop,artillery as isArtillery,mounted as isMounted,standard as isStandard} from './units/abilities';
+import { COMMANDER_ORDER_SPEC, simulationScales, type Scale, type Faction, type Kind, type Soldier, type BattleEvent, type Round, type Company, type Battalion, type General,
     type Sample, type TurningPoint, type News, type Trait, type Weather, type Posture, type Formation, type Order, type Reinforcement,
-    type EnvironmentWind, type TheatreMode, type AiLogEntry, type CommandModel } from './arenaTypes';
+    type EnvironmentWind, type TheatreMode, type AiLogEntry, type CommandModel, type CommanderOrderId, type CommanderOrderState } from './arenaTypes';
 import { createCommandChainState, releaseCommandChainFaction, stepCommandChain, type CommandChainState } from './ai/commandChain';
 import { updateGeneralAI } from './ai/generalAI';
 import { tickUrgentCloseVolley } from './ai/reflex';
@@ -29,9 +29,9 @@ import type { TheaterIntent } from './ai/blackboard';
 import { prepareDeployment, marchDeployment, finishAllDeployments, type BattlePlan } from './deployment';
 import { CampaignLogistics } from './campaignLogistics';
 import { CampaignObjectives } from './campaignObjectives';
-import { advance, updateCompany, formUp, rout } from './strategy';
+import { advance, updateCompany, formUp, rout, setFormation } from './strategy';
 import { alignBattalionCompanies, battalionOffsets, updateBattalions, isSkirmisherCompany } from './battalion';
-import { resolveRounds, shake } from './combat';
+import { emit, resolveRounds, shake } from './combat';
 
 export const ARMY = ['法兰西帝国', '反法同盟'] as const;
 const GENERALS: { name: string; title: string; trait: Trait }[][] = [
@@ -44,6 +44,14 @@ import {PACE} from './scale';
 import {footprints,unitTypes} from './units/unitTypes';
 import {selectVariant,deployableVariants} from './units/roster';
 export const TIMEOUT = 36000, PURSUIT = 210;
+
+function createEmptyCommanderOrders(): CommanderOrderState {
+    return {
+        rally_cry: { cooldownUntil: 0, activeUntil: 0 },
+        grand_charge: { cooldownUntil: 0, activeUntil: 0 },
+        grand_battery: { cooldownUntil: 0, activeUntil: 0 },
+    };
+}
 
 function recordPhase(profile: Record<string,number>, phase: string, start: number) {
     const end=performance.now();
@@ -216,6 +224,7 @@ export class SimWorld {
     theaterIntent: [TheaterIntent | null, TheaterIntent | null] = [null, null];
     commandChain: CommandChainState = createCommandChainState();
     commandModel: CommandModel = { ai: 'courier', player: 'instant' };
+    commanderOrders: [CommanderOrderState, CommanderOrderState] = [createEmptyCommanderOrders(), createEmptyCommanderOrders()];
     readonly volleyShooters:Soldier[]=[];
     events: BattleEvent[] = []; rounds: Round[] = [];
     alive: [number, number] = [0, 0]; dead: [number, number] = [0, 0]; fled: [number, number] = [0, 0];
@@ -253,7 +262,7 @@ export class SimWorld {
         this.configChanges = [];
         this.sight=new BoardSight();this.ballistics=new Ballistics();this.earthworks.reset();this.scale = scale; this.seed = seed >>> 0; this.rng.state = this.seed;
         this.stationaryFrames=this.flips=this.toggles=this.slotMoves=0; this.tick = 0; this.winner = null; this.ended = false; this.endTick = -1; this.reason = '';
-        this.rearGuard=[null,null];this.lostSectors=[[false,false,false],[false,false,false]];this.charges=[];this.assaultOrders=[];this.cavalryImpacts=[];this.cavalryChargeEvents=[];this.cavalryTaskCounts={};this.artilleryStats={reaims:0,limberTurns:0,slowedReloads:0,silencedGuns:0,shellExplosions:0};this.recentRouts=[];this.timeline=[];this.turningPoints=[];this.units = []; this.companies = []; this.battalions = []; this.news = []; this.aiLog = []; this.commandChain = createCommandChainState(); this.rounds = []; this.events = [];
+        this.rearGuard=[null,null];this.lostSectors=[[false,false,false],[false,false,false]];this.charges=[];this.assaultOrders=[];this.cavalryImpacts=[];this.cavalryChargeEvents=[];this.cavalryTaskCounts={};this.artilleryStats={reaims:0,limberTurns:0,slowedReloads:0,silencedGuns:0,shellExplosions:0};this.recentRouts=[];this.timeline=[];this.turningPoints=[];this.units = []; this.companies = []; this.battalions = []; this.news = []; this.aiLog = []; this.commandChain = createCommandChainState(); this.commanderOrders = [createEmptyCommanderOrders(), createEmptyCommanderOrders()]; this.rounds = []; this.events = [];
         this.alive = [0, 0]; this.dead = [0, 0]; this.fled = [0, 0]; this.start = [0, 0]; this.reinforced = [0, 0]; this.broken = [false, false];
         const r = this.rng.next();
         this.weather = r < .55 ? 'clear' : r < .8 ? 'rain' : 'fog';
@@ -261,6 +270,15 @@ export class SimWorld {
             const pick = GENERALS[f][this.rng.int(0, 3)];
             return { faction: f as Faction, ...pick, unit: null, company: -1, alive: true, downAt: -1, actingCommander: false, actingUnitId: -1 };
         });
+        if (scenario.commanderNames) {
+            for (const f of [0, 1] as const) {
+                const custom = scenario.commanderNames[f]?.trim();
+                if (custom) {
+                    this.generals[f].name = custom;
+                    this.generals[f].title = '';
+                }
+            }
+        }
         const stance = (t: Trait): Posture => t === 'aggressive' ? 'attack' : t === 'cunning' ? (this.rng.next() < .6 ? 'attack' : 'defend') : 'defend';
         this.posture = [stance(this.generals[0].trait), stance(this.generals[1].trait)];
         if (this.posture[0] === 'defend' && this.posture[1] === 'defend') this.posture[this.rng.int(0, 1)] = 'attack';
@@ -353,6 +371,9 @@ export class SimWorld {
         let base = type.morale + this.rng.int(-7, 7);
         if (trait === 'aggressive') base += 4;
         if (trait === 'steadfast' && type.group!=='mounted') base += 9;
+        if (line !== 5 && this.hasVeteranBonuses(f) && this.scenario.veteranBonuses?.moraleBonus) {
+            base += this.scenario.veteranBonuses.moraleBonus;
+        }
         if (line === 5) base = 100;
         const c: Company = { id: this.companies.length, faction: f, kind, variant, name, members: [], alive: 0, peak: 0,
             x,y,sector:Math.max(0,Math.min(2,Math.floor(y*3/HEIGHT))) as 0|1|2,brigade:Math.floor(this.companies.length/4),corps:f*3+Math.max(0,Math.min(2,Math.floor(y*3/HEIGHT))),ammo:0,fatigue:0,smoke:0,fireMode:'first',firingSince:-1,nextGroup:0,firstVolleyAt:-999,sprintUntil:0,sprintReady:0,assaultStage:'idle',assaultUntil:0,assaultReady:0,freshAtStart:false,cavalryDistances:new Map(),lastHorse:-9999,leftSquare:-9999,formedSquareAt:-9999,chargeOpponent:-1,lastMelee:-9999,contactId:-1,contactAt:-9999,blownUntil:0,relocated:false, limbered:false, deployUntil:0, initialFront:x+face*170, vx:0, vy:0, capacity:n, lastShrink:-90, margin:0, hx: face, hy: 0, gx: x, gy: y, homeX: x, homeY: y, formation, formUntil: 0, files: 1, ranks,
@@ -365,7 +386,7 @@ export class SimWorld {
             threatenUntil: 0, threatenTarget: -1, flankWaypoint: null,
             losses:0,volleys:0,routs:0,charges:0,captures:0,rallies:0,wooded:false, kills: 0, underFire: 0, speed: type.speed * pace * (line === 5 ? .8 : 1), colors: 0, rallied: 0, entering: false,
             bayonet: 'unfixed', bayonetUntil: 0, bayonetSafeSince: -1, hitLog: [], officerDeadAt: -1, lastOrderTick: 0,
-            closeVolleyAt: -9999, artilleryDuckUntil: 0, artilleryThreatAt: -9999, terrainSeekAt: -9999 };
+            closeVolleyAt: -9999, artilleryDuckUntil: 0, artilleryThreatAt: -9999, terrainSeekAt: -9999, ammoMode: 'auto' };
         this.companies.push(c);
         for (let i = 0; i < n; i++) this.soldier(c, kind);
         return c;
@@ -674,6 +695,132 @@ export class SimWorld {
 
     profile: Record<string, number> | null = null;
 
+    isCommanderOrderActive(faction: Faction, orderId: CommanderOrderId): boolean {
+        return this.commanderOrders[faction][orderId].activeUntil > this.tick;
+    }
+
+    hasVeteranBonuses(faction: Faction): boolean {
+        if (!this.scenario.veteranBonuses) return false;
+        const c = this.scenario.controls;
+        if (c[faction] === 'player') return true;
+        return c[0] !== 'player' && c[1] !== 'player' && faction === 0;
+    }
+
+    getVeteranReloadMult(faction: Faction): number {
+        if (!this.hasVeteranBonuses(faction)) return 1;
+        const m = this.scenario.veteranBonuses?.reloadMult;
+        if (typeof m !== 'number' || !Number.isFinite(m) || m <= 0) return 1;
+        return Math.max(0.5, Math.min(1.5, m));
+    }
+
+    getVeteranMeleeMult(faction: Faction): number {
+        if (!this.hasVeteranBonuses(faction)) return 1;
+        const b = this.scenario.veteranBonuses?.meleeBonus;
+        if (typeof b !== 'number' || !Number.isFinite(b) || b === 0) return 1;
+        return b > 2 ? 1 + b / 100 : 1 + b;
+    }
+
+    issueCommanderOrder(faction: Faction, orderId: CommanderOrderId): { ok: boolean; reason?: string; x?: number; y?: number } {
+        if (this.ended || this.winner !== null) return { ok: false, reason: '战斗已结束' };
+        if (this.broken[faction]) return { ok: false, reason: '全军已开始撤退，无法发动敕令' };
+        const spec = COMMANDER_ORDER_SPEC[orderId];
+        if (!spec) return { ok: false, reason: '未知统帅敕令' };
+        const slot = this.commanderOrders[faction][orderId];
+        if (this.tick < slot.cooldownUntil) {
+            const remainSec = Math.max(1, Math.ceil((slot.cooldownUntil - this.tick) / 30));
+            return { ok: false, reason: `${spec.label} 冷却中（剩余 ${remainSec} 秒）` };
+        }
+
+        const g = this.generals[faction];
+        let ax = CX, ay = CY;
+        let anchorUnit: Soldier | null = null;
+        if (g?.alive && g.unit && g.unit.hp > 0) {
+            ax = g.unit.x; ay = g.unit.y; anchorUnit = g.unit;
+        } else {
+            const hqComp = g && g.company >= 0 ? this.companies[g.company] : undefined;
+            if (hqComp && hqComp.alive > 0 && hqComp.status !== 'gone') {
+                ax = hqComp.x; ay = hqComp.y;
+                anchorUnit = hqComp.members.find(u => u.hp > 0) ?? null;
+            } else {
+                let sx = 0, sy = 0, sw = 0;
+                for (const c of this.companies) {
+                    if (c.faction === faction && c.alive > 0 && c.status !== 'gone') {
+                        sx += c.x * c.alive; sy += c.y * c.alive; sw += c.alive;
+                        if (!anchorUnit) anchorUnit = c.members.find(u => u.hp > 0) ?? null;
+                    }
+                }
+                if (sw > 0) { ax = sx / sw; ay = sy / sw; }
+            }
+        }
+
+        slot.cooldownUntil = this.tick + spec.cooldownTicks;
+        slot.activeUntil = this.tick + spec.durationTicks;
+
+        const commanderLabel = g ? `${g.title}${g.name}` : this.armyName(faction);
+
+        if (orderId === 'rally_cry') {
+            let ralliedCount = 0;
+            let affectedCount = 0;
+            const RADIUS = 950;
+            for (const c of this.companies) {
+                if (c.faction !== faction || c.alive <= 0 || c.status === 'gone') continue;
+                if (Math.hypot(c.x - ax, c.y - ay) > RADIUS) continue;
+                affectedCount++;
+                const wasRout = c.status === 'rout';
+                const wasShaken = c.status === 'shaken';
+                c.morale = Math.min(c.base, c.morale + 28);
+                if (c.morale < 45) c.morale = Math.min(c.base, 45);
+                c.steadfastTicks = Math.max(c.steadfastTicks ?? 0, spec.durationTicks);
+                if (wasRout) {
+                    ralliedCount++;
+                    c.status = 'steady';
+                    c.rallies++;
+                    c.order = isMounted(c) ? 'rally' : 'hold';
+                    let mx = 0, my = 0, cnt = 0;
+                    for (const u of c.members) if (u.hp > 0) { mx += u.x; my += u.y; cnt++; }
+                    if (cnt > 0) {
+                        c.x = c.homeX = c.gx = mx / cnt;
+                        c.y = c.homeY = c.gy = my / cnt;
+                    }
+                    c.hx = faction ? -1 : 1; c.hy = 0;
+                    if (isMounted(c)) { c.chargePhase = 'idle'; c.cavTask = 'none'; }
+                    if (c.formation !== 'square') setFormation(this, c, isMounted(c) ? 'diamond' : 'line');
+                } else if (wasShaken) {
+                    ralliedCount++;
+                    c.status = 'steady';
+                }
+                if (this.hasEldritch && c.maxSanity !== undefined && c.sanity !== undefined && c.sanityProfile?.sanityLinkedToMorale !== false) {
+                    c.sanity = Math.min(c.maxSanity, c.sanity + 25);
+                    for (const u of c.members) {
+                        if (u.hp > 0 && u.sanity !== undefined) {
+                            u.sanity = Math.min(u.maxSanity ?? c.maxSanity, u.sanity + 25);
+                        }
+                    }
+                }
+            }
+            if (anchorUnit) emit(this, 'drum', anchorUnit, 0, 0, false, ax, ay);
+            const extraSan = this.hasEldritch ? '，同时驱散了深渊低语、恢复理智' : '';
+            const rallyNote = ralliedCount > 0 ? `，${ralliedCount} 支动摇/溃逃部队重新入列` : `，${affectedCount} 支友军士气大振`;
+            this.say(`${commanderLabel}高举帝国鹰旗重整军心${rallyNote}${extraSan}！`, faction, ax, ay, 3);
+        } else if (orderId === 'grand_charge') {
+            if (anchorUnit) emit(this, 'drum', anchorUnit, 0, 0, false, ax, ay);
+            this.say(`${commanderLabel}下令敲响全军总攻鼓点！步骑全线提速，刺刀与马刀寒光闪耀！`, faction, ax, ay, 3);
+        } else if (orderId === 'grand_battery') {
+            for (const c of this.companies) {
+                if (c.faction !== faction || !isArtillery(c) || c.alive <= 0 || c.status === 'gone') continue;
+                for (const gun of c.members) {
+                    if (gun.hp > 0 && gun.cooldown > 0) {
+                        gun.cooldown = Math.round(gun.cooldown * 0.65);
+                    }
+                }
+            }
+            if (anchorUnit) emit(this, 'drum', anchorUnit, 0, 0, false, ax, ay);
+            this.say(`${commanderLabel}发动大炮兵集群集中轰击！炮兵装填提速 35%，弹道更加精准！`, faction, ax, ay, 3);
+        }
+
+        return { ok: true, x: ax, y: ay };
+    }
+
     skipDeployment(){
         if(!this.companies.some(c=>c.entering)&&this.tick>=this.deployEnd)return;
         finishAllDeployments(this);
@@ -736,7 +883,20 @@ export class SimWorld {
         const urgentStart = profile ? performance.now() : 0;
         tickUrgentCloseVolley(this);
         if (profile) profile.reflex = (profile.reflex ?? 0) + (performance.now() - urgentStart);
-        for(const c of this.companies) if(!skipAfterEntry(c) && c.status!=='gone' && c.status!=='rout'){c.x+=c.vx/30;c.y+=c.vy/30;}
+        const grandCharge0 = this.isCommanderOrderActive(0, 'grand_charge');
+        const grandCharge1 = this.isCommanderOrderActive(1, 'grand_charge');
+        for(const c of this.companies) {
+            if (c.steadfastTicks && c.steadfastTicks > 0) {
+                c.steadfastTicks--;
+                if (c.status !== 'gone' && c.status !== 'rout' && c.morale < 42) {
+                    c.morale = Math.min(c.base, 42);
+                }
+            }
+            if(!skipAfterEntry(c) && c.status!=='gone' && c.status!=='rout'){
+                const spMult = (!isArtillery(c) && c.line !== 5 && (c.faction === 0 ? grandCharge0 : grandCharge1)) ? 1.2 : 1;
+                c.x+=c.vx*spMult/30;c.y+=c.vy*spMult/30;
+            }
+        }
         if(profile)phaseStart=recordPhase(profile,'companies',phaseStart);
         if(this.hasEldritch)stepEldritchSystems(this);
         resolveRounds(this);
@@ -749,7 +909,14 @@ export class SimWorld {
             u.px=u.x; u.py=u.y;
             if (u.hp <= 0) continue;
             const face=u.face, pose=u.pose;
-            if(this.controller[u.faction]!=='none')advance(this,u);
+            if(this.controller[u.faction]!=='none'){
+                advance(this,u);
+                if (u.moving && !isArtillery(u) && c.line !== 5 && c.status !== 'rout' && (u.faction === 0 ? grandCharge0 : grandCharge1)) {
+                    const nx = Math.max(8, Math.min(WIDTH - 8, u.x + (u.vx * 0.2) / 30));
+                    const ny = Math.max(8, Math.min(HEIGHT - 8, u.y + (u.vy * 0.2) / 30));
+                    if (!isImpassable(nx, ny, this.layout)) { u.x = nx; u.y = ny; }
+                }
+            }
             if(!c.engaged && c.status!=='rout' && c.formUntil<=this.tick && c.vx===0 && c.vy===0){
                 this.stationaryFrames++;
                 if(face!==u.face)this.flips++;

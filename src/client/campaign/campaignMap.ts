@@ -1,16 +1,18 @@
 /// <reference path="./d3-geo-projection.d.ts" />
 import { geoBonne } from 'd3-geo-projection';
 import type { GeoProjection } from 'd3-geo';
-import { campaignMenuMarkup, campaignChromeMarkup, campaignHoverMarkup, mountMapSwitch, type CampaignViewState } from './campaignMapUi';
+import { campaignMenuMarkup, campaignChromeMarkup, campaignHoverMarkup, formatCampaignPlaqueMedals, mountMapSwitch, type CampaignViewState } from './campaignMapUi';
 import { BriefingDossier } from './briefingDossier';
-import { triggerEldritchAwakenTease } from './eldritchTease';
+import { openEldritchSealDossier } from './eldritchTease';
 import type { LoadingProgress } from '../ui/loadingProgress';
 import {
+  getNodeMedal,
   getNodeStatus,
   KIND_LABEL,
   loadProgress,
   parseCampaignUrlParams,
   recordCampaignBattle,
+  registerActiveChapter,
   resetProgress,
   type BordersGeoJSON,
   type CampaignNode,
@@ -99,6 +101,7 @@ export class CampaignMapScreen {
   private hoverCard: HTMLElement;
   private scaleLabelEl!: HTMLElement;
   private progressCounterEl!: HTMLElement;
+  private medalCounterEl!: HTMLElement | null;
   private dossier: BriefingDossier;
 
   private spec!: ProjectionSpec;
@@ -257,6 +260,7 @@ export class CampaignMapScreen {
       .translate(this.spec.translate);
 
     this.progress = loadProgress(this.chapter.id, this.urlParams);
+    registerActiveChapter(this.chapter);
 
     // Load essential first-screen assets in parallel (all lightweight WebP to keep first-screen <= 6MB)
     const assetPairs: [string, string][] = [
@@ -385,7 +389,7 @@ export class CampaignMapScreen {
       if (u.brief) {
         const node = this.chapter.nodes.find(n => n.id === u.brief);
         if (node) {
-          this.dossier.open(node, this.chapter, getNodeStatus(node, this.progress));
+          this.dossier.open(node, this.chapter, getNodeStatus(node, this.progress), this.progress);
         }
       }
     } else {
@@ -418,7 +422,7 @@ export class CampaignMapScreen {
     this.progress = view.progress;
     this.setMenuVisible(view.menu);
     const node = this.chapter.nodes.find(n => n.id === view.brief);
-    if (node) this.dossier.open(node, this.chapter, getNodeStatus(node, this.progress));
+    if (node) this.dossier.open(node, this.chapter, getNodeStatus(node, this.progress), this.progress);
     this.buildMenuDom();
     this.refreshNodesVisual();
     this.renderChromeState();
@@ -557,7 +561,10 @@ export class CampaignMapScreen {
       this.cb.onOpenSpectator();
     };
     this.menuLayer.querySelector<HTMLButtonElement>('#cm-eldritch')!.onclick = () => {
-      triggerEldritchAwakenTease();
+      openEldritchSealDossier(() => {
+        this.close();
+        this.cb.onStartEldritch();
+      });
     };
     this.menuLayer.querySelector<HTMLButtonElement>('#cm-settings')!.onclick = () => {
       this.close();
@@ -588,6 +595,7 @@ export class CampaignMapScreen {
 
     this.scaleLabelEl = this.chromeLayer.querySelector('#cm-scale-text')!;
     this.progressCounterEl = this.chromeLayer.querySelector('#cm-progress-text')!;
+    this.medalCounterEl = this.chromeLayer.querySelector('#cm-medal-text');
 
     this.chromeLayer.querySelector<HTMLButtonElement>('#cm-focus-ch1')!.onclick = () => this.enterChapter1();
     this.chromeLayer.querySelector<HTMLButtonElement>('#cm-view-eu')!.onclick = () => {
@@ -612,6 +620,9 @@ export class CampaignMapScreen {
     if (legend) legend.hidden = this.menuVisible;
     if (this.progressCounterEl && this.chapter) {
       this.progressCounterEl.textContent = `已克复 ${this.progress.conquered.length} / ${this.chapter.nodes.length}`;
+    }
+    if (this.medalCounterEl && this.progress) {
+      this.medalCounterEl.textContent = formatCampaignPlaqueMedals(this.progress);
     }
   }
 
@@ -716,7 +727,7 @@ export class CampaignMapScreen {
             duration: 500,
           };
         }
-        this.dossier.open(node, this.chapter, status);
+        this.dossier.open(node, this.chapter, status, this.progress);
       });
 
       this.overlayLayer.append(btn);
@@ -740,7 +751,7 @@ export class CampaignMapScreen {
   private showHoverCard(node: CampaignNode): void {
     this.hoveredNodeId = node.id;
     const status = getNodeStatus(node, this.progress);
-    this.hoverCard.innerHTML = campaignHoverMarkup(node, status);
+    this.hoverCard.innerHTML = campaignHoverMarkup(node, status, getNodeMedal(this.progress, node.id));
     this.hoverCard.hidden = false;
     this.positionHoverCard();
   }
@@ -1517,7 +1528,7 @@ export class CampaignMapScreen {
         },
         openBriefing: (nodeId: string) => {
           const node = this.chapter.nodes.find(n => n.id === nodeId);
-          if (node) this.dossier.open(node, this.chapter, getNodeStatus(node, this.progress));
+          if (node) this.dossier.open(node, this.chapter, getNodeStatus(node, this.progress), this.progress);
         },
         enterChapter1: () => this.enterChapter1(),
         showMenu: () => this.showMenuOverlay(),

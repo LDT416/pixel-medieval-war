@@ -1,4 +1,4 @@
-import type { Faction, Formation, Kind } from '../../sim/arenaTypes';
+import { COMMANDER_ORDER_SPEC, type AmmoMode, type CommanderOrderId, type Faction, type Formation, type Kind } from '../../sim/arenaTypes';
 import type { UnitView } from '../../sim/formationSnapshot';
 import { names } from '../../sim/scenario';
 import { unitTypes } from '../../sim/units/unitTypes';
@@ -16,6 +16,74 @@ const FORMATION_LABELS: Record<Formation, string> = {
   battery: '炮列',
   staff: '参谋',
 };
+
+const FIRE_MODE_LABELS: Record<string, string> = {
+  volley: '全营齐射',
+  first: '全营齐射',
+  platoon: '排轮射',
+  rank: '列轮射',
+  free: '自由射击',
+  holdFire: '停火待命',
+};
+
+const AMMO_MODE_LABELS: Record<AmmoMode, string> = {
+  auto: '自动选弹',
+  round: '实心铁球弹',
+  scatter: '葡萄霰弹',
+  shell: '爆破榴弹',
+};
+
+type UnitFilter = 'all' | 'inf' | 'cav' | 'art' | 'hq';
+
+const UNIT_FILTERS: readonly { id: UnitFilter; label: string; title: string }[] = [
+  { id: 'all', label: '全', title: '显示全部兵种' },
+  { id: 'inf', label: '步', title: '仅看步兵（线列 / 近卫 / 散兵）' },
+  { id: 'cav', label: '骑', title: '仅看骑兵（胸甲 / 枪骑 / 骠骑）' },
+  { id: 'art', label: '炮', title: '仅看炮兵（野战炮 / 榴弹炮 / 骑炮）' },
+  { id: 'hq', label: '将', title: '仅看统帅部' },
+];
+
+interface CommanderOrderBtnSpec {
+  id: CommanderOrderId;
+  icon: IconName;
+  label: string;
+  hotkey: string;
+  title: string;
+}
+
+const COMMANDER_ORDER_SPECS: readonly CommanderOrderBtnSpec[] = [
+  {
+    id: 'rally_cry',
+    icon: 'eagleRally',
+    label: '鹰旗重整',
+    hotkey: 'Z',
+    title: '帝国鹰旗 · 重整军心 (Z)：驱散 950px 友军溃逃/动摇、士气 +28、8秒抗动摇（旧日模式恢复 +25 SAN）｜冷却 45s',
+  },
+  {
+    id: 'grand_charge',
+    icon: 'chargeDrum',
+    label: '总攻鼓点',
+    hotkey: 'X',
+    title: '全军总攻 · 刺刀冲锋鼓点 (X)：12秒内步骑移动/冲锋提速 +20%，近战伤害与士气打击 +25%｜冷却 60s',
+  },
+  {
+    id: 'grand_battery',
+    icon: 'grandBattery',
+    label: '大炮兵阵',
+    hotkey: 'G',
+    title: '大炮兵集群 · 集中轰击 (G)：15秒内炮兵装填冷却缩减 35%、散布缩小 20%｜冷却 50s',
+  },
+];
+
+function matchesUnitFilter(u: UnitView, filter: UnitFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'hq') return u.staff;
+  if (u.staff) return false;
+  if (filter === 'inf') return u.kind === 'line_infantry' || u.kind === 'guard_grenadier' || u.kind === 'bannerman';
+  if (filter === 'cav') return u.kind === 'cuirassier';
+  if (filter === 'art') return u.kind === 'field_cannon';
+  return true;
+}
 
 const ORDER_RANK: Record<Kind, number> = {
   line_infantry: 0,
@@ -95,6 +163,57 @@ const PALETTE_FORMATIONS: PaletteButtonSpec[] = [
       const limbered = sel.some(u => u.kind === 'field_cannon' && u.limbered);
       return limbered ? { icon: 'unlimber', label: '解车' } : { icon: 'limber', label: '挂车' };
     },
+  },
+];
+
+const PALETTE_DOCTRINE: PaletteButtonSpec[] = [
+  {
+    id: 'volley',
+    icon: 'volley',
+    label: '齐射',
+    hotkey: 'V',
+    visible: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon'),
+    isActive: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon' && u.firing && (u.fireMode === 'volley' || u.fireMode === 'first')),
+  },
+  {
+    id: 'platoonFire',
+    icon: 'platoonFire',
+    label: '轮射',
+    hotkey: 'B',
+    visible: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon'),
+    isActive: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon' && u.firing && (u.fireMode === 'platoon' || u.fireMode === 'rank')),
+  },
+  {
+    id: 'ammoAuto',
+    icon: 'ammoAuto',
+    label: '自动弹',
+    hotkey: 'Alt+0',
+    visible: sel => sel.some(u => u.kind === 'field_cannon'),
+    isActive: sel => sel.some(u => u.kind === 'field_cannon' && (u.ammoMode ?? 'auto') === 'auto'),
+  },
+  {
+    id: 'ammoRound',
+    icon: 'ammoRound',
+    label: '实心弹',
+    hotkey: 'Alt+7',
+    visible: sel => sel.some(u => u.kind === 'field_cannon'),
+    isActive: sel => sel.some(u => u.kind === 'field_cannon' && u.ammoMode === 'round'),
+  },
+  {
+    id: 'ammoScatter',
+    icon: 'ammoScatter',
+    label: '霰弹',
+    hotkey: 'Alt+8',
+    visible: sel => sel.some(u => u.kind === 'field_cannon'),
+    isActive: sel => sel.some(u => u.kind === 'field_cannon' && u.ammoMode === 'scatter'),
+  },
+  {
+    id: 'ammoShell',
+    icon: 'ammoShell',
+    label: '榴弹',
+    hotkey: 'Alt+9',
+    visible: sel => sel.some(u => u.kind === 'field_cannon'),
+    isActive: sel => sel.some(u => u.kind === 'field_cannon' && u.ammoMode === 'shell'),
   },
 ];
 
@@ -202,16 +321,24 @@ function esc(s: string): string {
 export class UnitDock {
   private root = document.createElement('div');
   private detailCard = document.createElement('aside');
+  private hudStack = document.createElement('div');
+  private commanderBar = document.createElement('section');
   private palette = document.createElement('nav');
   private toast = document.createElement('div');
   private dockWrap = document.createElement('section');
   private sideBtn = document.createElement('button');
+  private filterStrip = document.createElement('div');
   private prevBtn = document.createElement('button');
   private nextBtn = document.createElement('button');
   private cardsViewport = document.createElement('div');
 
   private cards = new Map<string, HTMLButtonElement>();
   private paletteButtons = new Map<CommandActionId, HTMLButtonElement>();
+  private commanderButtons = new Map<CommanderOrderId, HTMLButtonElement>();
+  private filterButtons = new Map<UnitFilter, HTMLButtonElement>();
+  private doctrineGroup?: HTMLDivElement;
+  private doctrineSep?: HTMLSpanElement;
+  private unitFilter: UnitFilter = 'all';
   private units: UnitView[] = [];
   private state: CommandSelectionState;
   private toastTimer = 0;
@@ -225,6 +352,12 @@ export class UnitDock {
     this.detailCard.className = 'ud-detail napoleon-panel';
     this.detailCard.hidden = true;
     this.detailCard.setAttribute('aria-label', '选中部队详情');
+
+    this.hudStack.className = 'cmd-hud-stack';
+
+    this.commanderBar.className = 'commander-orders-bar napoleon-panel';
+    this.commanderBar.hidden = true;
+    this.commanderBar.setAttribute('aria-label', '统帅敕令');
 
     this.palette.className = 'cmd-palette napoleon-panel';
     this.palette.hidden = true;
@@ -244,6 +377,27 @@ export class UnitDock {
       const next: Faction = this.state.activeSide ? 0 : 1;
       this.bridge.setActiveSide(next);
     };
+
+    this.filterStrip.className = 'ud-filter-strip';
+    this.filterStrip.setAttribute('role', 'group');
+    this.filterStrip.setAttribute('aria-label', '兵种筛选');
+    for (const f of UNIT_FILTERS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ud-filter-btn';
+      btn.dataset.filter = f.id;
+      btn.textContent = f.label;
+      btn.title = f.title;
+      btn.setAttribute('aria-pressed', String(f.id === this.unitFilter));
+      btn.onclick = () => {
+        if (this.unitFilter === f.id) return;
+        this.unitFilter = f.id;
+        this.cardsViewport.scrollLeft = 0;
+        this.render();
+      };
+      this.filterButtons.set(f.id, btn);
+      this.filterStrip.append(btn);
+    }
 
     this.prevBtn.type = 'button';
     this.prevBtn.className = 'ud-scroll-btn prev';
@@ -269,9 +423,11 @@ export class UnitDock {
       { passive: false },
     );
 
+    this.buildCommanderBar();
     this.buildPalette();
-    this.dockWrap.append(this.sideBtn, this.prevBtn, this.cardsViewport, this.nextBtn);
-    this.root.append(this.detailCard, this.toast, this.palette, this.dockWrap);
+    this.hudStack.append(this.toast, this.commanderBar, this.palette);
+    this.dockWrap.append(this.sideBtn, this.filterStrip, this.prevBtn, this.cardsViewport, this.nextBtn);
+    this.root.append(this.detailCard, this.hudStack, this.dockWrap);
     const swallow = (e: Event) => e.stopPropagation();
     this.root.addEventListener('pointerdown', swallow);
     this.root.addEventListener('pointerup', swallow);
@@ -285,6 +441,36 @@ export class UnitDock {
     bridge.onFeedback(fb => this.showToast(fb.message));
   }
 
+  private buildCommanderBar() {
+    const tag = document.createElement('span');
+    tag.className = 'co-bar-title';
+    tag.textContent = '统帅敕令';
+    this.commanderBar.append(tag);
+
+    for (const spec of COMMANDER_ORDER_SPECS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'co-btn';
+      btn.dataset.order = spec.id;
+      btn.title = spec.title;
+      btn.innerHTML = `
+        <span class="co-medallion">
+          ${svgIcon(spec.icon)}
+          <span class="co-cd-mask" aria-hidden="true"></span>
+          <span class="co-cd-text" hidden></span>
+          <span class="co-active-text" hidden></span>
+        </span>
+        <span class="co-meta">
+          <span class="co-label">${spec.label}</span>
+          <kbd class="co-hotkey">${spec.hotkey}</kbd>
+        </span>
+      `;
+      btn.onclick = () => this.bridge.issueCommanderOrder?.(spec.id);
+      this.commanderButtons.set(spec.id, btn);
+      this.commanderBar.append(btn);
+    }
+  }
+
   private buildPalette() {
     const appendGroup = (specs: PaletteButtonSpec[]) => {
       const group = document.createElement('div');
@@ -295,18 +481,24 @@ export class UnitDock {
         btn.className = 'cmd-btn';
         btn.dataset.action = spec.id;
         btn.title = `${spec.label} (${spec.hotkey})`;
-        btn.innerHTML = `${svgIcon(spec.icon)}<span class="cmd-label">${spec.label}</span><span class="cmd-hotkey">${spec.hotkey}</span>`;
+        btn.innerHTML = `<span class="cmd-hotkey">${spec.hotkey}</span>${svgIcon(spec.icon)}<span class="cmd-label">${spec.label}</span>`;
         btn.onclick = () => this.bridge.executeAction(spec.id);
         this.paletteButtons.set(spec.id, btn);
         group.append(btn);
       }
       this.palette.append(group);
+      return group;
     };
 
     appendGroup(PALETTE_FORMATIONS);
-    const sep = document.createElement('span');
-    sep.className = 'cmd-divider';
-    this.palette.append(sep);
+    const sep1 = document.createElement('span');
+    sep1.className = 'cmd-divider';
+    this.palette.append(sep1);
+    this.doctrineSep = sep1;
+    this.doctrineGroup = appendGroup(PALETTE_DOCTRINE);
+    const sep2 = document.createElement('span');
+    sep2.className = 'cmd-divider';
+    this.palette.append(sep2);
     appendGroup(PALETTE_ORDERS);
   }
 
@@ -351,7 +543,7 @@ export class UnitDock {
     this.sideBtn.disabled = !canSwitch;
     this.sideBtn.title = canSwitch ? '点击切换显示法军 / 联军兵牌' : side ? '当前指挥：反法同盟' : '当前指挥：法兰西帝国';
 
-    const list = this.units
+    const sideUnits = this.units
       .filter(u => u.faction === side)
       .sort(
         (a, b) =>
@@ -359,6 +551,17 @@ export class UnitDock {
           (ORDER_RANK[a.kind] ?? 9) - (ORDER_RANK[b.kind] ?? 9) ||
           a.id - b.id,
       );
+
+    for (const f of UNIT_FILTERS) {
+      const fBtn = this.filterButtons.get(f.id);
+      if (!fBtn) continue;
+      const count = f.id === 'all' ? sideUnits.length : sideUnits.filter(u => matchesUnitFilter(u, f.id)).length;
+      fBtn.setAttribute('aria-pressed', String(this.unitFilter === f.id));
+      fBtn.classList.toggle('is-empty', f.id !== 'all' && count === 0);
+      fBtn.title = `${f.title}（${count}）`;
+    }
+
+    const list = sideUnits.filter(u => matchesUnitFilter(u, this.unitFilter));
 
     // 同步编队映射（1..9）
     const groupLookup = new Map<string, number>();
@@ -480,7 +683,53 @@ export class UnitDock {
     this.prevBtn.hidden = !overflow;
     this.nextBtn.hidden = !overflow;
 
+    this.renderCommanderBar();
     this.renderDetailAndPalette();
+  }
+
+  private renderCommanderBar() {
+    const snap = this.bridge.getCommanderOrderSnapshot?.();
+    if (!snap || !snap.canIssue) {
+      this.commanderBar.hidden = true;
+      return;
+    }
+    this.commanderBar.hidden = false;
+    for (const spec of COMMANDER_ORDER_SPECS) {
+      const btn = this.commanderButtons.get(spec.id);
+      if (!btn) continue;
+      const slot = snap.orders[spec.id];
+      const totalCd = COMMANDER_ORDER_SPEC[spec.id].cooldownTicks;
+      const cdRemain = Math.max(0, slot.cooldownUntil - snap.tick);
+      const activeRemain = Math.max(0, slot.activeUntil - snap.tick);
+      const isActive = activeRemain > 0;
+      const isCooling = cdRemain > 0;
+      const disabled = isCooling || snap.broken || snap.ended;
+
+      btn.disabled = disabled;
+      btn.classList.toggle('is-active', isActive);
+      btn.classList.toggle('is-cooling', isCooling && !isActive);
+
+      const mask = btn.querySelector<HTMLElement>('.co-cd-mask')!;
+      const cdText = btn.querySelector<HTMLElement>('.co-cd-text')!;
+      const activeText = btn.querySelector<HTMLElement>('.co-active-text')!;
+
+      if (isActive) {
+        mask.style.height = '0%';
+        cdText.hidden = true;
+        activeText.hidden = false;
+        activeText.textContent = `${Math.max(1, Math.ceil(activeRemain / 30))}s`;
+      } else if (isCooling) {
+        const pct = Math.min(100, Math.round((cdRemain / Math.max(1, totalCd)) * 100));
+        mask.style.height = `${pct}%`;
+        cdText.hidden = false;
+        cdText.textContent = `${Math.max(1, Math.ceil(cdRemain / 30))}s`;
+        activeText.hidden = true;
+      } else {
+        mask.style.height = '0%';
+        cdText.hidden = true;
+        activeText.hidden = true;
+      }
+    }
   }
 
   private renderDetailAndPalette() {
@@ -526,6 +775,33 @@ export class UnitDock {
     } else if (inspected) {
       const formName = FORMATION_LABELS[inspected.formation] ?? inspected.formation;
       const ammoText = inspected.ammoDisplay || (inspected.maxAmmo > 0 ? String(inspected.ammo) : '冷兵器');
+      const fireLabel = inspected.maxAmmo > 0
+        ? (inspected.kind === 'field_cannon'
+            ? (inspected.fireAtWill ? (AMMO_MODE_LABELS[inspected.ammoMode ?? 'auto'] ?? '自动选弹') : '停火待命')
+            : (FIRE_MODE_LABELS[inspected.fireMode] ?? (inspected.fireAtWill ? '自由射击' : '停火待命')))
+        : '冷兵器冲锋';
+      const reloadPct = Math.max(0, Math.min(100, Math.round((inspected.reloadProgress ?? 1) * 100)));
+      const reloadReady = inspected.ammo > 0 && reloadPct >= 99;
+      const reloadStatusText = inspected.ammo <= 0
+        ? '弹药耗尽'
+        : reloadReady
+          ? (inspected.kind === 'field_cannon' ? '炮击就绪！' : '齐射就绪！')
+          : `装填中 ${reloadPct}%`;
+      const reloadHtml = inspected.maxAmmo > 0
+        ? `
+          <div class="ud-reload-wrap${reloadReady ? ' is-ready' : ''}${inspected.ammo <= 0 ? ' is-empty' : ''}">
+            <div class="ud-reload-head">
+              <span>${inspected.kind === 'field_cannon' ? '炮膛装填' : '通条装弹'}</span>
+              <b>${reloadStatusText}</b>
+            </div>
+            <div class="ud-reload-bar"><i style="width:${inspected.ammo <= 0 ? 0 : reloadPct}%"></i></div>
+          </div>
+        `
+        : '';
+      const tags = inspected.tacticalTags ?? [];
+      const tagsHtml = tags.length
+        ? `<div class="ud-tactical-tags">${tags.map(t => `<span class="ud-tag tone-${t.tone}">${esc(t.label)}</span>`).join('')}</div>`
+        : '';
       this.detailCard.hidden = false;
       this.detailCard.innerHTML = `
         <div class="ud-detail-head">
@@ -543,12 +819,14 @@ export class UnitDock {
             </div>
           </div>
         </div>
+        ${reloadHtml}
+        ${tagsHtml}
         <div class="ud-detail-grid">
           <div class="ud-stat"><span>兵力</span><b>${inspected.alive} / ${inspected.peak}</b></div>
           <div class="ud-stat"><span>士气</span><b>${Math.round(inspected.morale)} / ${Math.round(inspected.maxMorale)}</b></div>
           <div class="ud-stat"><span>弹药</span><b>${esc(ammoText)}</b></div>
           <div class="ud-stat"><span>疲劳</span><b>${Math.round(inspected.fatigue * 100)}%</b></div>
-          <div class="ud-stat"><span>开火姿态</span><b>${inspected.fireAtWill ? '自由射击' : '停火待命'}</b></div>
+          <div class="ud-stat"><span>${inspected.kind === 'field_cannon' ? '当前弹种' : '射击操典'}</span><b>${esc(fireLabel)}</b></div>
           <div class="ud-stat"><span>歼敌战果</span><b>${inspected.kills}</b></div>
         </div>
       `;
@@ -563,19 +841,23 @@ export class UnitDock {
     }
 
     this.palette.hidden = false;
-    for (const spec of [...PALETTE_FORMATIONS, ...PALETTE_ORDERS]) {
+    let anyDoctrineVisible = false;
+    for (const spec of [...PALETTE_FORMATIONS, ...PALETTE_DOCTRINE, ...PALETTE_ORDERS]) {
       const btn = this.paletteButtons.get(spec.id);
       if (!btn) continue;
       const show = spec.visible(selectedOwned);
       btn.hidden = !show;
       if (!show) continue;
+      if (PALETTE_DOCTRINE.includes(spec)) anyDoctrineVisible = true;
       const active = spec.isActive(selectedOwned, this.state);
       btn.setAttribute('aria-pressed', String(active));
       btn.classList.toggle('is-active', active);
       if (spec.dynamicLabel) {
         const dyn = spec.dynamicLabel(selectedOwned, this.state);
-        btn.innerHTML = `${svgIcon(dyn.icon)}<span class="cmd-label">${dyn.label}</span><span class="cmd-hotkey">${spec.hotkey}</span>`;
+        btn.innerHTML = `<span class="cmd-hotkey">${spec.hotkey}</span>${svgIcon(dyn.icon)}<span class="cmd-label">${dyn.label}</span>`;
       }
     }
+    if (this.doctrineGroup) this.doctrineGroup.hidden = !anyDoctrineVisible;
+    if (this.doctrineSep) this.doctrineSep.hidden = !anyDoctrineVisible;
   }
 }

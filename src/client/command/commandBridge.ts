@@ -8,7 +8,7 @@
  *   consuming CommandSelectionState and invoking CommandBridge methods without attaching competing canvas pointer listeners.
  */
 
-import type { Faction, Kind } from '../../sim/arenaTypes';
+import type { CommanderOrderId, CommanderOrderState, Faction, Kind } from '../../sim/arenaTypes';
 import type { UnitView } from '../../sim/formationSnapshot';
 import type { Variant } from '../../sim/units/roster';
 
@@ -50,9 +50,22 @@ export type CommandActionId =
   | 'volley'
   | 'platoonFire'
   | 'rankFire'
+  | 'ammoAuto'
+  | 'ammoRound'
+  | 'ammoScatter'
+  | 'ammoShell'
   | 'withdraw'
   | 'rally'
   | 'face';
+
+export interface CommanderOrderSnapshot {
+  tick: number;
+  faction: Faction;
+  orders: CommanderOrderState;
+  broken: boolean;
+  ended: boolean;
+  canIssue: boolean;
+}
 
 export interface SelectKeysOptions {
   /** Shift-select: add keys to existing selection. */
@@ -145,6 +158,9 @@ export interface CommandBridge {
   setBattleActive?(active: boolean): void;
   isActive?(): boolean;
   getUnits?(): readonly UnitView[];
+  /** Commander Active Orders (Imperial Eagle Rally / Grand Charge / Grand Battery). */
+  issueCommanderOrder?(orderId: CommanderOrderId): boolean;
+  getCommanderOrderSnapshot?(): CommanderOrderSnapshot | null;
 }
 
 /** Create a clean initial CommandSelectionState snapshot. */
@@ -261,5 +277,12 @@ export function createNoopCommandBridge(
       emitState();
     },
     getUnits: () => [],
+    issueCommanderOrder(orderId) {
+      for (const listener of feedbackListeners) {
+        listener({ ok: false, action: orderId, message: 'Command controller not attached' });
+      }
+      return false;
+    },
+    getCommanderOrderSnapshot: () => null,
   };
 }

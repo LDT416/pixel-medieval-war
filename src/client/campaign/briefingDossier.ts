@@ -1,9 +1,16 @@
 import { getMapPresetMeta } from '../../sim/mapPresets';
 import {
+  getCampaignVeteranBonuses,
+  getNodeMedal,
   KIND_LABEL,
+  loadProgress,
+  MEDAL_LABEL,
+  registerActiveChapter,
+  resolveNodeCommanders,
   TIME_LABEL,
   WEATHER_LABEL,
   type CampaignNode,
+  type CampaignProgress,
   type ChapterData,
   type NodeStatus,
 } from './campaignState';
@@ -35,26 +42,20 @@ export class BriefingDossier {
     return this.activeNode?.id ?? null;
   }
 
-  open(node: CampaignNode, chapter: ChapterData, status: NodeStatus): void {
+  open(node: CampaignNode, chapter: ChapterData, status: NodeStatus, progress?: CampaignProgress): void {
+    registerActiveChapter(chapter);
     this.activeNode = node;
     this.launching = false;
 
-    const playerCmd =
-      node.playerCommander === 'commander_fr_02'
-        ? chapter.playerReserveCommander
-        : chapter.playerCommander;
-    const enemyCmd = chapter.commanders[node.enemyCommander] ?? {
-      name: node.enemyLabel,
-      title: '反法同盟前线指挥官',
-      portrait: 'campaign/art/portraits/commander_gb_01.webp',
-    };
+    const effectiveProgress = progress ?? loadProgress(chapter.id);
+    const [playerCmd, enemyCmd] = resolveNodeCommanders(node, chapter);
 
     const mapMeta = getMapPresetMeta(node.scenario.map);
     const routeTagText =
       mapMeta.routeTag === 'Route B 精绘'
         ? '精绘'
         : mapMeta.routeTag === 'Route A 程序'
-          ? '异形'
+          ? '险要地貌'
           : '经典';
     const routeTagCls =
       mapMeta.routeTag === 'Route B 精绘'
@@ -70,6 +71,23 @@ export class BriefingDossier {
           ? '<span class="dossier-stamp failed">前次受挫 · 待重战</span>'
           : '<span class="dossier-stamp ready">待命出征</span>';
 
+    const nodeMedal = getNodeMedal(effectiveProgress, node.id);
+    const medalBadge = nodeMedal
+      ? `<span class="dossier-medal-badge rank-${nodeMedal}" title="本战区已获颁勋章：${MEDAL_LABEL[nodeMedal]}">${'★'.repeat(nodeMedal)} ${MEDAL_LABEL[nodeMedal]}</span>`
+      : '';
+
+    const allBonuses = getCampaignVeteranBonuses(effectiveProgress);
+    const unlockedBonuses = allBonuses.filter(b => b.unlocked);
+    const nextBonus = allBonuses.find(b => !b.unlocked);
+    const veteransMarkup = unlockedBonuses.length > 0
+      ? `<div class="dossier-veteran-list">${unlockedBonuses.map(b => `
+          <span class="dossier-veteran-badge" title="${b.desc}">
+            <b>${b.name}</b>
+            <small>${b.effectSummary}</small>
+          </span>
+        `).join('')}</div>${nextBonus ? `<div class="dossier-veteran-next">下一阶解锁：${nextBonus.requirement} → ${nextBonus.name}（${nextBonus.effectSummary}）</div>` : ''}`
+      : `<div class="dossier-veteran-empty">尚无激活老兵词条 · ${nextBonus ? `${nextBonus.requirement}即可解锁「${nextBonus.name}：${nextBonus.effectSummary}」` : ''}</div>`;
+
     const siegeNote =
       node.kind === 'siege'
         ? '<p class="dossier-tactic-note">注：要塞外围高地与石墙农庄已被敌守军占据，须以步炮协同夺取阵地。</p>'
@@ -81,7 +99,10 @@ export class BriefingDossier {
           <header class="dossier-head">
             <div class="dossier-head-meta">
               <span class="dossier-chapter-tag">${chapter.titleFr}</span>
-              ${statusBadge}
+              <div class="dossier-head-badges">
+                ${medalBadge}
+                ${statusBadge}
+              </div>
             </div>
             <div class="dossier-title-row">
               <div>
@@ -146,6 +167,14 @@ export class BriefingDossier {
               </dd>
             </div>
           </dl>
+
+          <section class="dossier-veterans" aria-label="帝国军团老兵加成">
+            <div class="dossier-veterans-head">
+              <span>军团老兵增益 · CORPS VÉTÉRANS</span>
+              <strong>${unlockedBonuses.length} / ${allBonuses.length} 已激活</strong>
+            </div>
+            ${veteransMarkup}
+          </section>
 
           <section class="dossier-brief-box">
             <div class="dossier-brief-label">统帅部密令 · ORDRE DU JOUR</div>

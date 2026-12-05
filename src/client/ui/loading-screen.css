@@ -1,3 +1,18 @@
+body.hls-active .campaign-map-switch,
+body.hls-active .campaign-bottom-right,
+body.hls-active .campaign-zoom-controls,
+body.hls-active .campaign-legend,
+body.hls-active .empire-menu-stack,
+body.hls-active .campaign-menu-layer,
+body.hls-active .campaign-topbar,
+body.hls-active .campaign-overlay-layer,
+body.hls-active .campaign-dossier,
+body.hls-active .campaign-hover-card,
+body.hls-active #hud {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 dialog.historical-loading-screen {
   --hls-brass: #B69557;
   --hls-paper: #EFE4CC;
@@ -5,7 +20,7 @@ dialog.historical-loading-screen {
   --hls-progress: 0%;
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 9999;
   margin: 0;
   width: 100%;
   height: 100%;
@@ -22,10 +37,10 @@ dialog.historical-loading-screen {
   font: 400 16px/1.45 var(--font-text);
   outline: none;
   opacity: 1;
-  transition: opacity 480ms ease;
+  transition: opacity 300ms ease;
 }
-.historical-loading-screen::backdrop { background: transparent; }
-dialog.hls-leaving { opacity: 0; }
+.historical-loading-screen::backdrop { background: #172325; }
+dialog.historical-loading-screen.hls-leaving { opacity: 0; pointer-events: none; }
 .historical-loading-screen *, .historical-loading-screen *::after { box-sizing: border-box; }
 .hls-gallery, .hls-bg-img, .hls-patina, .hls-patina::after { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .hls-gallery { z-index: -3; overflow: hidden; }
