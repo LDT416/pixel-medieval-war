@@ -22,6 +22,9 @@ export interface MotionAtlasView {
     readonly counts: Readonly<Record<string, number>>;
 }
 
+/** 步兵开火后坐回弹窗口（tick），保证齐射闪焰与端枪后坐清晰后再平滑转入通条装弹。 */
+const FIRE_RECOIL_TICKS = 10;
+
 export interface MotionTrack {
     lastRaw: Motion;
     enteredAt: number;
@@ -35,6 +38,9 @@ export interface MotionTrack {
     stopStartFrame: number;
     /** 动作起始相位微偏移（0~2 帧，防同营动作完全机械同步）。 */
     jitter: number;
+    /** 防抖候选动作（过滤装弹期间 1-2 tick 微移闪过 march 的抽搐）。 */
+    pendingRaw: Motion;
+    pendingSince: number;
 }
 
 export interface ResolvedMotion {
@@ -62,6 +68,8 @@ function getTrack(u: Soldier, tick: number, initial: Motion): MotionTrack {
             bridgeDur: 0,
             stopStartFrame: 0,
             jitter: hash % 3,
+            pendingRaw: initial,
+            pendingSince: tick,
         };
         tracks.set(u, tr);
     }
@@ -95,32 +103,29 @@ export function desiredMotion(u: Soldier, c: Company, tick: number): Motion {
         return 'recoil';
     }
 
-    // 步兵开火瞬间优先进入 8 tick 的 fire / kneelFire（确保齐射火光与后坐清晰可见）
-    const sinceFire = tick - u.firedAt;
-    if (
-        sinceFire >= 0 &&
-        sinceFire < 8 &&
+    const isFootShooter =
         u.kind !== 'field_cannon' &&
         u.kind !== 'cuirassier' &&
-        u.kind !== 'bannerman'
-    ) {
+        u.kind !== 'bannerman';
+
+    // 步兵开火瞬间优先进入 10 tick 的 fire / kneelFire（确保齐射火光与后坐回弹清晰可见）
+    const sinceFire = tick - u.firedAt;
+    if (sinceFire >= 0 && sinceFire < FIRE_RECOIL_TICKS && isFootShooter) {
         if (u.pose === 'kneel' || u.pose === 'kneelAim' || u.pose === 'kneelFire' || u.pose === 'kneelLoad' || u.kneelUntil > tick) {
             return 'kneelFire';
         }
         return 'fire';
     }
 
-    // 步兵在漫长装弹期内保持返回 'load' / 'kneelLoad'（防立正发呆站桩）
-    if (
-        !u.moving &&
-        u.pose === 'stand' &&
-        u.kind !== 'field_cannon' &&
-        u.kind !== 'cuirassier' &&
-        u.kind !== 'bannerman' &&
-        u.ammo > 0 &&
-        u.loadedAt > tick
-    ) {
-        return u.kneelUntil > tick ? 'kneelLoad' : 'load';
+    // 步兵在漫长装弹期内给予稳定优先级，保持返回 'load' / 'kneelLoad'：
+    // 不仅防立正发呆站桩，也屏蔽队列整队微调时极短暂微速位移引发的 march 硬切闪烁
+    if (isFootShooter && u.ammo > 0 && u.loadedAt > tick) {
+        if (u.pose === 'stand' || u.pose === 'kneel' || u.pose === 'load' || u.pose === 'kneelLoad') {
+            return u.kneelUntil > tick ? 'kneelLoad' : 'load';
+        }
+        if (u.pose === 'march' && Math.hypot(u.vx, u.vy) < 16 && Math.hypot(c.vx, c.vy) < 10) {
+            return u.kneelUntil > tick ? 'kneelLoad' : 'load';
+        }
     }
 
     return u.pose;
@@ -137,31 +142,60 @@ export function motionFor(
     atlas: MotionAtlasView,
     clips?: HDClips,
 ): ResolvedMotion {
-    const raw = desiredMotion(u, c, tick);
+    let raw = desiredMotion(u, c, tick);
     const tr = getTrack(u, tick, raw);
+
+    // 装弹防鬼畜抖动：装弹期若仅因 1~2 tick 微移闪过 march，不立刻硬切打断通条装弹
+    if (raw !== tr.pendingRaw) {
+        tr.pendingRaw = raw;
+        tr.pendingSince = tick;
+    }
+    const reloadingLocked =
+        (tr.lastRaw === 'load' || tr.lastRaw === 'kneelLoad') &&
+        u.ammo > 0 &&
+        u.loadedAt > tick;
+    if (reloadingLocked && raw === 'march' && tick - tr.pendingSince < 3) {
+        raw = u.kneelUntil > tick ? 'kneelLoad' : 'load';
+    }
 
     // 检测动作切换并触发自然过渡衔接
     if (raw !== tr.lastRaw) {
         const prev = tr.lastRaw;
+        const loadPostureShift =
+            (prev === 'kneelLoad' && raw === 'load') || (prev === 'load' && raw === 'kneelLoad');
         tr.prevStable = prev;
         tr.lastRaw = raw;
-        tr.enteredAt = tick;
+        if (!loadPostureShift) {
+            tr.enteredAt = tick;
+        }
 
         const isFoot = u.kind === 'line_infantry' || u.kind === 'guard_grenadier';
         if (u.hp <= 0 || raw === 'flee' || raw === 'fire' || raw === 'kneelFire' || raw === 'thrust' || raw === 'parry' || raw === 'recoil' || raw === 'knocked') {
             // 高优先级战斗/死亡动作立即响应，不延迟
             tr.bridge = null;
+        } else if (loadPostureShift || ((prev === 'fire' || prev === 'kneelFire') && (raw === 'load' || raw === 'kneelLoad'))) {
+            // 开火后坐 -> 放枪倒药装弹，或装弹中途起身/跪姿切换：无缝续播不插硬桥
+            tr.bridge = null;
         } else if (isFoot && raw === 'kneelAim' && !prev.startsWith('kneel') && clips) {
             tr.bridge = 'kneel';
             tr.bridgeStart = tick;
             tr.bridgeDur = 8;
+        } else if (isFoot && (raw === 'aim' || raw === 'kneelAim') && (prev === 'load' || prev === 'kneelLoad')) {
+            // 装弹完毕引火 -> 举枪瞄准：自动插播流畅举枪过渡 present（6 tick）
+            tr.bridge = 'present';
+            tr.bridgeStart = tick;
+            tr.bridgeDur = 6;
         } else if (isFoot && raw === 'aim' && (prev === 'stand' || prev === 'march' || prev === 'retreat' || prev === 'run')) {
             // 扛枪/站立 -> 瞄准：自动插播举枪起势 present（8 tick）
             tr.bridge = 'present';
             tr.bridgeStart = tick;
             tr.bridgeDur = 8;
-        } else if (isFoot && raw === 'stand' && (prev === 'load' || prev === 'aim' || prev === 'fire')) {
-            // 装填/瞄准 -> 站立：自动插播收枪回扛 lower（6 tick）
+        } else if (
+            isFoot &&
+            raw === 'stand' &&
+            (prev === 'load' || prev === 'kneelLoad' || prev === 'aim' || prev === 'kneelAim' || prev === 'fire' || prev === 'kneelFire' || prev === 'kneel')
+        ) {
+            // 装填/跪姿/瞄准 -> 站立：自动插播收枪回扛 lower（6 tick）
             tr.bridge = 'lower';
             tr.bridgeStart = tick;
             tr.bridgeDur = 6;
@@ -210,12 +244,15 @@ export function motionFor(
     } else if (motion === 'die' || motion === 'dieForward' || motion === 'dieKneel') {
         fr = Math.min(count - 1, Math.max(0, Math.floor((tick - u.diedAt) / 2)));
     } else if (motion === 'fire' || motion === 'kneelFire') {
-        // 齐射同步关键：直接用 tick - u.firedAt，不加个体 jitter，保证火光帧（frame 1）落在同一 3-tick 窗口
+        // 齐射同步关键：直接用 tick - u.firedAt，不加个体 jitter，保证火光帧(frame 1)落在 firedAt+2..4 窗口并完整演绎 10-tick 后坐回弹
         const age = Math.max(0, tick - u.firedAt);
-        fr = Math.min(count - 1, Math.floor(age / 2));
+        fr = count === 4
+            ? (age < 2 ? 0 : age < 5 ? 1 : age < 8 ? 2 : 3)
+            : Math.min(count - 1, Math.floor((age * count) / FIRE_RECOIL_TICKS));
     } else if (motion === 'present') {
+        const dur = tr.bridge === 'present' ? Math.max(1, tr.bridgeDur) : 8;
         const age = Math.max(0, tick - (tr.bridge === 'present' ? tr.bridgeStart : tr.enteredAt));
-        fr = Math.min(count - 1, Math.floor((age * count) / 8));
+        fr = Math.min(count - 1, Math.floor((age * count) / dur));
     } else if (motion === 'lower') {
         const age = Math.max(0, tick - (tr.bridge === 'lower' ? tr.bridgeStart : tr.enteredAt));
         fr = Math.min(count - 1, Math.floor((age * count) / 6));
@@ -237,14 +274,14 @@ export function motionFor(
         const strideFrames = (u.stride * count) / strideLen;
         fr = (Math.max(0, Math.floor(strideFrames)) + tr.jitter) % count;
     } else if (motion === 'load' || motion === 'kneelLoad') {
-        // 通枪管完整装弹周期：前段放枪倒药(0..1) -> 中段循环通条捣实火药(2..6) -> 末段引火收枪(7)
+        // 通枪管完整装弹周期：紧接 10-tick 开火后坐 -> 放枪倒药(0..1) -> 循环通条捣实火药(2..count-2) -> 引火举枪预备(count-1)
         const loadedAt = Number.isFinite(u.loadedAt) ? u.loadedAt : tick + 40;
-        const age = Math.max(0, tick - u.firedAt - 8);
-        const total = Math.max(40, loadedAt - (u.firedAt + 8));
+        const age = Math.max(0, tick - (u.firedAt + FIRE_RECOIL_TICKS));
+        const total = Math.max(40, loadedAt - (u.firedAt + FIRE_RECOIL_TICKS));
         const rem = Math.max(0, loadedAt - tick);
         if (count >= 8) {
             if (age < 12) fr = Math.min(1, Math.floor(age / 6));
-            else if (rem <= 10) fr = count - 1;
+            else if (rem <= 12) fr = count - 1;
             else fr = 2 + (Math.floor((age - 12) / 6) % (count - 3));
         } else {
             fr = Math.min(count - 1, Math.floor((age * count) / total));

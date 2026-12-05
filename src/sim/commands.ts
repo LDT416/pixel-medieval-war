@@ -157,9 +157,10 @@ function remember(unit: Unit, cmd: Command, x?: number, y?: number) {
 }
 export function setFrontage(unit:Company,width:number,facing:number){
     unit.frontage=width;unit.slotGeometry=undefined;
+    if(unit.members.length>0)unit.capacity=unit.members.length;
     unit.ranks=Math.max(2,Math.min(4,Math.round(unit.capacity/(1+width/13))));
     if(unit.formation==='line'){
-        unit.files=Math.ceil(unit.capacity/unit.ranks);
+        unit.files=Math.max(1,Math.ceil(unit.capacity/unit.ranks));
         const hx=Math.cos(facing),hy=Math.sin(facing);
         // Assign the nearest rank, then keep soldiers in lateral order within each rank.
         const roster=[...unit.members].sort((a,b)=>(b.x-a.x)*hx+(b.y-a.y)*hy);

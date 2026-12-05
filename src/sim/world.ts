@@ -29,7 +29,7 @@ import type { TheaterIntent } from './ai/blackboard';
 import { prepareDeployment, marchDeployment, finishAllDeployments, type BattlePlan } from './deployment';
 import { CampaignLogistics } from './campaignLogistics';
 import { CampaignObjectives } from './campaignObjectives';
-import { advance, updateCompany, formUp, rout, setFormation } from './strategy';
+import { advance, prepareAdvanceTick, updateCompany, formUp, rout, setFormation } from './strategy';
 import { alignBattalionCompanies, battalionOffsets, updateBattalions, isSkirmisherCompany } from './battalion';
 import { emit, resolveRounds, shake } from './combat';
 
@@ -327,7 +327,17 @@ export class SimWorld {
         this.eldritchDread=0;
         this.defenseSanity=1;
         if(scenario.mode==='sandbox'||this.hasEldritch)this.deploySandbox(scenario);
-        else for (const f of [0, 1] as const) this.deploy(f, scale / 2);
+        else {
+            const share = scenario.sideShare;
+            if (share) {
+                const frScale = Math.max(120, Math.round(scale * share[0]));
+                const gbScale = Math.max(120, scale - frScale);
+                this.deploy(0, frScale);
+                this.deploy(1, gbScale);
+            } else {
+                for (const f of [0, 1] as const) this.deploy(f, scale / 2);
+            }
+        }
         for(const o of scenario.orders)this.stations.set(o.company,{x:o.x*WIDTH,y:o.y*HEIGHT});
         this.reinforcement = null;
         if (!this.hasEldritch && scenario.mode!=='sandbox' && this.rng.next() < .42) {
@@ -431,7 +441,7 @@ export class SimWorld {
         for(const [index,p] of s.placements.entries()){
             const {kind,faction:f,variant}=p, spec=unitTypes[kind];
             const battalion=(spec.group==='line'||spec.group==='guard')&&!variant;
-            const count=battalion?4:1, companies:Company[]=[];
+            const companies:Company[]=[];
             let x=Math.min(WIDTH-180,Math.max(180,p.x*WIDTH));
             let y=Math.min(HEIGHT-450,Math.max(450,p.y*HEIGHT));
             if(hasImpassable){
@@ -440,36 +450,27 @@ export class SimWorld {
             }
             const angle=p.facing??(f?Math.PI:0);
             const label=(variant?deployableVariants[variant].name[f]:names[kind])+' '+(index+1);
-            const compWidth=p.width===undefined?undefined:Math.max(26,(p.width-16*Math.max(0,count-1))/count);
-            for(let i=0;i<count;i++){
-                const formation=spec.group==='mounted'?'diamond':spec.group==='artillery'?'battery':variant?'skirmish':'line';
-                const line=spec.group==='mounted'?3:spec.group==='artillery'?4:0;
-                const ranks=f?2:3;
-                const c=this.company(f,kind,label,line,getEldritchUnitSpec(variant)?.capacity??spec.capacity,x,y,formation,'hold',ranks,variant);
-                c.hx=Math.cos(angle);c.hy=Math.sin(angle);
-                if(compWidth!==undefined){c.frontage=compWidth;c.ranks=Math.max(2,Math.min(4,Math.round(c.capacity/(1+compWidth/13))));}
-                formUp(c);
-                companies.push(c);
-                this.start[f]+=c.alive;
+            const formation=spec.group==='mounted'?'diamond':spec.group==='artillery'?'battery':variant?'skirmish':'line';
+            const line=spec.group==='mounted'?3:spec.group==='artillery'?4:0;
+            const ranks=f?2:3;
+            // 真单营统一刚体架构：战列步兵营(128人) / 近卫步兵营(120人) 直接构建 1 个完整大主力连，绝不裂成 4 个 32 人小积木
+            const cap=getEldritchUnitSpec(variant)?.capacity??(battalion?spec.capacity*4:spec.capacity);
+            const c=this.company(f,kind,label,line,cap,x,y,formation,'hold',ranks,variant);
+            c.hx=Math.cos(angle);c.hy=Math.sin(angle);
+            if(p.width!==undefined){
+                c.frontage=p.width;
+                c.ranks=Math.max(2,Math.min(4,Math.round(c.capacity/(1+p.width/13))));
             }
+            formUp(c);
+            companies.push(c);
+            this.start[f]+=c.alive;
             if(battalion){
-                const offsets=battalionOffsets(companies);
-                const tx=-Math.sin(angle), ty=Math.cos(angle);
-                companies.forEach((c,i)=>{
-                    let cx=Math.min(WIDTH-80,Math.max(80,x+tx*offsets[i]));
-                    let cy=Math.min(HEIGHT-80,Math.max(80,y+ty*offsets[i]));
-                    if(hasImpassable){
-                        const safe=clampToPlayable(cx,cy,this.layout,120);
-                        cx=safe.x;cy=safe.y;
-                    }
-                    c.x=c.homeX=c.gx=cx;c.y=c.homeY=c.gy=cy;
-                    formUp(c);
-                    this.stations.set(c.id,{x:cx,y:cy,facing:p.facing,width:compWidth});
-                });
+                c.x=c.homeX=c.gx=x;c.y=c.homeY=c.gy=y;
+                formUp(c);
+                this.stations.set(c.id,{x,y,facing:p.facing,width:p.width});
                 const bat=this.createBat(f,kind,label,0,companies,x,y,'hold');
                 bat.hx=Math.cos(angle);bat.hy=Math.sin(angle);
             }else{
-                const c=companies[0];
                 this.stations.set(c.id,{x,y,facing:p.facing,width:p.width});
             }
         }
@@ -490,55 +491,49 @@ export class SimWorld {
         const nextNum = () => (num += this.rng.int(1, 4));
         const lineName = () => f ? `第${nextNum()}步兵团` : `第${nextNum()}战列步兵团`;
         const split = (count: number, size: number) => { const k = Math.max(1, Math.round(count / size)); return Array.from({ length: k }, (_, i) => Math.floor(count * (i + 1) / k) - Math.floor(count * i / k)); };
+        const splitExact = (count: number, k: number) => Array.from({ length: k }, (_, i) => Math.floor(count * (i + 1) / k) - Math.floor(count * i / k));
         const infantry: Company[] = [];
-        // 战列步兵：按营编组（每营 4～6 连），轻步兵/来复枪作为营前散兵连。
-        const lineSizes = split(line, unitTypes.line_infantry.capacity);
         const band = HEIGHT * .78;
-        const lineCompanies: Company[] = [];
+
+        // 1. 独立散兵连（轻步兵 / 第95来复枪连）：独立前置游击，不拆裂战列主力营
+        let remainLine = line;
         const skirmishCompanies: Company[] = [];
-        lineSizes.forEach((n, i) => {
-            const c = this.company(f, 'line_infantry', lineName(), 0, n, frontX(CY), CY, 'line', 'hold', ranks);
-            infantry.push(c);
-            if (isSkirmisherCompany(c)) {
-                c.formation = 'skirmish';
-                skirmishCompanies.push(c);
-            } else {
-                lineCompanies.push(c);
+        const skirmTargetCount = remainLine >= 160 ? Math.max(1, Math.min(4, Math.round(remainLine / 320))) : 0;
+        const skirmSize = skirmTargetCount > 0 ? Math.min(32, Math.floor((remainLine - 96) / skirmTargetCount)) : 0;
+        if (skirmTargetCount > 0 && skirmSize >= 16) {
+            for (let i = 0; i < skirmTargetCount; i++) {
+                const sv: Company['variant'] = (f === 1 && i === 0) ? 'rifles' : 'voltigeur';
+                const sc = this.company(f, 'line_infantry', `${lineName()} · ${deployableVariants[sv].name[f]}`, 0, skirmSize, frontX(CY), CY, 'skirmish', 'hold', ranks, sv);
+                skirmishCompanies.push(sc);
+                remainLine -= skirmSize;
             }
-        });
-        // 据点守军：从普通战列连中抽一个独立守军连
-        const farm = this.layout.farm;
-        if (farm && this.layout.farmOwner === f && lineCompanies.length > 5) {
-            const garrison = lineCompanies.pop()!;
-            garrison.line = 6; garrison.x = garrison.homeX = farm.x; garrison.y = garrison.homeY = farm.y;
-            garrison.name += '（农庄守军）'; garrison.base += 8; garrison.morale += 8;
         }
-        // 把普通战列连划为若干个 3～4 连的精干营（约 96～128 人/营，避免 200+ 人臃肿巨营）
-        const groupIntoBattalions = (list: Company[], minSize: number, maxSize: number): Company[][] => {
-            if (!list.length) return [];
-            const targetSize = Math.min(maxSize, Math.max(minSize, 3.5));
-            let k = Math.max(1, Math.round(list.length / targetSize));
-            while (k > 1 && Math.floor(list.length / k) < minSize) k--;
-            while (Math.ceil(list.length / k) > maxSize && list.length >= (k + 1) * minSize) k++;
-            const groups: Company[][] = [];
-            for (let i = 0; i < k; i++) {
-                const start = Math.floor(i * list.length / k), end = Math.floor((i + 1) * list.length / k);
-                if (end > start) groups.push(list.slice(start, end));
-            }
-            return groups;
-        };
-        const lineBatGroups = groupIntoBattalions(lineCompanies, 3, 4);
-        const firstBatN = Math.max(1, Math.ceil(lineBatGroups.length * 0.65));
-        const secondBatN = lineBatGroups.length - firstBatN;
+        // 2. 据点守军：从剩余步兵中抽一个 32 人独立守军连
+        const farm = this.layout.farm;
+        if (farm && this.layout.farmOwner === f && remainLine >= 160) {
+            const gSize = 32;
+            const garrison = this.company(f, 'line_infantry', `${lineName()}（农庄守军）`, 6, gSize, farm.x, farm.y, 'line', 'hold', ranks, null);
+            garrison.homeX = farm.x; garrison.homeY = farm.y;
+            garrison.base += 8; garrison.morale += 8;
+            remainLine -= gSize;
+        }
+        // 3. 真单营统一战列步兵营：每营 1 个完整大主力连（约 96～132 人/营），彻底杜绝裂成 3～4 块小积木！
+        const lineBatCount = Math.max(1, Math.round(remainLine / 114));
+        const lineBatSizes = splitExact(remainLine, lineBatCount);
+        const firstBatN = Math.max(1, Math.ceil(lineBatCount * 0.65));
+        const secondBatN = lineBatCount - firstBatN;
         const lineBattalions: Battalion[] = [];
-        lineBatGroups.forEach((group, bi) => {
+        lineBatSizes.forEach((n, bi) => {
             const first = bi < firstBatN, k = first ? bi : bi - firstBatN, m = first ? firstBatN : secondBatN;
             const y = CY + (k - (m - 1) / 2) * (band / Math.max(1, m));
             const x = frontX(y) - face * (first ? 0 : 500);
-            const b = this.createBat(f,'line_infantry', f ? `第${bi + 1}步兵营` : `第${bi + 1}战列步兵营`, first ? 0 : 1, group, x, y, 'hold');
+            const batTitle = f ? `第${bi + 1}步兵营` : `第${bi + 1}战列步兵营`;
+            const c = this.company(f, 'line_infantry', batTitle, first ? 0 : 1, n, x, y, 'line', 'hold', ranks, null);
+            infantry.push(c);
+            const b = this.createBat(f, 'line_infantry', batTitle, first ? 0 : 1, [c], x, y, 'hold');
             lineBattalions.push(b);
         });
-        // 轻步兵/来复枪散兵连保持独立成建制（不再强行焊死在战列营兵牌下，既防大营膨胀又支持独立前出游击）
+        // 独立散兵连摆放在战线前方
         skirmishCompanies.forEach((sc, i) => {
             const sy = CY + (i - (skirmishCompanies.length - 1) * 0.5) * (band / Math.max(1, skirmishCompanies.length));
             sc.battalion = -1;
@@ -549,18 +544,16 @@ export class SimWorld {
             sc.y = sc.homeY = sc.gy = sy;
             sc.sector = Math.max(0, Math.min(2, Math.floor(sy * 3 / HEIGHT))) as 0 | 1 | 2;
         });
-        // 近卫预备队：编成近卫营（3～4 连，约 90～120 人）
-        const guardComps: Company[] = [];
-        split(guard, unitTypes.guard_grenadier.capacity).forEach((n, i) => {
-            const c = this.company(f, 'guard_grenadier', f ? `第${i + 1}近卫步兵连` : `老近卫军第${i + 1}掷弹兵连`, 2, n, frontX(CY) - face * 720, CY, 'line', 'reserve', ranks);
-            infantry.push(c);
-            guardComps.push(c);
-        });
-        const guardBatGroups = groupIntoBattalions(guardComps, 3, 4);
-        guardBatGroups.forEach((group, bi) => {
-            const y = CY + (bi - (guardBatGroups.length - 1) / 2) * 900;
+        // 4. 真单营统一近卫预备营：每营 1 个完整近卫大主力连（约 90～128 人/营）
+        const guardBatCount = Math.max(1, Math.round(guard / 110));
+        const guardBatSizes = splitExact(guard, guardBatCount);
+        guardBatSizes.forEach((n, bi) => {
+            const y = CY + (bi - (guardBatCount - 1) / 2) * 900;
             const x = frontX(y) - face * 720;
-            this.createBat(f,'guard_grenadier', f ? `第${bi + 1}近卫步兵营` : `老近卫军第${bi + 1}掷弹兵营`, 2, group, x, y, 'reserve');
+            const guardTitle = f ? `第${bi + 1}近卫步兵营` : `老近卫军第${bi + 1}掷弹兵营`;
+            const c = this.company(f, 'guard_grenadier', guardTitle, 2, n, x, y, 'line', 'reserve', ranks, null);
+            infantry.push(c);
+            this.createBat(f, 'guard_grenadier', guardTitle, 2, [c], x, y, 'reserve');
         });
         // 骑兵按总兵力整编为合适规模的中队（24~48 骑/队），避免高规模裂成 19 张小牌；番号与兵种变体严格匹配
         let cavNum = this.rng.int(1, 9);
@@ -633,48 +626,25 @@ export class SimWorld {
         const f = r.faction, face = f ? -1 : 1, top = this.rng.next() < .5, ranks = f ? 2 : 3;
         const y0 = top ? 90 : HEIGHT - 90, ys = top ? 1 : -1;
         const cav = r.count > 80 ? 22 : 0, guns = Math.round((r.count / 1000) * 5), inf = r.count - cav - guns;
-        const k = Math.max(1, Math.round(inf / 32));
-        let num = this.rng.int(10, 30);
+        const batN = Math.max(1, Math.round(inf / 114));
         const born: Company[] = [];
-        const infBorn: Company[] = [];
-        for (let i = 0; i < k; i++) {
-            const n = Math.floor(inf * (i + 1) / k) - Math.floor(inf * i / k);
-            const c = this.company(f, 'line_infantry', f ? `普鲁士第${num += 3}连` : `格鲁希军第${num += 3}连`, 7, n, CX - face * (250 + i * 170), y0 + ys * (i % 2) * 60, 'line', 'advance', ranks);
-            born.push(c); infBorn.push(c);
-        }
         const hasImpassable = this.layout.zones.some(z => z.impassable);
-        if (infBorn.length >= 2) {
-            const batN = Math.max(1, Math.ceil(infBorn.length / 4));
-            for (let bi = 0; bi < batN; bi++) {
-                const start = Math.floor(bi * infBorn.length / batN);
-                const end = Math.floor((bi + 1) * infBorn.length / batN);
-                const chunk = infBorn.slice(start, end);
-                if (chunk.length < 2) continue;
-                const bid = this.battalions.length;
-                let bx = CX - face * (420 + bi * 260), by = y0 + ys * 60;
-                if (hasImpassable) {
-                    const safe = clampToPlayable(bx, by, this.layout, 120);
-                    bx = safe.x; by = safe.y;
-                }
-                const b: Battalion = {
-                    id: bid, faction: f, kind: 'line_infantry',
-                    name: f ? `普鲁士第${bi + 1}援军营` : `格鲁希军第${bi + 1}援军营`,
-                    sector: Math.max(0, Math.min(2, Math.floor(by * 3 / HEIGHT))) as 0 | 1 | 2, line: 7,
-                    companies: chunk.map(c => c.id), skirmishers: [],
-                    x: bx, y: by, hx: face, hy: 0, gx: bx, gy: by, homeX: bx, homeY: by,
-                    order: 'advance', fireMode: f === 1 ? 'platoon' : 'rank',
-                    target: -1, targetCompany: -1, fireSeq: 0, nextFireAt: 0, firingSince: -1, firstVolleyCount: 0,
-                    stoppedAt: -1, aligned: false, closing: false, smoke: 0,
-                    initialAmmo: chunk.reduce((s, c) => s + c.ammo, 0),
-                    refusedLeft: false, refusedRight: false, firstChargeAt: -1,
-                    lastOrderTick: this.tick, terrainSeekAt: -9999
-                };
-                this.battalions.push(b);
-                chunk.forEach((c, idx) => { c.battalion = bid; c.battalionSlot = idx; });
-                alignBattalionCompanies(this, b, true);
+        for (let bi = 0; bi < batN; bi++) {
+            const n = Math.floor(inf * (bi + 1) / batN) - Math.floor(inf * bi / batN);
+            if (n <= 0) continue;
+            let bx = CX - face * (360 + bi * 320), by = y0 + ys * (60 + (bi % 2) * 60);
+            if (hasImpassable) {
+                const safe = clampToPlayable(bx, by, this.layout, 120);
+                bx = safe.x; by = safe.y;
             }
+            const name = f ? `普鲁士第${bi + 1}援军营` : `格鲁希军第${bi + 1}援军营`;
+            const c = this.company(f, 'line_infantry', name, 7, n, bx, by, 'line', 'advance', ranks, null);
+            born.push(c);
+            const b = this.createBat(f, 'line_infantry', name, 7, [c], bx, by, 'advance');
+            b.lastOrderTick = this.tick;
+            alignBattalionCompanies(this, b, true);
         }
-        if (cav) born.push(this.company(f, 'cuirassier', f ? '普鲁士枪骑兵团' : '格鲁希军龙骑兵团', 3, cav, CX - face * (250 + k * 170), y0, 'diamond', 'hold', 2));
+        if (cav) born.push(this.company(f, 'cuirassier', f ? '普鲁士枪骑兵团' : '格鲁希军龙骑兵团', 3, cav, CX - face * (250 + batN * 260), y0, 'diamond', 'hold', 2));
         if (guns) born.push(this.company(f, 'field_cannon', f ? '普鲁士炮兵连' : '格鲁希军炮兵连', 4, guns, CX - face * 650, y0 + ys * 80, 'battery', 'hold', 1));
         for (const c of born) {
             if (hasImpassable) {
@@ -838,16 +808,17 @@ export class SimWorld {
         if(!this.scenario.historicalEntry && this.tick>this.deployEnd){
             for(const c of this.companies)if(c.entering)c.entering=false;
         }
-        const wasEntering=this.companies.map(c=>!!c.entering);
-        if(this.tick<=this.deployEnd && this.companies.some(c=>c.entering)){
+        const deploying = this.tick <= this.deployEnd;
+        const wasEntering = deploying ? this.companies.map(c => !!c.entering) : null;
+        if (deploying && this.companies.some(c => c.entering)) {
             marchDeployment(this);
-        }else if(this.tick>this.deployEnd){
-            for(const c of this.companies)if(c.entering)c.entering=false;
+        } else if (!deploying) {
+            for (const c of this.companies) if (c.entering) c.entering = false;
         }
-        if(this.tick<this.deployEnd && !this.companies.some(c=>c.entering)){
-            this.deployEnd=this.tick;
+        if (this.tick < this.deployEnd && !this.companies.some(c => c.entering)) {
+            this.deployEnd = this.tick;
         }
-        const skipAfterEntry=(c:Company)=>!!c.entering || (wasEntering[c.id] && this.tick<=this.deployEnd);
+        const skipAfterEntry = (c: Company) => !!c.entering || (wasEntering !== null && wasEntering[c.id] && this.tick <= this.deployEnd);
         this.hash.rebuild(this.units);
         if(!this.earthworks.dug){
             if(this.tick>this.deployEnd){
@@ -901,26 +872,29 @@ export class SimWorld {
         if(this.hasEldritch)stepEldritchSystems(this);
         resolveRounds(this);
         if(profile)phaseStart=recordPhase(profile,'rounds',phaseStart);
+        prepareAdvanceTick(this);
         const n = this.units.length, start = this.tick % 2 * (n >> 1);
+        const checkSkip = wasEntering !== null;
+        const ctrl0 = this.controller[0] !== 'none', ctrl1 = this.controller[1] !== 'none';
         for (let i = 0; i < n; i++) {
             const u = this.units[(i + start) % n];
-            const c=this.companies[u.company];
-            if(skipAfterEntry(c))continue;
-            u.px=u.x; u.py=u.y;
+            const c = this.companies[u.company];
+            if (checkSkip && skipAfterEntry(c)) continue;
+            u.px = u.x; u.py = u.y;
             if (u.hp <= 0) continue;
-            const face=u.face, pose=u.pose;
-            if(this.controller[u.faction]!=='none'){
-                advance(this,u);
+            const face = u.face, pose = u.pose;
+            if (u.faction === 0 ? ctrl0 : ctrl1) {
+                advance(this, u);
                 if (u.moving && !isArtillery(u) && c.line !== 5 && c.status !== 'rout' && (u.faction === 0 ? grandCharge0 : grandCharge1)) {
                     const nx = Math.max(8, Math.min(WIDTH - 8, u.x + (u.vx * 0.2) / 30));
                     const ny = Math.max(8, Math.min(HEIGHT - 8, u.y + (u.vy * 0.2) / 30));
                     if (!isImpassable(nx, ny, this.layout)) { u.x = nx; u.y = ny; }
                 }
             }
-            if(!c.engaged && c.status!=='rout' && c.formUntil<=this.tick && c.vx===0 && c.vy===0){
+            if (!c.engaged && c.status !== 'rout' && c.formUntil <= this.tick && c.vx === 0 && c.vy === 0) {
                 this.stationaryFrames++;
-                if(face!==u.face)this.flips++;
-                if((pose==='march' && u.pose==='stand')||(pose==='stand' && u.pose==='march'))this.toggles++;
+                if (face !== u.face) this.flips++;
+                if ((pose === 'march' && u.pose === 'stand') || (pose === 'stand' && u.pose === 'march')) this.toggles++;
             }
         }
         if(profile)phaseStart=recordPhase(profile,'soldiers',phaseStart);
@@ -959,35 +933,94 @@ export class SimWorld {
         }
         const point=(kind:TurningPoint['kind'],i:number,start:number):TurningPoint=>{
             const {tick,odds:to}=samples[i],from=samples[start].odds;
-            const causes=this.news.filter(n=>n.weight>=2 && Math.abs(n.tick-tick)<=450)
-                .sort((a,b)=>b.weight-a.weight || Math.abs(a.tick-tick)-Math.abs(b.tick-tick)).slice(0,3);
+            const seenTexts = new Set<string>();
+            const causes: News[] = [];
+            for (const n of this.news
+                .filter(n=>n.weight>=2 && Math.abs(n.tick-tick)<=450)
+                .sort((a,b)=>b.weight-a.weight || Math.abs(a.tick-tick)-Math.abs(b.tick-tick))) {
+                if (seenTexts.has(n.text)) continue;
+                seenTexts.add(n.text);
+                causes.push(n);
+                if (causes.length >= 3) break;
+            }
             return {kind,tick,delta:to-from,from,to,causes};
         };
-        this.turningPoints=[point('decisive',cross<0?fastest:cross,cross<0?windows[fastest]:cross-1),point('swing',swing,windows[swing])];
+        const rawPoints: TurningPoint[] = [
+            point('decisive',cross<0?fastest:cross,cross<0?windows[fastest]:cross-1),
+            point('swing',swing,windows[swing]),
+        ];
+        const filtered = rawPoints.filter(p => Math.abs(p.to - p.from) >= 0.06 || p.causes.length > 0);
+        this.turningPoints = filtered.length > 0
+            ? filtered
+            : [rawPoints.reduce((best, p) => (Math.abs(p.to - p.from) > Math.abs(best.to - best.from) ? p : best), rawPoints[0])];
     }
     armyName(f:Faction) {
         return this.hasEldritch && this.scenario.mode==='command' ? (f?'星渊旧日入侵':'1815 人类联军') : ARMY[f];
     }
     private checkVictory() {
-        if(this.hasEldritch && !this.scenario.free){
-            for(const f of [0,1] as const)if(!this.effective(f)){
-                this.breakArmy(f,'最后一支阵前部队已覆灭或溃逃');return;
+        if (this.hasEldritch && !this.scenario.free) {
+            for (const f of [0, 1] as const) if (!this.effective(f)) {
+                this.breakArmy(f, '最后一支阵前部队已覆灭或溃逃'); return;
             }
         }
-        for(const f of [0,1] as const){
-            for(const sector of [0,1,2] as const){
-                if(this.lostSectors[f][sector])continue;
-                const group=this.companies.filter(c=>c.faction===f && c.sector===sector && c.line!==5);
-                const peak=group.reduce((n,c)=>n+c.peak,0);
-                if(peak<15)continue;
-                const eff=group.reduce((n,c)=>n+(c.status==='rout'?0:c.alive),0);
-                const morale=group.reduce((n,c)=>n+c.morale*c.alive,0)/Math.max(1,group.reduce((n,c)=>n+c.alive,0));
-                if(eff>=.5*peak && morale>=20)continue;
-                this.lostSectors[f][sector]=true;
-                this.say(this.armyName(f)+['左翼','中央','右翼'][sector]+'撤离战区',f,group[0].x,group[0].y,3);
-                for(const c of group)if(c.status!=='rout'&&c.alive){c.order='rally';c.forced=-1;c.homeX=c.x+(f?1:-1)*680;}
+        // 铁血决战投降准则：彻底废除“单战区掉 50% 就赶跑全战区 + 丢两战区立刻投降”的脆皮机制
+        for (const f of [0, 1] as const) {
+            const combatCos = this.companies.filter(c => c.faction === f && c.line !== 5);
+            const peakTotal = combatCos.reduce((n, c) => n + c.peak, 0);
+            if (peakTotal <= 0) continue;
+            const effTotal = this.effective(f);
+            const moraleTotal = this.armyMorale(f);
+            const smallOrSandbox = this.scenario.mode === 'sandbox' || peakTotal < 500;
+
+            if (effTotal === 0) {
+                this.breakArmy(f, `${this.armyName(f)}最后一支阵前部队已覆灭或溃逃`);
+                return;
             }
-            if(this.lostSectors[f].filter(Boolean).length>=2 && this.winner===null)this.breakArmy(f,this.armyName(f)+'失守两个战区，有序撤退');
+            if (smallOrSandbox) {
+                const hasLiveTitan = combatCos.some(c => c.alive > 0 && c.scaleTier === 'titan');
+                const remThreshold = peakTotal <= 16
+                    ? Math.max(1, Math.floor(peakTotal * 0.2))
+                    : Math.max(8, Math.round(peakTotal * 0.12));
+                if (!this.hasEldritch && !hasLiveTitan && effTotal <= remThreshold) {
+                    this.breakArmy(f, `${this.armyName(f)}残部殆尽、阵线瓦解，被迫撤出战场`);
+                    return;
+                }
+                continue;
+            }
+            // 大型会战（>= 500 初始战斗兵力）：
+            // 条件 B1：全军有效兵力跌至 <= 34%（死伤+溃散 >= 66%）且平均士气 < 42
+            // 条件 B2：全军有效兵力跌至 <= 24%（死伤+溃散 >= 76%，主力已彻底覆灭，防止仅剩几门满士气孤炮或散兵拖到超时）
+            if ((effTotal <= peakTotal * 0.34 && moraleTotal < 42) || effTotal <= peakTotal * 0.24) {
+                this.breakArmy(f, `${this.armyName(f)}死伤惨重、主力覆没，被迫全军撤退`);
+                return;
+            }
+            // 单战区崩溃记录（高门槛：该战区有效兵力 < 18%，或 < 28% 且士气 < 26，不再强行赶跑尚在浴血奋战的健康部队！）
+            let occupiedSectors = 0;
+            let collapsedSectors = 0;
+            for (const sector of [0, 1, 2] as const) {
+                const group = combatCos.filter(c => c.sector === sector);
+                const peak = group.reduce((n, c) => n + c.peak, 0);
+                if (peak < 15) continue;
+                occupiedSectors++;
+                if (!this.lostSectors[f][sector]) {
+                    const eff = group.reduce((n, c) => n + (c.status === 'rout' ? 0 : c.alive), 0);
+                    const secAlive = group.reduce((n, c) => n + c.alive, 0);
+                    const secMorale = group.reduce((n, c) => n + c.morale * c.alive, 0) / Math.max(1, secAlive);
+                    if (eff === 0 || eff < peak * 0.18 || (eff < peak * 0.28 && secMorale < 26)) {
+                        this.lostSectors[f][sector] = true;
+                        this.say(this.armyName(f) + ['左翼', '中央', '右翼'][sector] + '防线彻底崩溃', f, group[0].x, group[0].y, 3);
+                    }
+                }
+                if (this.lostSectors[f][sector]) collapsedSectors++;
+            }
+            // 条件 C：两翼/多战区全面崩溃且全军已损逾 62%，或全部驻防战区均已崩溃且损逾 56%
+            if (this.winner === null && occupiedSectors > 0 && (
+                (occupiedSectors >= 2 && collapsedSectors >= 2 && effTotal <= peakTotal * 0.38) ||
+                (collapsedSectors >= occupiedSectors && effTotal <= peakTotal * 0.44)
+            )) {
+                this.breakArmy(f, `${this.armyName(f)}防线全面崩溃，全军撤出战场`);
+                return;
+            }
         }
         if (this.winner === null && this.tick >= TIMEOUT) {
             const loser: Faction = this.odds() < .5 ? 0 : 1;

@@ -20,10 +20,16 @@ export function emit(w: SimWorld, type: BattleEvent['type'], u: Soldier, dx: num
     w.events.push(e);return e;
 }
 /** 士气打击。士气是这场斗蛐蛐的核心：大部分连队不是被杀光，而是被吓跑。 */
-export function shake(c: Company, amount: number) {
+export function effectiveMoraleCap(c: Company): number {
+    if (c.sanityProfile?.sanityLinkedToMorale === false) return c.base;
+    const ratio = Math.max(0, Math.min(1, c.alive / Math.max(1, c.peak)));
+    return c.base * (0.28 + 0.72 * Math.pow(ratio, 0.85));
+}
+export function shake(c: Company, amount: number, normalized = false) {
     if (c.status === 'gone') return;
+    const sizeScale = !normalized && amount > 0 && amount <= 1.0 && c.peak > 36 ? 36 / c.peak : 1;
     const shieldMult = c.steadfastTicks && c.steadfastTicks > 0 ? 0.25 : 1;
-    c.morale = Math.max(0, c.morale - amount * shieldMult * (c.sanityProfile?.sanityLinkedToMorale === false ? .08 : 1));
+    c.morale = Math.max(0, c.morale - amount * sizeScale * shieldMult * (c.sanityProfile?.sanityLinkedToMorale === false ? .08 : 1));
 }
 export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: number, explosive: boolean, by: Company | null, fromMelee = false, channel?: DamageChannel) {
     if (u.hp <= 0) return false;
@@ -40,6 +46,10 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
     // R6-02 K1 & K5：记录攻击来源连与来向角；炮弹/爆炸命中时标记炮击威胁时间戳
     if (by && by.faction !== u.faction) {
         recordCompanyHit(w, w.companies[u.company], by);
+    }
+    if (!fromMelee && (!by || by.faction !== u.faction)) {
+        const hitCo = w.companies[u.company];
+        hitCo.underFire = Math.max(hitCo.underFire, w.tick + 240);
     }
     if (explosive && (!by || by.faction !== u.faction)) {
         w.companies[u.company].artilleryThreatAt = w.tick;
@@ -70,9 +80,10 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
     emit(w, 'death', u, dx, dy, explosive);
     const c = w.companies[u.company];
     c.ammo-=u.ammo;c.alive--;c.losses++;c.recentLosses.push(w.tick);if(!c.alive){c.order='hold';c.forced=-1;}
-    const lost = 1 - c.alive / c.peak;
+    const lost = 1 - c.alive / Math.max(1, c.peak);
+    const lossShockMult = lost > 0.80 ? 3.0 : lost > 0.65 ? 2.1 : lost > 0.45 ? 1.45 : 1;
     const grandChargeShock = fromMelee && by && w.isCommanderOrderActive(by.faction, 'grand_charge') ? 1.25 : 1;
-    shake(c, (isArtillery(c) ? 42 : isGuard(c) ? 32 : 40) / Math.max(6, c.peak) * (1 + lost * 1.05) * grandChargeShock);
+    shake(c, (isArtillery(c) ? 42 : isGuard(c) ? 32 : 40) / Math.max(6, c.peak) * (1 + lost * 1.05) * lossShockMult * grandChargeShock, true);
     if (isStandard(u) && --c.colors === 0 && c.alive > 3) {
         shake(c, 12);
         if (isGuard(c) || (w.tick > 900 && w.rng.next() < .2)) w.say(`${c.name}的军旗倒下了`, c.faction, u.x, u.y, 1);
@@ -103,7 +114,7 @@ export function battalionFireWindow(w: SimWorld, c: Company, t: Company, shooter
     if (mode !== 'free') {
         const officer = c.members.find(u => u.hp > 0 && u.officer) ?? shooters[0];
         if (officer) {
-            if (officer.officer) officer.commandUntil = w.tick + 18;
+            if (officer.officer && officer.loadedAt <= w.tick) officer.commandUntil = w.tick + 18;
             emit(w, 'drum', officer, 0, 0, false, c.x, c.y);
         }
     }
@@ -116,10 +127,11 @@ export function battalionFireWindow(w: SimWorld, c: Company, t: Company, shooter
         u.presentUntil = w.tick + Math.min(8, Math.max(4, Math.floor(aimLead * 0.4)));
         u.pose = 'present';
     }
-    t.underFire = w.tick + aimLead + 90;
+    t.underFire = Math.max(t.underFire, w.tick + aimLead + 240);
     const losing = c.losses > Math.max(1, c.kills) * 1.3;
-    shake(c, 0.06 * (losing ? 1.5 : 1));
-    shake(t, (guardFirstVolley ? 0.30 : 0.16) * (t.formation === 'column' ? 0.7 : 1) * (t.losses > Math.max(1, t.kills) * 1.3 ? 1.5 : 1));
+    const volleyFrac = Math.min(1, shooters.length / Math.max(1, c.alive));
+    shake(c, 0.06 * volleyFrac * (losing ? 1.5 : 1), true);
+    shake(t, (guardFirstVolley ? 0.30 : 0.16) * volleyFrac * (t.formation === 'column' ? 0.7 : 1) * (t.losses > Math.max(1, t.kills) * 1.3 ? 1.5 : 1), true);
     if (battalionId >= 0) {
         const b = w.battalions[battalionId];
         if (b) c.smoke = Math.max(c.smoke, b.smoke);
@@ -155,9 +167,11 @@ export function skirmishFire(w: SimWorld, c: Company) {
         u.shotTarget = best.id;
     }
     for (const u of c.members) {
-        if (Math.floor(u.slot / Math.max(1, c.files)) === 0) u.kneelUntil = w.tick + 10;
+        if (Math.floor(u.slot / Math.max(1, c.files)) === 0) {
+            u.kneelUntil = Math.max(u.kneelUntil, w.tick + 14, u.loadedAt > w.tick ? u.loadedAt : 0);
+        }
     }
-    best.underFire = w.tick + 60;
+    best.underFire = Math.max(best.underFire, w.tick + 180);
     c.reloadAt = w.tick + 10;
 }
 /** 首轮齐射后切换到排或列射击。删除 2700 帧自动转自由射击与 rng(0,35) 随机延迟。 */
@@ -172,7 +186,7 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
     const mixedFriends = w.hash.factionNear(t.x, t.y, reach, c.faction, true);
     if (mixedFriends.some(o => o.company !== c.id || c.engaged)) { w.ballistics.discipline.heldFire++; c.reloadAt = w.tick + 15; return; }
     const first=c.firingSince<0;
-    const lowAmmo=c.ammo < Math.max(1, c.peak * 40) * 0.25;
+    const lowAmmo=c.ammo < Math.max(1, c.alive * 40) * 0.25;
     const effFireOrder = fireOrder === 'holdFire' ? undefined : fireOrder;
     const mode=effFireOrder==='volley'?'first':effFireOrder ?? (first?'first':(c.status==='shaken'||lowAmmo||c.formation==='square'||c.formation==='skirmish')?'free':c.faction===1?'platoon':'rank');
     const groups=mode==='platoon'?2:c.ranks;
@@ -211,7 +225,7 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
     const aimLead = close ? 0 : mode === 'free' ? FREE_AIM_TICKS : VOLLEY_AIM_TICKS;
     if (!close && mode !== 'free') {
         const officer = c.members.find(u => u.hp > 0 && u.officer);
-        if (officer) officer.commandUntil = w.tick + 18;
+        if (officer && officer.loadedAt <= w.tick) officer.commandUntil = w.tick + 18;
     }
     const maxFiringRank = shooters.reduce((mx, s) => {
         const sg = mode === 'platoon' ? Math.min(1, Math.floor(s.slot % c.files * 2 / c.files)) : Math.floor(s.slot / c.files) % c.ranks;
@@ -220,12 +234,18 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
     }, 0);
     for(const u of c.members){
         const rank=Math.floor(u.slot/c.files)%c.ranks;
-        if(mode==='first'||mode==='platoon'||mode==='free'){if(rank<Math.min(2,maxFiringRank))u.kneelUntil=Math.max(u.kneelUntil,w.tick+aimLead+14);}
-        else if(rank<group)u.kneelUntil=Math.max(u.kneelUntil,w.tick+aimLead+14);
+        const uGroup=mode==='platoon'?Math.min(1,Math.floor(u.slot%c.files*2/c.files)):rank;
+        const shouldKneel=mode==='first'||mode==='free'?rank<Math.min(2,maxFiringRank):mode==='platoon'?(uGroup===group && rank<Math.min(2,maxFiringRank)):(rank<group || (c.ranks>=3 && rank===0));
+        if(shouldKneel){
+            const minKneel=w.tick+aimLead+24;
+            u.kneelUntil=Math.max(u.kneelUntil,minKneel,u.loadedAt>w.tick?u.loadedAt:0);
+        }
     }
+    let firedCount=0;
     for(const u of shooters){
         const g=mode==='platoon'?Math.min(1,Math.floor(u.slot%c.files*2/c.files)):Math.floor(u.slot/c.files)%c.ranks;
         if(mode!=='first' && mode!=='free' && g!==group)continue;
+        firedCount++;
         u.fireAt=w.tick+aimLead+(mode==='free'?(u.slot%4):(u.slot%3));
         u.shotTarget=t.id;
         if(close){u.fireAt=-1;shoot(w,u,c,forceEmergency);}
@@ -236,9 +256,10 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
         }
     }
     c.nextGroup=(group+1)%groups;c.reloadAt=w.tick+(mode==='first'?VOLLEY_AIM_TICKS+cycle+16:mode==='free'?FREE_AIM_TICKS+8:Math.max(VOLLEY_AIM_TICKS+8,Math.round(cycle/groups)));
-    t.underFire=w.tick+aimLead+90;
+    t.underFire=Math.max(t.underFire,w.tick+aimLead+240);
     const losing=c.losses>Math.max(1,c.kills)*1.3;
-    shake(c,.06*(losing?1.5:1));shake(t,.18*(t.formation==='column'?.7:1)*(t.losses>Math.max(1,t.kills)*1.3?1.5:1));
+    const volleyFrac=Math.min(1,firedCount/Math.max(1,c.alive));
+    shake(c,.06*volleyFrac*(losing?1.5:1),true);shake(t,.18*volleyFrac*(t.formation==='column'?.7:1)*(t.losses>Math.max(1,t.kills)*1.3?1.5:1),true);
 }
 /** 选一名瞄准对象：来复枪兵优先瞄准军官和炮手，其他优先前两排近处敌兵。 */
 function pickAim(w:SimWorld,u:Soldier,c:Company,t:Company){
@@ -303,6 +324,10 @@ export function shoot(w:SimWorld,u:Soldier,c:Company,forceEmergency=false){
     const reloadTicks=Math.round(w.rng.int(MUSKET_RELOAD_MIN,MUSKET_RELOAD_MAX)*rifleReload*(isGuard(c)?GUARD_RELOAD_MULT:1)*(1+.15*c.fatigue+(w.weather==='rain'?.15:0)+(u.shotsFired>15?.15:0))*w.getVeteranReloadMult(c.faction));
     u.loadedAt=w.tick+reloadTicks;
     u.reloadDuration=reloadTicks;
+    if(kneeling && (u.kind==='line_infantry' || u.kind==='guard_grenadier')){
+        // 跪射士兵保持单膝跪姿完成全程装弹，杜绝装弹中途闪起抽搐（kneelPopUpWhileLoading = 0）
+        u.kneelUntil=Math.max(u.kneelUntil,u.loadedAt);
+    }
     c.smoke=Math.min(1,c.smoke+.04);
     const dx=aim.x-u.x,dy=aim.y-u.y,d=Math.max(1,Math.hypot(dx,dy));
     u.firedAt=w.tick;u.pose=kneeling?'kneelFire':'fire';
@@ -341,7 +366,7 @@ export function strike(w: SimWorld, u: Soldier, foe: Soldier) {
         }
     }
     if (c.variant === 'deep_one_pack') {
-        dmg = w.rng.int(26, 42) * (w.tick - c.chargeAt < 50 ? 1.45 : 1);
+        dmg = w.rng.int(17, 27) * (w.tick - c.chargeAt < 50 ? 1.25 : 1);
     }
     if (fc.status === 'rout') dmg *= 1.25;
     if (isGuard(u)) dmg *= 1.25;

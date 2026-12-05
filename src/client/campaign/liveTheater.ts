@@ -1239,6 +1239,8 @@ export class LiveTheaterEngine {
 
     const totalMen = battle.frMen + battle.coMen;
     const scale = totalMen >= 3400 ? 3600 : totalMen >= 1850 ? 2400 : 1200;
+    const rawFr = battle.frMen / Math.max(1, battle.frMen + battle.coMen);
+    const clampedFr = Math.max(0.24, Math.min(0.76, rawFr));
 
     const frUnits = battle.frArmies.map(id => this.getArmy(id)).filter((a): a is ArmyUnit => !!a);
     const coUnits = battle.coArmies.map(id => this.getArmy(id)).filter((a): a is ArmyUnit => !!a);
@@ -1268,6 +1270,7 @@ export class LiveTheaterEngine {
         ...base.scenario,
         scale,
         seed: (base.scenario.seed + Math.floor(this.elapsedHours * 37) + battle.frArmies.length * 131) >>> 0,
+        sideShare: [+clampedFr.toFixed(3), +(1 - clampedFr).toFixed(3)],
       },
       liveBattleId: battle.id,
       liveCommanderNames: [frCommanderName, coCommanderName],

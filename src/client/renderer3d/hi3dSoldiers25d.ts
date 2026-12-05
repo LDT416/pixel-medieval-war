@@ -44,6 +44,7 @@ const BILLBOARD_TILT_X = -0.14;
 const INF_WORLD_PER_PX = 0.032; // Calibrated to match 2.6-2.9u artillery crew & 7.5u Vauban starfort ramparts!
 const CAV_WORLD_PER_PX = 0.036; // Calibrated to Muybridge cel-shaded cavalry (~105px -> 3.78u mounted height)
 const NORTH_SOUTH_FLIP_DEADZONE = 0.24; // Wide N/S pole deadzone prevents mirror-flip flicker when shooting straight up/down
+const FIRE_RECOIL_TICKS = 10; // Crisp 10-tick (~0.33s) recoil & recovery window before smoothly lowering into ramrod reload
 const RELOAD_FRAME_RATE = 0.17; // ~5.1 fps (~2.75s per 14f 3-stroke ramrod cycle) for calm historical drill cadence
 
 const INF_DIRS_ORDER = ['dir_n', 'dir_ne', 'dir_e', 'dir_se', 'dir_s'] as const;
@@ -628,7 +629,7 @@ export class Hi3dSoldiers25d {
             }
         } else {
             const sinceFire = nowTick - u.firedAt;
-            if (sinceFire >= 0 && sinceFire < 14) {
+            if (sinceFire >= 0 && sinceFire < FIRE_RECOIL_TICKS) {
                 want = 'aim_fire';
                 urgent = true;
             } else if (motion === 'fire' || motion === 'kneelFire') {
@@ -669,12 +670,40 @@ export class Hi3dSoldiers25d {
             st.facingRad = dampAngle(st.facingRad, targetFacingRad, (urgent || quickTurn ? 0.55 : 0.28) * dt);
         }
 
-        // Hysteresis against 1-2 tick oscillation on non-urgent locomotion swaps
+        // Hysteresis against 1-2 tick oscillation on non-urgent locomotion swaps,
+        // plus immediate recoil->reload handoff and reload protection against brief micro-shifts
         if (want !== st.pendingAction) {
             st.pendingAction = want;
             st.pendingSince = nowTick;
         }
-        const canSwitch = want !== st.baseAction && (urgent || (nowTick - st.pendingSince >= 2.0 && nowTick - st.enteredAt >= 3.0));
+        const sinceFireNow = nowTick - u.firedAt;
+        const recoilToReload =
+            st.baseAction === 'aim_fire' &&
+            want === 'reload_ramrod' &&
+            sinceFireNow >= FIRE_RECOIL_TICKS;
+        const reloadingProtected =
+            !isCav &&
+            u.kind !== 'bannerman' &&
+            st.baseAction === 'reload_ramrod' &&
+            u.ammo > 0 &&
+            u.loadedAt > nowTick;
+        let canSwitch = false;
+        if (want !== st.baseAction) {
+            if (urgent || recoilToReload) {
+                canSwitch = true;
+            } else if (reloadingProtected) {
+                // 装弹期间拦截极短暂站立/微移抽搐，仅持续 >= 5 tick 的真实行军才打断通条装弹
+                if (want === 'stand_idle') {
+                    canSwitch = false;
+                } else if (want === 'march' || want === 'march_shoulder') {
+                    canSwitch = nowTick - st.pendingSince >= 5.0;
+                } else {
+                    canSwitch = nowTick - st.pendingSince >= 2.0 && nowTick - st.enteredAt >= 3.0;
+                }
+            } else {
+                canSwitch = nowTick - st.pendingSince >= 2.0 && nowTick - st.enteredAt >= 3.0;
+            }
+        }
         if (canSwitch) {
             const prev = st.baseAction;
             st.baseAction = want;
@@ -688,10 +717,10 @@ export class Hi3dSoldiers25d {
                 const fromAim = prev === 'aim_hold' || prev === 'aim_fire' || prev === 'reload_ramrod';
                 const toAim = want === 'aim_hold' || (want === 'aim_fire' && prev !== 'aim_hold');
                 const toReady = want === 'stand_idle' || want === 'march' || want === 'march_shoulder';
-                if (fromReady && toAim && this.lookupClip(unitId, dir, 'trans_present')) {
+                if ((fromReady || prev === 'reload_ramrod') && toAim && this.lookupClip(unitId, dir, 'trans_present')) {
                     st.transAction = 'trans_present';
                     st.transStart = nowTick;
-                    st.transDur = 6.0;
+                    st.transDur = prev === 'reload_ramrod' ? 5.0 : 6.0;
                 } else if (fromAim && toReady && this.lookupClip(unitId, dir, 'trans_lower')) {
                     st.transAction = 'trans_lower';
                     st.transStart = nowTick;
@@ -701,6 +730,8 @@ export class Hi3dSoldiers25d {
                     st.transAction = 'trans_charge_to_thrust';
                     st.transStart = nowTick;
                     st.transDur = 4.5;
+                } else {
+                    st.transAction = null;
                 }
             } else if (isCav) {
                 if (prev === 'horse_idle' && want === 'horse_trot' && this.lookupClip(unitId, dir, 'trans_idle_to_trot')) {
@@ -716,12 +747,14 @@ export class Hi3dSoldiers25d {
                     st.transAction = 'trans_gallop_to_slash';
                     st.transStart = nowTick;
                     st.transDur = 4.5;
+                } else {
+                    st.transAction = null;
                 }
             }
         }
 
         // Play active skeletal transition bridge clip (yields immediately to gunfire or rout!)
-        if (st.transAction && !isRouting && !(want === 'aim_fire' && nowTick - u.firedAt >= 0 && nowTick - u.firedAt < 14)) {
+        if (st.transAction && !isRouting && !(want === 'aim_fire' && sinceFireNow >= 0 && sinceFireNow < FIRE_RECOIL_TICKS)) {
             const tAge = nowTick - st.transStart;
             if (tAge >= 0 && tAge < st.transDur) {
                 const tc = this.lookupClip(unitId, dir, st.transAction);
@@ -746,10 +779,10 @@ export class Hi3dSoldiers25d {
             const sinceFire = nowTick - u.firedAt;
             const clip = this.lookupClip(unitId, dir, 'aim_fire');
             const nf = clip?.frames ?? 14;
-            if (sinceFire >= 0 && sinceFire < 14) {
-                return { action: 'aim_fire', frame: Math.min(nf - 1, 2 + Math.floor((sinceFire / 14) * (nf - 2))), st };
+            if (sinceFire >= 0 && sinceFire < FIRE_RECOIL_TICKS) {
+                return { action: 'aim_fire', frame: Math.min(nf - 1, 2 + Math.floor((sinceFire / FIRE_RECOIL_TICKS) * (nf - 2))), st };
             }
-            return { action: 'aim_fire', frame: Math.min(nf - 1, 4 + Math.floor(((nowTick - st.enteredAt) * 0.55) % Math.max(1, nf - 4))), st };
+            return { action: 'aim_fire', frame: nf - 1, st };
         }
         if (act === 'aim_hold') {
             // Subtle breathing sway across first 3 braced aim frames
@@ -758,13 +791,21 @@ export class Hi3dSoldiers25d {
         if (act === 'reload_ramrod') {
             const clip = this.lookupClip(unitId, dir, 'reload_ramrod');
             const nf = clip?.frames ?? 14;
-            // Calm historical Napoleonic ramrod cadence (~2.75s per 14f cycle, ~0.92s per stroke)
-            if (u.loadedAt > nowTick && u.loadedAt - nowTick <= 8) {
-                return { action: 'reload_ramrod', frame: nf - 1, st };
+            // 历史三段式流畅装弹：放枪倒药(0..2) -> 通条捣实火药循环(3..nf-3) -> 引火预备举枪(nf-2..nf-1)
+            const rem = u.loadedAt - nowTick;
+            if (u.loadedAt > nowTick && rem <= 16 && nf >= 6) {
+                return { action: 'reload_ramrod', frame: rem <= 8 ? nf - 1 : nf - 2, st };
             }
             const age = Math.max(0, nowTick - st.enteredAt);
-            const phaseOffset = (hash % 11) * 0.85;
-            return { action: 'reload_ramrod', frame: Math.floor((age * RELOAD_FRAME_RATE + phaseOffset) % nf), st };
+            if (nf >= 8) {
+                if (age < 16) {
+                    return { action: 'reload_ramrod', frame: Math.min(2, Math.floor((age / 16) * 3)), st };
+                }
+                const loopSpan = Math.max(1, nf - 5); // frames 3 .. nf-3
+                const tempo = RELOAD_FRAME_RATE * (0.92 + (hash % 7) * 0.025);
+                return { action: 'reload_ramrod', frame: 3 + (Math.floor((age - 16) * tempo) % loopSpan), st };
+            }
+            return { action: 'reload_ramrod', frame: Math.floor((age * RELOAD_FRAME_RATE) % nf), st };
         }
         if (act === 'melee_stab') {
             const stabs = ['bayonet_thrust', 'bayonet_high_stab', 'bayonet_low_stab'];

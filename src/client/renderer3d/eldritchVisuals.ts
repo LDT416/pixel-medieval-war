@@ -20,7 +20,7 @@ function texture(key:EldritchKey){
 
 export class EldritchStandeeMaterial extends T.ShaderMaterial {
     constructor(key:EldritchKey){
-        super({uniforms:{map:{value:texture(key)},uTime:{value:0},organic:{value:key==='silver_guard'?0:1}},
+        super({uniforms:{map:{value:texture(key)},uTime:{value:0},organic:{value:key==='silver_guard'?0:1},isTitan:{value:key==='shoggoth_titan'?1:0}},
             side:T.DoubleSide,
             vertexShader:`
             uniform float uTime,organic;
@@ -40,19 +40,80 @@ export class EldritchStandeeMaterial extends T.ShaderMaterial {
             }`,
             fragmentShader:`
             uniform sampler2D map;
-            uniform float uTime,organic;
+            uniform float uTime,organic,isTitan;
             varying vec2 v;varying vec2 flash;
+            float eHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+            float eNoise(vec2 p){
+                vec2 i=floor(p),f=fract(p);
+                f=f*f*(3.-2.*f);
+                return mix(mix(eHash(i),eHash(i+vec2(1.,0.)),f.x),mix(eHash(i+vec2(0.,1.)),eHash(i+vec2(1.,1.)),f.x),f.y);
+            }
             void main(){
                 vec4 ink=texture2D(map,v);if(ink.a<.48)discard;
                 // 真实 sRGB->Linear 压实，避免 ShaderMaterial 在 ACES + Bloom 下过曝成惨白纸板
                 vec3 lin=pow(max(ink.rgb,vec3(0.0)),vec3(2.05));
                 vec2 texel=1./vec2(textureSize(map,0));
-                float rim=1.-min(texture2D(map,v+vec2(texel.x,0.)).a,texture2D(map,v+vec2(0.,texel.y)).a);
+                float aR=texture2D(map,v+vec2(texel.x,0.)).a;
+                float aL=texture2D(map,v-vec2(texel.x,0.)).a;
+                float aU=texture2D(map,v+vec2(0.,texel.y)).a;
+                float aD=texture2D(map,v-vec2(0.,texel.y)).a;
+                float rim=1.-min(aR,aU);
+                float interior=step(.82,min(min(aR,aL),min(aU,aD)));
                 float eye=smoothstep(.10,.42,ink.g-ink.r);
                 // 异界生物压为暗墨紫/腐黑血肉质地，银弹近卫保留复古金属可读性
                 vec3 body=mix(lin*0.86,lin*vec3(0.46,0.40,0.52),organic);
                 vec3 rimCol=mix(vec3(.24,.20,.14),mix(vec3(.22,.05,.12),vec3(.07,.24,.20),v.y),organic);
                 vec3 lit=body+rim*rimCol*0.62+vec3(.12,.38,.22)*eye*organic*(.65+.35*sin(uTime*3.8));
+
+                // 修格斯巨像专属克苏鲁深渊血肉着色：油黑暗紫基底(#1c1026) + 暗猩红脉动血裂 + 苍白幽青发光多眼
+                if(isTitan>0.5){
+                    float lum=dot(lin,vec3(0.299,0.587,0.114));
+                    // 压掉锈棕泥土暖色，转向油亮深渊暗紫血肉（#1c1026 基调）
+                    vec3 oilBase=vec3(0.018,0.008,0.032)+vec3(0.115,0.052,0.185)*pow(clamp(lum*1.65,0.,1.),0.88);
+                    float slimeWave=eNoise(v*11.0+vec2(sin(uTime*0.45)*0.4,uTime*0.22));
+                    float slickSheen=smoothstep(0.56,0.90,lum*0.65+slimeWave*0.55);
+                    vec3 titanBody=mix(oilBase,oilBase+vec3(0.045,0.068,0.115),slickSheen*0.58);
+                    // 保留轻微贴图暗紫轮廓细节，杜绝脏棕块感
+                    titanBody=mix(titanBody,lin*vec3(0.22,0.11,0.30),0.22);
+
+                    // 程序化暗猩红血脉裂隙低频呼吸脉动
+                    float warp=eNoise(v*6.5+vec2(0.0,uTime*0.18))*1.35;
+                    float ridgeA=abs(sin((v.x*13.0+v.y*7.5+warp*2.6)));
+                    float ridgeB=abs(sin((v.x*7.0-v.y*15.5+warp*2.1)+1.7));
+                    float veinMask=(1.-smoothstep(0.025,0.125,min(ridgeA,ridgeB)))*interior;
+                    float veinCluster=smoothstep(0.36,0.72,eNoise(v*4.8+vec2(2.3,-uTime*0.12)));
+                    float breath=0.38+0.62*pow(0.5+0.5*sin(uTime*1.55-v.y*3.4+warp),2.1);
+                    vec3 crimsonVein=vec3(0.72,0.045,0.125)*veinMask*veinCluster*breath*0.95;
+
+                    // 苍白幽青发光多眼斑点（躯干核心区错落闪烁 + 暗瞳扫视）
+                    vec2 eyeGrid=v*vec2(8.5,10.5);
+                    vec2 cell=floor(eyeGrid);
+                    vec2 fUv=fract(eyeGrid)-0.5;
+                    float cellRnd=eHash(cell+vec2(7.3,19.1));
+                    float coreZone=interior*smoothstep(0.16,0.30,v.y)*(1.-smoothstep(0.76,0.90,v.y))*smoothstep(0.14,0.28,v.x)*(1.-smoothstep(0.72,0.86,v.x));
+                    vec3 multiEyes=vec3(0.0);
+                    if(cellRnd>0.58 && coreZone>0.01){
+                        vec2 jitter=(vec2(eHash(cell+3.1),eHash(cell+9.7))-0.5)*0.42;
+                        vec2 p=fUv-jitter;
+                        float blink=smoothstep(-0.88,-0.55,sin(uTime*(0.9+cellRnd*1.1)+cellRnd*18.0));
+                        vec2 ep=vec2(p.x,p.y/max(0.18,blink));
+                        float rad=mix(0.13,0.23,fract(cellRnd*13.7));
+                        float d=length(ep);
+                        float socket=1.-smoothstep(rad*0.85,rad*1.55,d);
+                        float sclera=1.-smoothstep(rad*0.48,rad,d);
+                        vec2 gaze=vec2(sin(uTime*0.8+cellRnd*12.0),cos(uTime*0.65+cellRnd*9.0))*rad*0.22;
+                        float pupil=1.-smoothstep(rad*0.24,rad*0.42,length(ep-gaze));
+                        float eyePulse=0.72+0.28*sin(uTime*2.8+cellRnd*23.0);
+                        titanBody*=1.-socket*0.68*coreZone;
+                        vec3 paleCyan=vec3(0.56,0.98,0.88)*sclera*(1.-pupil*0.88)*eyePulse*coreZone;
+                        multiEyes+=paleCyan*0.95;
+                    }
+
+                    // 巨像深渊边光（暗血紫过渡至幽冷海青）
+                    vec3 titanRim=mix(vec3(0.36,0.04,0.20),vec3(0.12,0.46,0.44),v.y);
+                    lit=titanBody+crimsonVein+multiEyes+rim*titanRim*0.85+vec3(0.28,0.82,0.68)*eye*(0.72+0.28*sin(uTime*3.6));
+                }
+
                 lit+=flash.y*vec3(.10,.14,.26)*(.5+.5*sin(27.*uTime+v.y*25.));
                 gl_FragColor=vec4(mix(lit,vec3(.55,.68,.76),flash.x*.65),1.);
             }`});

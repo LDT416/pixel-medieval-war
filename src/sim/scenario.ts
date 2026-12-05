@@ -31,17 +31,17 @@ export function createSandboxPreset(kind:SandboxPresetKind='combined'):Placement
     if(kind==='eldritch_invasion'){
         const place=(faction:Faction, kind:Kind, variant:Variant|null, x:number,y:number)=>
             list.push({faction,kind,variant,x,y,facing:faction?Math.PI:0});
-        place(0,'line_infantry',null,.482,.455);
-        place(0,'line_infantry',null,.482,.545);
-        place(0,'guard_grenadier','silver_guard',.476,.505);
-        place(0,'field_cannon',null,.474,.481);
-        place(0,'field_cannon','howitzer',.429,.54);
-        place(0,'cuirassier',null,.470,.61);
-        place(1,'cuirassier','deep_one_pack',.528,.45);
-        place(1,'cuirassier','deep_one_pack',.530,.56);
-        place(1,'cuirassier','abyssal_tentacle',.511,.46);
-        place(1,'cuirassier','abyssal_tentacle',.512,.537);
-        place(1,'cuirassier','shoggoth_titan',.520,.501);
+        place(0,'line_infantry',null,.474,.455);
+        place(0,'line_infantry',null,.474,.545);
+        place(0,'guard_grenadier','silver_guard',.468,.505);
+        place(0,'field_cannon',null,.466,.481);
+        place(0,'field_cannon','howitzer',.421,.54);
+        place(0,'cuirassier',null,.462,.61);
+        place(1,'cuirassier','deep_one_pack',.548,.45);
+        place(1,'cuirassier','deep_one_pack',.550,.56);
+        place(1,'cuirassier','abyssal_tentacle',.525,.435);
+        place(1,'cuirassier','abyssal_tentacle',.526,.565);
+        place(1,'cuirassier','shoggoth_titan',.518,.501);
         return list;
     }
     if(kind==='line_duel'){

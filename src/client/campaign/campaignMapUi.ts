@@ -110,19 +110,24 @@ export function campaignMenuMarkup(conqueredCount: number, totalNodes: number, h
 }
 
 export function campaignChromeMarkup(chapter: ChapterData): string {
+  const shortTitle = chapter.title.includes('·')
+    ? chapter.title.split('·').pop()!.trim()
+    : chapter.title;
   return `
       <div class="campaign-topbar">
         <div class="campaign-chapter-plaque">
           <span class="plaque-fr">${chapter.titleFr}</span>
-          <strong>${chapter.title}</strong>
+          <strong class="plaque-title-full">${chapter.title}</strong>
+          <strong class="plaque-title-short">${shortTitle}</strong>
           <span class="plaque-progress" id="cm-progress-text">已克复 0 / ${chapter.nodes.length}</span>
           <span class="plaque-medals" id="cm-medal-text" title="已获战役勋章与激活的老兵军团增益">勋章 ★0 · 老兵 0/4</span>
+          <span class="plaque-medals-short" id="cm-medal-short" title="已获战役勋章">★0</span>
         </div>
         <div class="campaign-top-actions">
           <button type="button" class="chrome-slip-btn" id="cm-focus-ch1">比利时战区</button>
-          <button type="button" class="chrome-slip-btn" id="cm-view-eu">欧洲全图</button>
+          <button type="button" class="chrome-slip-btn" id="cm-view-eu"><span class="btn-full">欧洲全图</span><span class="btn-short">全图</span></button>
           <button type="button" class="chrome-slip-btn" id="cm-top-reset">重置战役</button>
-          <button type="button" class="chrome-slip-btn primary" id="cm-back-menu">统帅部菜单</button>
+          <button type="button" class="chrome-slip-btn primary" id="cm-back-menu"><span class="btn-full">统帅部菜单</span><span class="btn-short">菜单</span></button>
         </div>
       </div>
 
@@ -156,6 +161,11 @@ export function formatCampaignPlaqueMedals(progress: CampaignProgress): string {
     ? `金鹰 ${stats.goldEagles} · 勋章 ★${stats.totalStars}`
     : `勋章 ★${stats.totalStars}`;
   return `${medalPart} · 老兵 ${unlockedCount}/${bonuses.length}`;
+}
+
+export function formatCampaignPlaqueMedalsShort(progress: CampaignProgress): string {
+  const stats = getCampaignMedalStats(progress);
+  return `★${stats.totalStars}`;
 }
 
 export function campaignHoverMarkup(
@@ -200,12 +210,14 @@ export function liveTheaterChromeMarkup(): string {
     <div class="live-clock-bar" id="lt-clock-bar" hidden aria-label="实时大战略时钟与战线态势">
       <div class="lt-clock-readout">
         <span class="lt-clock-dot" id="lt-clock-dot" aria-hidden="true"></span>
-        <strong id="lt-clock-text">1815年6月15日 · 06:00</strong>
+        <strong class="lt-clock-full" id="lt-clock-text">1815年6月15日 · 06:00</strong>
+        <strong class="lt-clock-short" id="lt-clock-text-short">6/15 06:00</strong>
       </div>
       <div class="lt-front-ratio" title="比利时战区城镇实时归属比">
         <span class="lt-ratio-fr" id="lt-ratio-fr">法 2</span>
         <div class="lt-ratio-track"><i class="lt-ratio-fill" id="lt-ratio-fill" style="width:25%"></i></div>
         <span class="lt-ratio-co" id="lt-ratio-co">6 联</span>
+        <span class="lt-ratio-compact" id="lt-ratio-compact">法2:6联</span>
       </div>
       <div class="lt-speed-group" role="group" aria-label="时间流速控制（空格暂停/继续）">
         <button type="button" class="lt-speed-btn" data-lt-speed="0" title="暂停推演 (Space)">⏸</button>
@@ -213,7 +225,7 @@ export function liveTheaterChromeMarkup(): string {
         <button type="button" class="lt-speed-btn" data-lt-speed="2" title="2倍速推进">2×</button>
         <button type="button" class="lt-speed-btn" data-lt-speed="4" title="4倍速疾行">4×</button>
       </div>
-      <button type="button" class="lt-reset-btn" id="lt-reset-theater" title="重置实时比利时战区推演">重置战局</button>
+      <button type="button" class="lt-reset-btn" id="lt-reset-theater" title="重置实时比利时战区推演" aria-label="重置战局"><span class="btn-full">重置战局</span><span class="btn-short" aria-hidden="true">↺</span></button>
     </div>
 
     <div class="live-order-banner" id="lt-order-banner" hidden>
@@ -387,22 +399,117 @@ export function liveBattleModalMarkup(battle: LiveBattle, engine: LiveTheaterEng
   `;
 }
 
+export interface LiveOutcomeStats {
+  elapsedHours: number;
+  totalTowns: number;
+  battleCount: number;
+  remainingFrenchMen: number;
+  goldEagles: number;
+  totalStars: number;
+}
+
+function imperialOutcomeCrestSvg(isWin: boolean): string {
+  const medallionFill = isWin ? '#1E3F6B' : '#6F211D';
+  const brassMain = isWin ? '#C9A44C' : '#9E825E';
+  const brassDeep = isWin ? '#7A591F' : '#5B452F';
+  const brassLight = isWin ? '#F0D992' : '#CBB38E';
+  return `
+    <svg viewBox="0 0 148 78" aria-hidden="true" focusable="false">
+      <!-- 月桂枝左右环抱 -->
+      <g fill="none" stroke="${brassMain}" stroke-width="1.8" stroke-linecap="round">
+        <path d="M48 62 C28 56 16 42 18 22 C19 16 23 11 29 8"/>
+        <path d="M100 62 C120 56 132 42 130 22 C129 16 125 11 119 8"/>
+      </g>
+      <g fill="${brassMain}" stroke="${brassDeep}" stroke-width="0.65">
+        <ellipse cx="22" cy="48" rx="5.5" ry="2.4" transform="rotate(-34 22 48)"/>
+        <ellipse cx="17" cy="37" rx="5.6" ry="2.4" transform="rotate(-12 17 37)"/>
+        <ellipse cx="18" cy="25" rx="5.4" ry="2.3" transform="rotate(14 18 25)"/>
+        <ellipse cx="24" cy="14" rx="5.0" ry="2.2" transform="rotate(36 24 14)"/>
+        <ellipse cx="32" cy="54" rx="5.2" ry="2.3" transform="rotate(-52 32 54)"/>
+        <ellipse cx="126" cy="48" rx="5.5" ry="2.4" transform="rotate(34 126 48)"/>
+        <ellipse cx="131" cy="37" rx="5.6" ry="2.4" transform="rotate(12 131 37)"/>
+        <ellipse cx="130" cy="25" rx="5.4" ry="2.3" transform="rotate(-14 130 25)"/>
+        <ellipse cx="124" cy="14" rx="5.0" ry="2.2" transform="rotate(-36 124 14)"/>
+        <ellipse cx="116" cy="54" rx="5.2" ry="2.3" transform="rotate(52 116 54)"/>
+      </g>
+      <!-- 中央铜章底盘 -->
+      <circle cx="74" cy="36" r="25" fill="${medallionFill}" stroke="${brassMain}" stroke-width="2.2"/>
+      <circle cx="74" cy="36" r="21.5" fill="none" stroke="${brassLight}" stroke-width="0.7" stroke-dasharray="2 2" opacity="0.75"/>
+      <!-- 帝国皇冠微徽 -->
+      <path d="M66 11 L69 6 L74 9 L79 6 L82 11 Z" fill="${brassLight}" stroke="${brassDeep}" stroke-width="0.8"/>
+      <!-- 1815 法兰西帝国展翅金鹰 -->
+      <path d="M74 19 C71 19 69 21 69 24 L67 27 C61 23 54 22 49 25 C53 28 55 31 54 34 C59 33 63 34 66 36 L68 41 L64 47 L74 44 L84 47 L80 41 L82 36 C85 34 89 33 94 34 C93 31 95 28 99 25 C94 22 87 23 81 27 L79 24 C79 21 77 19 74 19 Z"
+        fill="${brassLight}" stroke="${brassDeep}" stroke-width="1"/>
+      <!-- 鹰爪下雷霆束棒 -->
+      <path d="M56 49 L92 49" stroke="${brassMain}" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M52 47 L57 49 L52 51 M96 47 L91 49 L96 51" fill="none" stroke="${brassLight}" stroke-width="1.2"/>
+      <!-- 下方 1815 勋带 -->
+      <path d="M46 61 L102 61 L97 72 L51 72 Z" fill="${medallionFill}" stroke="${brassMain}" stroke-width="1.4"/>
+      <text x="74" y="69.5" text-anchor="middle" fill="${brassLight}" font-size="8.5" font-weight="700" letter-spacing="2.4" font-family="serif">1815</text>
+    </svg>
+  `;
+}
+
 export function liveOutcomeBannerMarkup(
   outcome: TheaterOutcome,
   frTowns: number,
   coTowns: number,
   clockText: string,
+  stats?: LiveOutcomeStats,
 ): string {
   const isWin = outcome === 'france_victory';
+  const totalTowns = stats?.totalTowns ?? Math.max(frTowns + coTowns, 8);
+  const elapsedHours = Math.max(0, stats?.elapsedHours ?? 0);
+  const daysText = elapsedHours >= 24
+    ? `${(elapsedHours / 24).toFixed(1)} 天`
+    : `${Math.max(1, Math.round(elapsedHours))} 小时`;
+  const battleCount = stats?.battleCount ?? 0;
+  const remainingMen = Math.max(0, Math.round(stats?.remainingFrenchMen ?? 0));
+  const goldEagles = stats?.goldEagles ?? 0;
+  const totalStars = stats?.totalStars ?? 0;
+
   return `
     <div class="live-outcome-card ${isWin ? 'victory' : 'defeat'}">
-      <span class="lt-outcome-latin">${isWin ? 'VICTOIRE IMPÉRIALE · 1815' : 'DÉBÂCLE DE LA FRONTIÈRE · 1815'}</span>
+      <div class="lt-outcome-crest">${imperialOutcomeCrestSvg(isWin)}</div>
+      <span class="lt-outcome-latin">${isWin ? 'VICTOIRE IMPÉRIALE · CAMPAGNE DE BELGIQUE' : 'DÉBÂCLE DE LA FRONTIÈRE · 1815'}</span>
       <h2>${isWin ? '帝国雄鹰横扫比利时！' : '北方桥头堡全面失守'}</h2>
       <p class="lt-outcome-desc">
         ${isWin
           ? `截至 ${clockText}，法兰西帝国已掌控 ${frTowns} 处战略重镇（联军仅余 ${coTowns} 处），威灵顿与布吕歇尔联军全面崩溃，布鲁塞尔与低地大道已向帝国洞开！`
           : `截至 ${clockText}，英普联军已攻陷全部法军前线桥头堡，比利时战局暂告失利。重整旗鼓，再战百日王朝！`}
       </p>
+
+      <div class="lt-outcome-stats" aria-label="比利时战局战绩总览">
+        <div class="lt-outcome-stat">
+          <span>历时天数</span>
+          <strong>${daysText}</strong>
+        </div>
+        <div class="lt-outcome-stat">
+          <span>控制重镇</span>
+          <strong>${frTowns} / ${totalTowns}</strong>
+        </div>
+        <div class="lt-outcome-stat">
+          <span>累计激战</span>
+          <strong>${battleCount} 场</strong>
+        </div>
+        <div class="lt-outcome-stat">
+          <span>帝国剩余兵力</span>
+          <strong>${remainingMen.toLocaleString()} 人</strong>
+        </div>
+      </div>
+
+      <div class="lt-outcome-medals">
+        <span>已获帝国金鹰勋章：<strong>🦅 × ${goldEagles}</strong></span>
+        <span class="lt-medal-sep" aria-hidden="true">|</span>
+        <span>战役累计星数：<strong>★ ${totalStars}</strong></span>
+      </div>
+
+      <blockquote class="lt-outcome-epilogue">
+        ${isWin
+          ? '“一八一五年六月，帝国鹰旗再一次高悬于布鲁塞尔尖塔之上。自桑布尔河渡口至滑铁卢高地，大军团以疾风骤雨之势击碎反法同盟的铁壁——百日王朝的荣光，就此重燃于欧陆大地。”'
+          : '“桑布尔河畔的硝烟尚未散尽，联军的赤蓝战旗已逼近北方门户。然大军团的铁血威仪犹在，重整旗鼓、再砺十二磅铜炮，欧陆棋局仍待来日重定。”'}
+      </blockquote>
+
       <div class="lt-outcome-actions">
         <button type="button" class="lt-btn-auto" id="lt-outcome-continue">继续自由推演</button>
         <button type="button" class="lt-btn-command" id="lt-outcome-restart">重新开始 1815 战局</button>

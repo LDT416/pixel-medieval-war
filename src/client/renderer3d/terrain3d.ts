@@ -281,18 +281,20 @@ export function createTerrain(scene: T.Scene) {
     const time = { value: 0 };
     const sunDirUniform = { value: new T.Vector3(-0.87, 0.26, 0.42) };
     const eldritchUniform = { value: 0 };
+    const eclipseUniform = { value: 0 };
     const baseMapUniform = { value: fallbackBaseTex as T.Texture };
     const baseBlendUniform = { value: 0 };
     const mapSizeUniform = { value: new T.Vector2(WIDTH * SCALE, HEIGHT * SCALE) };
     const biomeUniform = { value: 0 };
 
-    mat.customProgramCacheKey = () => 'terrain-ab-hd2d-pixel-v2';
+    mat.customProgramCacheKey = () => 'terrain-ab-hd2d-pixel-v3';
     mat.onBeforeCompile = s => {
         s.uniforms.uWetness = wetness;
         s.uniforms.uSeed = seedPhase;
         s.uniforms.uTime = time;
         s.uniforms.uSunDir = sunDirUniform;
         s.uniforms.uEldritch = eldritchUniform;
+        s.uniforms.uEclipse = eclipseUniform;
         s.uniforms.uBaseMap = baseMapUniform;
         s.uniforms.uBaseBlend = baseBlendUniform;
         s.uniforms.uMapSize = mapSizeUniform;
@@ -312,7 +314,7 @@ export function createTerrain(scene: T.Scene) {
             );
         s.fragmentShader =
             'varying vec3 vTerrainWorld, vTerrainNormal;\n' +
-            'uniform float uWetness, uSeed, uTime, uEldritch, uBaseBlend, uBiome, uHasPxGround;\n' +
+            'uniform float uWetness, uSeed, uTime, uEldritch, uEclipse, uBaseBlend, uBiome, uHasPxGround;\n' +
             'uniform vec3 uSunDir;\n' +
             'uniform vec2 uMapSize;\n' +
             'uniform sampler2D uBaseMap, uPxMeadow, uPxWheat, uPxRock, uPxSnow;\n' +
@@ -516,7 +518,23 @@ export function createTerrain(scene: T.Scene) {
                      vec2 cloudUv = vTerrainWorld.xz * 0.0068 + vec2(uTime * 0.011, uTime * 0.006);
                      float cloudPatch = smoothNoise(cloudUv) * 0.65 + smoothNoise(cloudUv * 2.15 - vec2(uTime * 0.008, 0.0)) * 0.35;
                      float cloudShade = mix(0.84, 1.04, smoothstep(0.32, 0.72, cloudPatch));
-                     diffuseColor.rgb *= cloudShade;`,
+                     diffuseColor.rgb *= cloudShade;
+
+                     // 旧日日蚀 / 深渊瘴雾暗黑腐化大地调色：去饱和 65%+，染入冷青灰 × 幽暗枯紫与暗靛阴影
+                     if (uEclipse > 0.01) {
+                         float ecLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+                         vec3 ecDesat = mix(diffuseColor.rgb, vec3(ecLum), 0.68);
+                         float blightPatch = smoothNoise(vTerrainWorld.xz * 0.036 + vec2(uSeed * 0.25, 4.7));
+                         float blightDetail = smoothNoise(vTerrainWorld.xz * 0.11 - vec2(uSeed * 0.15, 2.1));
+                         vec3 coldSlateTint = vec3(0.54, 0.64, 0.72);
+                         vec3 witheredVioletTint = vec3(0.50, 0.38, 0.62);
+                         vec3 blightTint = mix(coldSlateTint, witheredVioletTint, smoothstep(0.28, 0.76, blightPatch * 0.72 + blightDetail * 0.28));
+                         vec3 corrupted = ecDesat * blightTint * 0.78;
+                         // 洼地与云影暗部渗透幽暗深靛紫边缘阴影
+                         float indigoShadow = clamp(smoothstep(2.4, -1.8, vTerrainWorld.y) * 0.55 + (1.0 - smoothstep(0.28, 0.72, cloudPatch)) * 0.45, 0.0, 1.0);
+                         corrupted = mix(corrupted, vec3(0.085, 0.075, 0.165) * max(0.45, ecLum * 1.45), indigoShadow * 0.42);
+                         diffuseColor.rgb = mix(diffuseColor.rgb, corrupted, uEclipse);
+                     }`,
                 )
                 .replace(
                     '#include <opaque_fragment>',
@@ -623,11 +641,12 @@ export function createTerrain(scene: T.Scene) {
         color: 0xffffff,
         side: T.FrontSide,
     });
-    tuftMat.customProgramCacheKey = () => 'hd2d-shell-fluffy-pixel-grass-v1';
+    tuftMat.customProgramCacheKey = () => 'hd2d-shell-fluffy-pixel-grass-v2';
     tuftMat.onBeforeCompile = s => {
         s.uniforms.uWind = time;
         s.uniforms.uSeed = seedPhase;
         s.uniforms.uBiome = biomeUniform;
+        s.uniforms.uEclipse = eclipseUniform;
         s.uniforms.uBaseMap = baseMapUniform;
         s.uniforms.uBaseBlend = baseBlendUniform;
         s.uniforms.uMapSize = mapSizeUniform;
@@ -669,7 +688,7 @@ export function createTerrain(scene: T.Scene) {
             );
 
         s.fragmentShader =
-            `uniform float uSeed, uBiome, uBaseBlend, uHasPxGround, uWind;
+            `uniform float uSeed, uBiome, uEclipse, uBaseBlend, uHasPxGround, uWind;
              uniform vec2 uMapSize;
              uniform sampler2D uBaseMap, uPxMeadow, uPxWheat, uPxRock, uPxSnow;
              varying float vShellT;
@@ -755,9 +774,9 @@ export function createTerrain(scene: T.Scene) {
                      float cloudG = sNoise(cloudUvG) * 0.65 + sNoise(cloudUvG * 2.15 - vec2(uWind * 0.008, 0.0)) * 0.35;
                      bladeCol *= mix(0.84, 1.04, smoothstep(0.32, 0.72, cloudG));
 
-                     // Subtle per-blade tonal sparkle + rare tiny wildflower blossom tips on green meadow
+                     // Subtle per-blade tonal sparkle + rare tiny wildflower blossom tips on green meadow (disabled under eclipse)
                      bladeCol *= mix(0.88, 1.12, sHash21(gCell + 7.1));
-                     if (uBiome < 1.5 && uBaseBlend < 0.5 && fieldBlend < 0.48 && vShellT > 0.76) {
+                     if (uEclipse < 0.05 && uBiome < 1.5 && uBaseBlend < 0.5 && fieldBlend < 0.48 && vShellT > 0.76) {
                          float flowerRoll = sHash21(gCell + 31.7);
                          if (flowerRoll > 0.992) {
                              bladeCol = vec3(0.92, 0.80, 0.30); // golden buttercup
@@ -767,12 +786,22 @@ export function createTerrain(scene: T.Scene) {
                              bladeCol = vec3(0.76, 0.24, 0.18); // flanders poppy
                          }
                      }
+                     // 旧日日蚀 / 深渊腐化 3D 草丛：去饱和 68%，根部暗靛枯紫、草尖冷青霜灰
+                     if (uEclipse > 0.01) {
+                         float gLum = dot(bladeCol, vec3(0.299, 0.587, 0.114));
+                         vec3 gDesat = mix(bladeCol, vec3(gLum), 0.68);
+                         float gBlight = sNoise(vShellWorld.xz * 0.036 + vec2(uSeed * 0.25, 4.7));
+                         vec3 rootIndigo = mix(vec3(0.30, 0.25, 0.46), vec3(0.24, 0.32, 0.42), gBlight);
+                         vec3 tipAsh = mix(vec3(0.48, 0.58, 0.66), vec3(0.52, 0.42, 0.64), gBlight);
+                         vec3 ecGrass = gDesat * mix(rootIndigo, tipAsh, vShellT) * 0.82;
+                         bladeCol = mix(bladeCol, ecGrass, uEclipse);
+                     }
                      diffuseColor = vec4(bladeCol, 1.0);`,
                 )
                 .replace(
                     '#include <lights_fragment_end>',
                     `#include <lights_fragment_end>
-                     reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.05, 0.06, 0.04);`,
+                     reflectedLight.indirectDiffuse += diffuseColor.rgb * mix(vec3(0.05, 0.06, 0.04), vec3(0.035, 0.042, 0.072), uEclipse);`,
                 );
     };
 
@@ -907,7 +936,16 @@ export function createTerrain(scene: T.Scene) {
         wetness.value = atmo.rainWetness;
         seedPhase.value = layout.seed;
         sunDirUniform.value.copy(atmo.sunDirection);
-        eldritchUniform.value = atmo.mode === 'eldritch_eclipse' ? 1.0 : 0.0;
+        const eclipseAmt =
+            atmo.eclipseFactor > 0
+                ? atmo.eclipseFactor
+                : atmo.mode === 'eldritch_eclipse'
+                  ? 1.0
+                  : atmo.mode === 'abyssal_fog'
+                    ? 0.78
+                    : 0.0;
+        eclipseUniform.value = eclipseAmt;
+        eldritchUniform.value = eclipseAmt;
         paths.updateAtmosphere();
 
         const ix = Math.floor((x + HALF_W) / chunk);

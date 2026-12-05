@@ -172,6 +172,8 @@ export interface AtmosphereState {
     bloomBoost: number;
     sanityDistortion: number;
     rainWetness: number;
+    /** 0..1: 异界日蚀/深渊腐化强度（eldritch_eclipse = 1, abyssal_fog = 0.78, 常规 1815 = 0） */
+    eclipseFactor: number;
 }
 
 const activeAtmosphere: AtmosphereState = {
@@ -187,6 +189,7 @@ const activeAtmosphere: AtmosphereState = {
     bloomBoost: 1,
     sanityDistortion: 0,
     rainWetness: 0,
+    eclipseFactor: 0,
 };
 
 export function getAtmosphereState(): Readonly<AtmosphereState> {
@@ -354,6 +357,12 @@ export class BattlefieldLight {
         activeAtmosphere.bloomBoost = preset.bloomBoost ?? 1;
         activeAtmosphere.sanityDistortion = preset.sanityDistortion ?? 0;
         activeAtmosphere.rainWetness = preset.rainWetness ?? 0;
+        activeAtmosphere.eclipseFactor =
+            this.activePreset === 'eldritch_eclipse'
+                ? 1.0
+                : this.activePreset === 'abyssal_fog'
+                  ? 0.78
+                  : 0.0;
     }
 
     flash(x: number, y: number, z: number, big: boolean) {

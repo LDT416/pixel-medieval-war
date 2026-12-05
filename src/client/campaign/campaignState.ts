@@ -45,6 +45,7 @@ export interface CampaignScenarioConfig {
   historicalEntry: boolean;
   playerSide: 0 | 1;
   seed: number;
+  sideShare?: [number, number];
 }
 
 export interface CampaignNode {
@@ -497,6 +498,7 @@ export function nodeToScenario(
     free: false,
     placements: [],
     orders: [],
+    sideShare: node.scenario.sideShare,
     commanderNames: node.liveCommanderNames
       ? (side === 1 ? [node.liveCommanderNames[1], node.liveCommanderNames[0]] : [node.liveCommanderNames[0], node.liveCommanderNames[1]])
       : (side === 1 ? [enemyCmd.name, playerCmd.name] : [playerCmd.name, enemyCmd.name]),

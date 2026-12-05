@@ -134,9 +134,10 @@ console.log('[R5-02 Sandbox Presets]',JSON.stringify(presetSummary));
     assert.ok(w.issue(0,{kind:'move',unitKind:'battalion',units:[bat0.id],x:7760,y:4000,facing:0,width:580}).ok);
     for(let t=0;t<690;t++)w.step();
 
-    // Verify aligned battalion companies without falling apart
+    // Verify unified battalion without falling apart
     const lineComps=bat0.companies.map(id=>w.companies[id]).filter(c=>c&&c.alive>0);
-    assert.ok(lineComps.length>=3,'multiple infantry companies in battalion');
+    assert.ok(lineComps.length>=1,'unified infantry main company in battalion');
+    assert.ok(lineComps.reduce((s,c)=>s+c.alive,0)>=80,'battalion has full infantry strength');
     let maxGap=0;
     for(let i=0;i<lineComps.length-1;i++){
         const a=lineComps[i],b=lineComps[i+1];
@@ -151,14 +152,14 @@ console.log('[R5-02 Sandbox Presets]',JSON.stringify(presetSummary));
     for(let t=0;t<420;t++)w.step();
     assert.ok(bat0.firstVolleyCount>=1,`player battalion auto-triggered initial volley (firstVolleyCount=${bat0.firstVolleyCount})`);
     const midVolleys=lineComps.reduce((n,c)=>n+c.volleys,0);
-    assert.ok(midVolleys>=4,`rolling rank/platoon fire increased company volleys (${midVolleys} >= 4)`);
+    assert.ok(midVolleys>=2,`rolling rank/platoon fire increased company volleys (${midVolleys} >= 2)`);
     assert.ok(w.issue(0,{kind:'fireMode',unitKind:'battalion',units:[bat0.id],fireMode:'volley'}).ok);
     // 全面战争长装弹（~10.3s ≈ 310 tick + 22 tick 瞄准）：打出第 2、第 3 轮全营齐射需约 780 tick
     for(let t=0;t<780;t++)w.step();
     const afterView=formationSnapshot(w,0).find(v=>v.unitKind==='battalion'&&v.id===bat0.id);
     const totalVolleys=lineComps.reduce((n,c)=>n+c.volleys,0);
     assert.ok(bat0.firstVolleyCount>=3,`player battalion firstVolleyCount=${bat0.firstVolleyCount} >= 3`);
-    assert.ok(totalVolleys>=8,`player battalion total company volleys=${totalVolleys} >= 8`);
+    assert.ok(totalVolleys>=4,`player battalion total company volleys=${totalVolleys} >= 4`);
     assert.ok(afterView.ammo<beforeAmmo,`player infantry ammo decremented (${beforeAmmo} -> ${afterView.ammo})`);
     assert.match(afterView.ammoDisplay,/^\d+ 轮$/,'updated infantry ammoDisplay keeps format');
     assert.equal(w.commandLog.filter(c=>c.source==='ai'&&c.faction===0).length,0,'0 AI commands for player faction');

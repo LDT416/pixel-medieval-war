@@ -717,6 +717,11 @@
   pointer-events: none;
 }
 
+.campaign-chrome-layer:has(.live-battle-modal-backdrop:not([hidden])),
+.campaign-chrome-layer:has(.live-outcome-backdrop:not([hidden])) {
+  z-index: 220;
+}
+
 .campaign-topbar {
   position: absolute;
   top: 24px;
@@ -778,6 +783,14 @@
   padding-left: 10px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.plaque-title-short,
+.plaque-medals-short,
+.btn-short,
+.lt-clock-short,
+.lt-ratio-compact {
+  display: none;
 }
 
 .campaign-top-actions {
@@ -1493,7 +1506,12 @@
     gap: 8px;
   }
   .leg-hint {
-    display: none;
+    border-left: 1px solid rgba(107, 86, 64, 0.4);
+    padding-left: 8px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .campaign-dossier {
     top: 8px;
@@ -1886,14 +1904,21 @@
 .mode-3d .menu-slip.eldritch { background-color: #292327; }
 .mode-3d .campaign-menu-layer .slip-body small { font-family: var(--font-text); }
 @media (max-width: 900px), (max-height: 460px) {
-  .campaign-screen .campaign-map-switch { right: 11px; top: 9px; }
+  .campaign-screen .campaign-map-switch { right: 11px; top: 9px; padding: 4px 8px; font-size: 11px; }
   .campaign-screen:has(.campaign-map-switch) .campaign-top-actions { margin-right: 108px; }
   .mode-3d .empire-menu-stack { width: min(275px, 51vw); }
   .mode-3d .terrain-node .node-label { padding: 2px 4px; }
 }
+@media (max-width: 760px), (max-height: 460px) {
+  /* 移动端进入大战略沙盘后隐藏右上角独立漂浮 2D/3D 切换钮，彻底避免压死勋章或顶栏操作钮（回主菜单仍可切换） */
+  .campaign-screen:not(.menu-overlay-active) .campaign-map-switch {
+    display: none !important;
+  }
+  .campaign-screen:not(.menu-overlay-active):has(.campaign-map-switch) .campaign-top-actions {
+    margin-right: 0;
+  }
+}
 @media (max-width: 650px) {
-  .campaign-screen:has(.campaign-map-switch) .campaign-topbar { flex-direction: column; align-items: flex-start; }
-  .campaign-screen:has(.campaign-map-switch) .campaign-top-actions { margin-right: 0; }
   .campaign-screen:has(.campaign-map-switch) .campaign-dossier { top: 49px; }
   .mode-3d .empire-menu-stack { width: min(270px, 70vw); }
   .mode-3d .campaign-menu-layer { padding-top: 52px; }
@@ -1915,6 +1940,62 @@
 
 .live-theater-overlay [hidden] {
   display: none;
+}
+
+/* 复古暗金黄铜指向引线层（当气泡或军团牌因防重叠偏移 > 16px 时自动连回 3D 棋子坐标） */
+.live-leader-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.live-leader-layer line {
+  stroke-linecap: round;
+}
+
+.live-leader-layer .lt-leader-shadow {
+  stroke: rgba(24, 16, 10, 0.56);
+  stroke-width: 2.5px;
+}
+
+.live-leader-layer .lt-leader-army {
+  stroke: #c6a056;
+  stroke-width: 1.15px;
+  stroke-opacity: 0.88;
+}
+
+.live-leader-layer .lt-leader-player {
+  stroke: #ecd07c;
+  stroke-width: 1.4px;
+  stroke-opacity: 0.96;
+}
+
+.live-leader-layer .lt-leader-battle {
+  stroke: #e89b52;
+  stroke-width: 1.45px;
+  stroke-dasharray: 3.5 2.5;
+  stroke-opacity: 0.96;
+}
+
+.live-leader-layer .lt-leader-dot {
+  stroke: rgba(28, 19, 12, 0.9);
+  stroke-width: 1px;
+}
+
+.live-leader-layer .lt-leader-dot.lt-leader-army {
+  fill: #d4b064;
+}
+
+.live-leader-layer .lt-leader-dot.lt-leader-player {
+  fill: #f5dc8c;
+}
+
+.live-leader-layer .lt-leader-dot.lt-leader-battle {
+  fill: #f09c4d;
 }
 
 /* 城镇标签内的快捷卷宗按钮 */
@@ -2525,22 +2606,26 @@
   color: var(--ink-faded);
 }
 
-/* ── 《前线实时战局介入令》弹窗 ── */
+/* ── 《前线实时战局介入令》与战区决战结局遮罩（稳压地图切换钮及全部顶栏控件） ── */
 .live-battle-modal-backdrop,
-.live-outcome-backdrop {
+#lt-battle-modal,
+.live-outcome-backdrop,
+#lt-outcome-banner {
   position: fixed;
   inset: 0;
-  z-index: 28;
+  z-index: 220;
   pointer-events: auto;
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(22, 16, 12, 0.62);
-  backdrop-filter: blur(2px);
+  background: rgba(18, 13, 10, 0.72);
+  backdrop-filter: blur(3px);
 }
 
 .live-battle-modal-backdrop[hidden],
-.live-outcome-backdrop[hidden] {
+#lt-battle-modal[hidden],
+.live-outcome-backdrop[hidden],
+#lt-outcome-banner[hidden] {
   display: none;
 }
 
@@ -2770,69 +2855,214 @@
   background: #84221D;
 }
 
-/* ── 战区胜负结局弹窗 ── */
+/* ── 战区胜负史诗结局弹窗 ── */
 .live-outcome-card {
-  width: min(500px, calc(100vw - 32px));
-  padding: 24px 26px;
+  width: min(560px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  padding: 22px 26px 22px;
   background: var(--paper);
+  background-image: url('./campaign/art/paper_laid_tile.webp');
+  background-size: 360px 360px;
   border: 2px solid var(--ink);
   box-shadow:
-    0 22px 58px rgba(10, 6, 4, 0.72),
+    0 24px 64px rgba(10, 6, 4, 0.78),
     inset 0 0 0 4px var(--paper),
-    inset 0 0 0 5px var(--empire-brass);
+    inset 0 0 0 5.5px var(--empire-brass);
   text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
 }
 
-.live-outcome-card.victory { border-top: 5px solid #265486; }
-.live-outcome-card.defeat { border-top: 5px solid #8E201B; }
+.live-outcome-card.victory { border-top: 6px solid #265486; }
+.live-outcome-card.defeat { border-top: 6px solid #8E201B; }
+
+.lt-outcome-crest {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 148px;
+  height: 78px;
+  margin-bottom: -2px;
+  filter: drop-shadow(0 3px 6px rgba(32, 21, 12, 0.28));
+}
+
+.lt-outcome-crest svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
 
 .lt-outcome-latin {
   font-family: var(--font-latin-display);
   font-size: 11px;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.24em;
   color: var(--ink-faded);
 }
 
 .live-outcome-card h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 27px;
+  line-height: 1.22;
   color: var(--ink);
+  letter-spacing: 0.04em;
+}
+
+.live-outcome-card.victory h2 {
+  color: #1F3B5C;
+}
+
+.live-outcome-card.defeat h2 {
+  color: #7A1E1A;
 }
 
 .lt-outcome-desc {
   margin: 0;
   font-family: var(--font-text);
-  font-size: 15px;
-  line-height: 1.65;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+  max-width: 480px;
+}
+
+.lt-outcome-stats {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 4px 0 2px;
+}
+
+.lt-outcome-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 9px 6px 8px;
+  background: rgba(217, 201, 166, 0.48);
+  border: 1px solid rgba(139, 112, 70, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(239, 228, 204, 0.72);
+}
+
+.lt-outcome-stat span {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--ink-faded);
+}
+
+.lt-outcome-stat strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1.15;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-outcome-medals {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 7px 12px;
+  background: rgba(185, 154, 96, 0.18);
+  border-top: 1px solid rgba(139, 112, 70, 0.55);
+  border-bottom: 1px solid rgba(139, 112, 70, 0.55);
+  font-size: 12.5px;
   color: var(--ink);
 }
 
+.lt-outcome-medals strong {
+  font-family: var(--font-display);
+  color: #7D5817;
+  letter-spacing: 0.04em;
+}
+
+.lt-outcome-medals .lt-medal-sep {
+  opacity: 0.45;
+}
+
+.lt-outcome-epilogue {
+  width: 100%;
+  margin: 2px 0 4px;
+  padding: 9px 14px;
+  border-left: 3px solid var(--empire-brass);
+  background: rgba(59, 42, 30, 0.05);
+  text-align: left;
+  font-family: var(--font-text);
+  font-size: 13px;
+  line-height: 1.6;
+  font-style: italic;
+  color: var(--ink-faded);
+}
+
 .lt-outcome-actions {
+  width: 100%;
   display: flex;
   gap: 10px;
-  margin-top: 6px;
+  margin-top: 4px;
+}
+
+.lt-outcome-actions button {
+  flex: 1 1 0;
+}
+
+@media (max-width: 600px) {
+  .live-outcome-card {
+    padding: 16px 16px 18px;
+    gap: 8px;
+  }
+  .lt-outcome-crest {
+    width: 122px;
+    height: 64px;
+  }
+  .live-outcome-card h2 {
+    font-size: 21px;
+  }
+  .lt-outcome-stats {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .lt-outcome-stat strong {
+    font-size: 15px;
+  }
+  .lt-outcome-actions {
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
 }
 
 @media (max-width: 900px), (max-height: 480px) {
-  .live-clock-bar {
-    top: max(46px, calc(env(safe-area-inset-top) + 42px));
-    max-width: calc(100vw - 14px);
-    gap: 5px;
-    padding: 4px 7px;
+  .campaign-topbar {
+    top: max(6px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 6px;
     flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
   }
-  .live-clock-bar::-webkit-scrollbar { display: none; }
+  .campaign-chapter-plaque {
+    padding: 4px 9px;
+    gap: 7px;
+    min-width: 0;
+  }
+  .live-clock-bar {
+    top: calc(max(6px, env(safe-area-inset-top)) + 40px);
+    max-width: calc(100vw - 16px);
+    gap: 6px;
+    padding: 4px 8px;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
   .lt-clock-readout { font-size: 11.5px; white-space: nowrap; }
-  .lt-ratio-track { width: 38px; }
-  .live-clock-bar button { min-height: 28px; padding: 2px 6px; font-size: 11px; }
+  .lt-ratio-track { width: 36px; }
+  .live-clock-bar button { min-height: 24px; padding: 0 6px; font-size: 11px; }
   .live-order-banner {
-    top: max(84px, calc(env(safe-area-inset-top) + 80px));
+    top: calc(max(6px, env(safe-area-inset-top)) + 76px);
     max-width: calc(100vw - 20px);
     font-size: 11px;
     padding: 3px 8px;
@@ -2843,7 +3073,7 @@
   .live-telegraph-panel {
     left: max(8px, env(safe-area-inset-left));
     bottom: max(40px, calc(env(safe-area-inset-bottom) + 34px));
-    width: min(260px, calc(100vw - 110px));
+    width: min(250px, calc(100vw - 110px));
   }
   .lt-telegraph-body {
     max-height: 118px;
@@ -2877,34 +3107,313 @@
   }
 }
 
-@media (max-width: 600px) {
+/* ── 手机竖屏 <= 640px：清爽 2 层顶栏不重叠布局（0 越界、0 截断、0 遮挡） ── */
+@media (max-width: 640px) {
   .campaign-topbar {
-    padding: max(6px, env(safe-area-inset-top)) 8px 4px;
+    top: max(6px, env(safe-area-inset-top));
+    left: 6px;
+    right: 6px;
+    height: 40px;
+    padding: 0;
+    flex-direction: row !important;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
     gap: 6px;
   }
   .campaign-chapter-plaque {
-    padding: 4px 8px;
+    height: 36px;
+    padding: 0 9px;
+    gap: 7px;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
   }
-  .campaign-chapter-plaque strong {
-    font-size: 13px;
-  }
-  .campaign-chapter-plaque .plaque-fr {
+  .plaque-fr,
+  .plaque-progress,
+  .plaque-title-full,
+  .plaque-medals {
     display: none;
   }
-  .campaign-top-actions {
-    gap: 4px;
+  .plaque-title-short {
+    display: inline;
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .chrome-slip-btn {
-    padding: 4px 7px;
+  .plaque-medals-short {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 700;
+    color: #7D5923;
+    border-left: 1px solid rgba(107, 86, 64, 0.45);
+    padding-left: 7px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .campaign-top-actions {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-right: 0 !important;
+  }
+  #cm-focus-ch1,
+  #cm-top-reset {
+    display: none;
+  }
+  .campaign-top-actions .btn-full {
+    display: none;
+  }
+  .campaign-top-actions .btn-short {
+    display: inline;
+  }
+  .campaign-top-actions .chrome-slip-btn {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+    line-height: 30px;
+    white-space: nowrap;
+  }
+
+  /* 第 2 行：满宽单行紧凑时钟与流速栏（390px 内 100% 完整展示，绝不裁切 4× 或重置钮） */
+  .live-clock-bar {
+    top: calc(max(6px, env(safe-area-inset-top)) + 44px);
+    left: 6px;
+    right: 6px;
+    transform: none;
+    width: auto;
+    max-width: none;
+    height: 36px;
+    padding: 0 7px;
+    gap: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+  .lt-clock-readout {
+    gap: 4px;
+    font-size: 11.5px;
+    flex-shrink: 0;
+  }
+  .lt-clock-dot {
+    width: 6px;
+    height: 6px;
+  }
+  .lt-clock-full {
+    display: none;
+  }
+  .lt-clock-short {
+    display: inline;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+  }
+  .lt-front-ratio {
+    padding-left: 5px;
+    gap: 0;
+    flex-shrink: 0;
+  }
+  .lt-ratio-fr,
+  .lt-ratio-track,
+  .lt-ratio-co {
+    display: none;
+  }
+  .lt-ratio-compact {
+    display: inline;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .lt-speed-group {
+    flex-shrink: 0;
+  }
+  .lt-speed-btn {
+    min-width: 27px;
+    height: 24px;
+    padding: 0 4px;
     font-size: 11px;
   }
-  .live-clock-bar {
-    top: max(54px, calc(env(safe-area-inset-top) + 48px));
+  .lt-reset-btn {
+    flex-shrink: 0;
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    display: inline-grid;
+    place-items: center;
+    font-size: 13px;
+    line-height: 1;
   }
+  .lt-reset-btn .btn-full {
+    display: none;
+  }
+  .lt-reset-btn .btn-short {
+    display: inline;
+  }
+
+  /* 第 3 层：极精简 1 行玩家调兵提示条 */
   .live-order-banner {
-    top: max(92px, calc(env(safe-area-inset-top) + 86px));
+    top: calc(max(6px, env(safe-area-inset-top)) + 84px);
+    left: 6px;
+    right: 6px;
+    transform: none;
+    width: auto;
+    max-width: none;
+    height: 22px;
+    padding: 0 7px;
+    gap: 5px;
+    font-size: 10.5px;
+    opacity: 0.9;
   }
+  .lt-order-emblem {
+    font-size: 11px;
+  }
+  #lt-focus-player {
+    display: none;
+  }
+  .lt-order-subbtn {
+    padding: 1px 6px;
+    font-size: 10px;
+    line-height: 1.3;
+  }
+
+  /* 竖屏紧凑军团牌与激战气泡：防止密集区堆叠 */
+  .live-army-tag {
+    padding: 2px 5px 2px 4px;
+    gap: 3px;
+    border-left-width: 3px;
+  }
+  .lt-army-crest {
+    font-size: 10px;
+  }
+  .lt-army-info {
+    min-width: 50px;
+    gap: 1px;
+  }
+  .lt-army-top {
+    gap: 4px;
+  }
+  .lt-army-top b {
+    font-size: 10px;
+  }
+  .lt-army-top em {
+    font-size: 9.5px;
+  }
+  .lt-army-bar {
+    height: 3px;
+  }
+  .lt-army-state {
+    display: none;
+  }
+  .live-battle-bubble {
+    padding: 3px 7px 3px 4px;
+    gap: 5px;
+  }
+  .lt-bubble-ring {
+    width: 24px;
+    height: 24px;
+  }
+  .lt-bubble-core {
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+  }
+  .lt-bubble-men {
+    font-size: 10.5px;
+  }
+  .lt-bubble-cta {
+    font-size: 9.5px;
+  }
+  .mode-3d .terrain-node .node-label {
+    padding: 2px 5px;
+    gap: 4px;
+  }
+  .mode-3d .terrain-node .node-label b {
+    font-size: 11px;
+  }
+  .mode-3d .terrain-node .node-label small {
+    display: none;
+  }
+  .node-dossier-pin {
+    width: 15px;
+    height: 15px;
+    font-size: 9px;
+  }
+}
+
+@media (max-width: 600px) {
+  /* 竖屏原生双指缩放旋转，隐藏右侧 +/-/北 控件避免压住利尼/那慕尔城名 */
+  .campaign-zoom-controls {
+    display: none;
+  }
+  /* 底部图例固定在最底安全区，单行清爽展示真触屏提示 */
+  .campaign-legend {
+    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, env(safe-area-inset-right));
+    bottom: max(6px, env(safe-area-inset-bottom));
+    max-width: none;
+    padding: 3px 7px;
+    gap: 6px;
+    font-size: 10px;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+  .campaign-legend > span:nth-child(3) {
+    display: none;
+  }
+  .campaign-legend .leg-dot {
+    width: 8px;
+    height: 8px;
+  }
+  .campaign-legend .leg-hint {
+    display: inline-flex;
+    padding-left: 6px;
+    font-size: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+  /* 左下电报默认收起并严格位于底栏图例上方，绝不压住图例 */
   .live-telegraph-panel {
-    width: min(230px, calc(100vw - 96px));
+    left: max(6px, env(safe-area-inset-left));
+    bottom: max(38px, calc(env(safe-area-inset-bottom) + 34px));
+    width: min(240px, calc(100vw - 66px));
+    max-width: calc(100vw - 66px);
+  }
+  .live-telegraph-panel.collapsed {
+    width: auto;
+  }
+  .lt-telegraph-head {
+    padding: 4px 8px;
+    gap: 8px;
+  }
+  .lt-telegraph-title strong {
+    font-size: 11.5px;
+  }
+  .lt-telegraph-toggle {
+    padding: 1px 6px;
+    font-size: 10.5px;
+  }
+  /* 右下小罗盘收至图例上方右侧，不与电报及底部图例冲突 */
+  .campaign-bottom-right {
+    right: max(6px, env(safe-area-inset-right));
+    bottom: max(38px, calc(env(safe-area-inset-bottom) + 34px));
+    gap: 0;
+  }
+  .campaign-compass {
+    width: 38px;
+    height: 38px;
+  }
+  .campaign-scale-bar {
+    display: none;
   }
 }

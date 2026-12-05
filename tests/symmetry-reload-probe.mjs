@@ -331,7 +331,7 @@ function measureReload(kind, variant = null) {
                 trackedLoadFrames.set(u.id, { firedAt: u.firedAt, loadedAt: u.loadedAt, frames: [] });
             }
             const tr = trackedLoadFrames.get(u.id);
-            if (tr && w.tick >= tr.firedAt + 8 && w.tick < tr.loadedAt) {
+            if (tr && w.tick >= tr.firedAt + 10 && w.tick < tr.loadedAt) {
                 loadTicksTotal++;
                 const dm = desiredMotion(u, shooter, w.tick);
                 const rm = motionFor(u, shooter, w.tick, atlas);

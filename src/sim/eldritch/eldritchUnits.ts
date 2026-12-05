@@ -13,6 +13,7 @@ for (const key of eldritchKeys) {
 }
 export const acidWave = catalog.experimentalWindows.weapons.find(w => w.id === 'shoggoth_acid_wave') as CatalogWeaponSpec;
 export const lanternRadius = 260;
+export const lanternWardRadius = 440;
 export function getEldritchUnitSpec(variant:Variant|null) { return variant ? units.get(variant) : undefined; }
 export function isEldritchCompany(c:Pick<Company,'variant'>) {
     return getEldritchUnitSpec(c.variant)?.psychologyModel === 'hive_mind';
@@ -24,7 +25,9 @@ export function applyDamageChannelMultiplier(c:Company, baseDamage:number, chann
 }
 export function prepareEldritchCompany(c:Company) {
     const spec = getEldritchUnitSpec(c.variant);
-    c.sanityProfile = spec?.sanity ?? {maxSanity:c.kind==='guard_grenadier'?130:100,
+    c.sanityProfile = spec?.sanity
+        ? (c.variant === 'silver_guard' ? {...spec.sanity, horrorResist: Math.max(spec.sanity.horrorResist, 0.62)} : {...spec.sanity})
+        : {maxSanity:c.kind==='guard_grenadier'?130:100,
         horrorResist:c.kind==='guard_grenadier'?.25:0,sanityLinkedToMorale:true};
     if (!isEldritchCompany(c)) c.sanity = c.maxSanity = c.sanityProfile.maxSanity;
     if (!spec) return;

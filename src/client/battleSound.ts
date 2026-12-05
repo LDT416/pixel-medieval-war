@@ -347,9 +347,12 @@ export class BattleSound {
         button.id = 'battle-sound';
         button.className = 'labeled';
         const refresh = () => {
-            button.textContent = this.audio.muted ? '声音 · 关' : '声音 · 开';
+            button.innerHTML = this.audio.muted
+                ? '<span class="snd-full">声音 · 关</span><span class="snd-short" aria-hidden="true">🔇</span>'
+                : '<span class="snd-full">声音 · 开</span><span class="snd-short" aria-hidden="true">🔊</span>';
             button.setAttribute('aria-label', this.audio.muted ? '打开战场声音' : '静音');
             button.setAttribute('aria-pressed', String(!this.audio.muted));
+            button.title = this.audio.muted ? '打开战场声音' : '静音';
         };
         window.addEventListener('1815-preferences', () => {
             this.audio.setMuted(this.audio.muted);

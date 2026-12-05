@@ -36,7 +36,7 @@ export class Crowd {
     private scenery:Obstacle[][]=[];
     private nearby:Soldier[]=[];
     private blockers:Soldier[]=[];
-    private bodyVersion:number[]=[];private solvedAt:number[]=[];private witnessMask:number[]=[];
+    private bodyVersion=new Int32Array(0);private solvedAt=new Int32Array(0);private witnessMask=new Uint8Array(0);
     private rejected=0;
     private nearX=0;private nearY=0;private nearPad=0;
     private bins:Soldier[][]=[];
@@ -44,16 +44,32 @@ export class Crowd {
     private diagnostics:Soldier[][]=[];
     private columns=1;
     private layout!:Layout;
-    private slide:number[]=[];
+    private slide=new Int8Array(0);
     private detours:{side:number;tick:number;dx:number;dy:number}[]=[];
-    private lastX:number[]=[];private lastY:number[]=[];
+    private lastX=new Float64Array(0);private lastY=new Float64Array(0);
     // A stationary solver result remains valid until a body in its neighbourhood changes.
     private changed:Float64Array=new Float64Array();
     private clock=0;
-    private fixedAt:number[]=[];private fixedGoalX:number[]=[];private fixedGoalY:number[]=[];
-    private fixedLimit:number[]=[];private bodyHeadingX:number[]=[];private bodyHeadingY:number[]=[];
-    private occupiedByUnit:boolean[]=[];
-    private restCheckedAt:number[]=[];
+    private fixedAt=new Float64Array(0);private fixedGoalX=new Float64Array(0);private fixedGoalY=new Float64Array(0);
+    private fixedLimit=new Float64Array(0);private bodyHeadingX=new Float64Array(0);private bodyHeadingY=new Float64Array(0);
+    private occupiedByUnit=new Uint8Array(0);
+    private restCheckedAt=new Float64Array(0);
+    private ensureUnits(n:number){
+        if(n<=this.lastX.length)return;
+        const cap=Math.max(n+128,this.lastX.length*2);
+        const growF64=(a:Float64Array,fill=0)=>{const b=new Float64Array(cap);if(fill)b.fill(fill);b.set(a);return b;};
+        const growI32=(a:Int32Array)=>{const b=new Int32Array(cap);b.set(a);return b;};
+        const growU8=(a:Uint8Array)=>{const b=new Uint8Array(cap);b.set(a);return b;};
+        const growI8=(a:Int8Array)=>{const b=new Int8Array(cap);b.set(a);return b;};
+        this.lastX=growF64(this.lastX);this.lastY=growF64(this.lastY);
+        this.fixedAt=growF64(this.fixedAt,-1);this.fixedGoalX=growF64(this.fixedGoalX,NaN);this.fixedGoalY=growF64(this.fixedGoalY,NaN);
+        this.fixedLimit=growF64(this.fixedLimit,-1);this.bodyHeadingX=growF64(this.bodyHeadingX,NaN);this.bodyHeadingY=growF64(this.bodyHeadingY,NaN);
+        this.restCheckedAt=growF64(this.restCheckedAt,-1);
+        this.bodyVersion=growI32(this.bodyVersion);this.solvedAt=growI32(this.solvedAt);
+        this.witnessMask=growU8(this.witnessMask);this.occupiedByUnit=growU8(this.occupiedByUnit);
+        this.slide=growI8(this.slide);
+        if(this.blockers.length<cap*6)this.blockers.length=cap*6;
+    }
     private nearWall:Uint8Array=new Uint8Array();
     private hasImpassable=false;
     private hasLandmarksOrWalls=false;
@@ -70,12 +86,12 @@ export class Crowd {
         this.nearWall=new Uint8Array(this.changed.length);this.clock=0;
         this.hasImpassable=false;this.hasLandmarksOrWalls=false;
         this.hasVisual=visual.length>0;
-        this.fixedAt=[];this.fixedGoalX=[];this.fixedGoalY=[];this.fixedLimit=[];this.blockers=[];
-        this.bodyVersion=[];this.solvedAt=[];this.witnessMask=[];
-        this.bodyHeadingX=[];this.bodyHeadingY=[];this.occupiedByUnit=[];this.restCheckedAt=[];
-        this.slide=[];this.bins=new Array(this.changed.length);this.diagnostics=new Array(this.changed.length);
+        this.fixedAt=new Float64Array(0);this.fixedGoalX=new Float64Array(0);this.fixedGoalY=new Float64Array(0);this.fixedLimit=new Float64Array(0);this.blockers=[];
+        this.bodyVersion=new Int32Array(0);this.solvedAt=new Int32Array(0);this.witnessMask=new Uint8Array(0);
+        this.bodyHeadingX=new Float64Array(0);this.bodyHeadingY=new Float64Array(0);this.occupiedByUnit=new Uint8Array(0);this.restCheckedAt=new Float64Array(0);
+        this.slide=new Int8Array(0);this.bins=new Array(this.changed.length);this.diagnostics=new Array(this.changed.length);
         this.detours=[];
-        this.occupied=[];this.lastX=[];this.lastY=[];this.scenery=new Array(this.changed.length);this.nearby.length=0;
+        this.occupied=[];this.lastX=new Float64Array(0);this.lastY=new Float64Array(0);this.scenery=new Array(this.changed.length);this.nearby.length=0;
         const maxCells=this.changed.length;
         const add=(o:Obstacle)=>{
             const cos=Math.abs(o.cos??1),sin=Math.abs(o.sin??0);
@@ -328,14 +344,17 @@ export class Crowd {
         if(Math.abs(x-this.nearX)>this.nearPad || Math.abs(y-this.nearY)>this.nearPad)
             return this.clearance(w,u,x,y);
         let best=1;
-        for(const v of this.nearby){
-            const gap=personalGap(u,v);
-            const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],limit=u.body.a+v.body.a+gap,d2=dx*dx+dy*dy;
+        const near=this.nearby, lx=this.lastX, ly=this.lastY, ua=u.body.a, uCircle=ua===u.body.b, uCuir=u.kind==='cuirassier';
+        for(let i=0,len=near.length;i<len;i++){
+            const v=near[i];
+            const gap=uCuir && v.kind==='cuirassier'?HORSE_GAP:0;
+            const dx=x-lx[v.id],dy=y-ly[v.id],limit=ua+v.body.a+gap,d2=dx*dx+dy*dy;
             if(d2>=limit*limit)continue;
             const d=Math.sqrt(d2);
-            if(u.body.a===u.body.b && v.body.a===v.body.b){best=Math.min(best,d-limit);continue;}
+            if(uCircle && v.body.a===v.body.b){const c=d-limit;if(c<best)best=c;continue;}
             const nx=d?dx/d:1,ny=d?dy/d:0;
-            best=Math.min(best,d-extent(u,w.companies[u.company],nx,ny)-extent(v,w.companies[v.company],nx,ny)-gap);
+            const c=d-extent(u,w.companies[u.company],nx,ny)-extent(v,w.companies[v.company],nx,ny)-gap;
+            if(c<best)best=c;
         }
         return best;
     }
@@ -344,11 +363,11 @@ export class Crowd {
         const key=u.id*6+attempt,v=this.blockers[key];
         this.rejected|=1<<attempt;
         if(v && v.hp>0){
-            const gap=personalGap(u,v);
+            const gap=u.kind==='cuirassier' && v.kind==='cuirassier'?HORSE_GAP:0;
             const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],d2=dx*dx+dy*dy,limit=u.body.a+v.body.a+gap;
             if(d2<limit*limit){
-                const d=Math.sqrt(d2);
                 if(u.body.a===u.body.b && v.body.a===v.body.b)return true;
+                const d=Math.sqrt(d2);
                 const nx=d?dx/d:1,ny=d?dy/d:0;
                 if(d<extent(u,w.companies[u.company],nx,ny)+extent(v,w.companies[v.company],nx,ny)+gap)return true;
             }
@@ -367,26 +386,39 @@ export class Crowd {
         return true;
     }
     private clearance(w:SimWorld,u:Soldier,x:number,y:number,blockedOnly=false,cacheKey=-1){
-        const ua=u.body.a,ub=u.body.b,radius=ua+shapes.gun.a;
+        const ua=u.body.a,uCircle=ua===u.body.b,radius=ua+shapes.gun.a;
+        const uCuir=u.kind==='cuirassier';
+        const lx=this.lastX,ly=this.lastY,bins=this.bins,colsN=this.columns;
         let clearance=1;
-        const rows=Math.floor((y+radius)/CELL),cols=Math.floor((x+radius)/CELL);
-        for(let j=Math.floor((y-radius)/CELL);j<=rows;j++)for(let i=Math.floor((x-radius)/CELL);i<=cols;i++){
-            const bin=this.bins[j*this.columns+i+ENTRY_COLUMNS];if(!bin)continue;
-            for(const v of bin){
-                if(v===u)continue;
-                const gap=personalGap(u,v);
-                const dx=x-this.lastX[v.id],dy=y-this.lastY[v.id],limit=ua+v.body.a+gap,d2=dx*dx+dy*dy;
-                if(d2>=limit*limit)continue;
-                const d=Math.sqrt(d2);
-                if(ua===ub && v.body.a===v.body.b){
-                    clearance=Math.min(clearance,d-limit);
-                }else{
-                    const nx=d?dx/d:1,ny=d?dy/d:0;
-                    clearance=Math.min(clearance,d-extent(u,w.companies[u.company],nx,ny)-extent(v,w.companies[v.company],nx,ny)-gap);
-                }
-                if(blockedOnly && clearance<0){
-                    if(cacheKey>=0)this.blockers[cacheKey]=v;
-                    return -1;
+        const row0=Math.floor((y-radius)/CELL),rows=Math.floor((y+radius)/CELL);
+        const col0=Math.floor((x-radius)/CELL),cols=Math.floor((x+radius)/CELL);
+        for(let j=row0;j<=rows;j++){
+            const rowBase=j*colsN+ENTRY_COLUMNS;
+            for(let i=col0;i<=cols;i++){
+                const bin=bins[rowBase+i];if(!bin)continue;
+                for(let k=0,len=bin.length;k<len;k++){
+                    const v=bin[k];
+                    if(v===u)continue;
+                    const gap=uCuir && v.kind==='cuirassier'?HORSE_GAP:0;
+                    const dx=x-lx[v.id],dy=y-ly[v.id],limit=ua+v.body.a+gap,d2=dx*dx+dy*dy;
+                    if(d2>=limit*limit)continue;
+                    if(uCircle && v.body.a===v.body.b){
+                        if(blockedOnly){
+                            if(cacheKey>=0)this.blockers[cacheKey]=v;
+                            return -1;
+                        }
+                        const c=Math.sqrt(d2)-limit;
+                        if(c<clearance)clearance=c;
+                    }else{
+                        const d=Math.sqrt(d2);
+                        const nx=d?dx/d:1,ny=d?dy/d:0;
+                        const c=d-extent(u,w.companies[u.company],nx,ny)-extent(v,w.companies[v.company],nx,ny)-gap;
+                        if(c<clearance)clearance=c;
+                        if(blockedOnly && clearance<0){
+                            if(cacheKey>=0)this.blockers[cacheKey]=v;
+                            return -1;
+                        }
+                    }
                 }
             }
         }
@@ -464,61 +496,68 @@ export class Crowd {
     step(w:SimWorld){
         // The grid stores accepted positions. Movement and deployment can write new goals
         // to unit.x/y without invalidating neighbour queries made earlier in this tick.
-        if(!this.blockers.length)this.blockers=new Array(w.units.length*6);
-        for(const u of w.units){
+        const units=w.units, uLen=units.length;
+        let maxId=uLen;
+        for(let idx=0;idx<uLen;idx++){const id=units[idx].id+1;if(id>maxId)maxId=id;}
+        this.ensureUnits(maxId);
+        for(let idx=0;idx<uLen;idx++){
+            const u=units[idx];
+            const uid=u.id;
             if(u.hp<=0){
-                if(this.occupiedByUnit[u.id]){
-                    const key=this.key(this.lastX[u.id],this.lastY[u.id]);
+                if(this.occupiedByUnit[uid]){
+                    const key=this.key(this.lastX[uid],this.lastY[uid]);
                     const bin=this.bins[key];bin.splice(bin.indexOf(u),1);this.invalidate(key);
-                    this.occupiedByUnit[u.id]=false;
+                    this.occupiedByUnit[uid]=0;
                 }
                 continue;
             }
-            if(this.lastX[u.id]===undefined){
+            if(!this.occupiedByUnit[uid]){
                 const safe=this.hasVisual && this.evictPoint(u.x,u.y,u.faction);
                 if(safe){u.px=u.x=safe.x;u.py=u.y=safe.y;}
                 const goalX=u.x,goalY=u.y;
-                this.anchor(w,u);this.occupiedByUnit[u.id]=true;
+                this.anchor(w,u);this.occupiedByUnit[uid]=1;
                 this.invalidate(this.key(u.x,u.y));u.x=goalX;u.y=goalY;continue;
             }
             if(u.body.a!==u.body.b){
                 const c=w.companies[u.company];
-                if(this.bodyHeadingX[u.id]!==c.hx || this.bodyHeadingY[u.id]!==c.hy){
-                    this.bodyHeadingX[u.id]=c.hx;this.bodyHeadingY[u.id]=c.hy;
-                    this.invalidate(this.key(this.lastX[u.id],this.lastY[u.id]));
-                    this.bodyVersion[u.id]=this.clock;
+                if(this.bodyHeadingX[uid]!==c.hx || this.bodyHeadingY[uid]!==c.hy){
+                    this.bodyHeadingX[uid]=c.hx;this.bodyHeadingY[uid]=c.hy;
+                    this.invalidate(this.key(this.lastX[uid],this.lastY[uid]));
+                    this.bodyVersion[uid]=this.clock;
                 }
             }
         }
-        for(let j=0;j<w.units.length;j++){
-            const u=w.units[(j+w.tick)%w.units.length];if(u.hp<=0)continue;
-            const goalX=u.x,goalY=u.y,x=this.lastX[u.id],y=this.lastY[u.id];
+        const entry=w.tick<=w.deployEnd;
+        const off=w.tick%uLen;
+        for(let j=0;j<uLen;j++){
+            const u=units[(j+off)%uLen];if(u.hp<=0)continue;
+            const uid=u.id;
+            const goalX=u.x,goalY=u.y,x=this.lastX[uid],y=this.lastY[uid];
             const k=this.key(x,y),c=w.companies[u.company],dx=goalX-x,dy=goalY-y;
             u.x=x;u.y=y;
             // 部署路径是动画的理想位置；排队时也只能按本地步态追赶。
-            const parked=w.tick>w.deployEnd && u.body===shapes.gun && !c.limbered && c.status!=='rout';
+            const parked=!entry && u.body===shapes.gun && !c.limbered && c.status!=='rout';
             const stamp=this.changed[k];
             // Turning an elongated neighbour can reach into a stationary walker's footprint.
             // Recheck after local geometry changes, even when the walker has reached its slot.
             const resting=!dx && !dy && u.body.a===u.body.b;
-            if(parked || (resting && (this.restCheckedAt[u.id]===stamp || this.clearance(w,u,x,y,true)>=0))){
-                if(resting)this.restCheckedAt[u.id]=stamp;
-                if(u.moving)u.stride-=Math.hypot(dx,dy);
+            if(parked || (resting && (this.restCheckedAt[uid]===stamp || this.clearance(w,u,x,y,true)>=0))){
+                if(resting)this.restCheckedAt[uid]=stamp;
+                if(u.moving)u.stride-=Math.sqrt(dx*dx+dy*dy);
                 if(parked)u.moving=false;
                 u.px=x;u.py=y;u.vx=0;u.vy=0;continue;
             }
-            const entry=w.tick<=w.deployEnd;
             const maxStep=(entry?u.speed:c.sprintUntil>w.tick?235:Math.max(114,u.speed))*1.05/30;
-            if(this.fixedGoalX[u.id]===goalX && this.fixedGoalY[u.id]===goalY &&
-                this.fixedLimit[u.id]===maxStep && (this.fixedAt[u.id]===stamp ||
-                (this.witnessesUnchanged(u.id) && this.clearance(w,u,x,y,true)>=0))){
-                if(u.moving)u.stride-=Math.hypot(dx,dy);
+            if(this.fixedGoalX[uid]===goalX && this.fixedGoalY[uid]===goalY &&
+                this.fixedLimit[uid]===maxStep && (this.fixedAt[uid]===stamp ||
+                (this.witnessesUnchanged(uid) && this.clearance(w,u,x,y,true)>=0))){
+                if(u.moving)u.stride-=Math.sqrt(dx*dx+dy*dy);
                 u.px=x;u.py=y;u.vx=0;u.vy=0;continue;
             }
             this.rejected=0;
             let clearRest=true;
-            const oldSlide=this.slide[u.id];
-            const distance=Math.hypot(dx,dy);
+            const oldSlide=this.slide[uid];
+            const distance=Math.sqrt(dx*dx+dy*dy);
             const t=Math.min(1,maxStep/(distance||1));
             const nearWall=this.nearWall[k]!==0 || maxStep+MAX_PUSH>=CELL;
             u.x=x+dx*t;u.y=y+dy*t;
@@ -543,14 +582,15 @@ export class Crowd {
                     }
                 }
                 u.x=bestX;u.y=bestY;
-                const companySettled = Math.hypot(c.gx - c.x, c.gy - c.y) < 4 && distance < 5;
-                if(Math.hypot(u.x-x,u.y-y)<.12 && distance>1 && !companySettled && weight(u,c)){
-                    const sign=this.slide[u.id]??(u.id%2?1:-1);
+                const cgx=c.gx-c.x,cgy=c.gy-c.y;
+                const companySettled=(cgx*cgx+cgy*cgy)<16 && distance<5;
+                if((u.x-x)*(u.x-x)+(u.y-y)*(u.y-y)<.0144 && distance>1 && !companySettled && weight(u,c)){
+                    const sign=this.slide[uid]||(uid%2?1:-1);
                     for(let attempt=0;attempt<2;attempt++){
                         const side=attempt===0?sign:-sign;
                         u.x=x-sy*side*.85+sx*.15;u.y=y+sx*side*.85+sy*.15;
                         if(nearWall)this.walls(u,c);
-                        if(!this.blocked(w,u,u.x,u.y,attempt+4)){this.slide[u.id]=side;best=0;break;}
+                        if(!this.blocked(w,u,u.x,u.y,attempt+4)){this.slide[uid]=side;best=0;break;}
                         u.x=bestX;u.y=bestY;
                     }
                 }
@@ -558,7 +598,7 @@ export class Crowd {
             }
             if(entry){
                 // An obstacle correction and a stride share the same per-tick movement budget.
-                const travel=Math.hypot(u.x-x,u.y-y);
+                const travel=Math.sqrt((u.x-x)**2+(u.y-y)**2);
                 if(travel>maxStep){u.x=x+(u.x-x)*maxStep/travel;u.y=y+(u.y-y)*maxStep/travel;}
             }else u.x=Math.max(2,Math.min(this.layout.width-2,u.x));
             u.y=Math.max(2,Math.min(this.layout.height-2,u.y));
@@ -567,22 +607,22 @@ export class Crowd {
                 if(!this.visualClear(u,c))this.findOpenGround(w,u,c,x,y);
             }
             if(this.key(u.x,u.y)!==k){const list=this.bins[k];list.splice(list.indexOf(u),1);this.insert(u);}
-            const moved=Math.hypot(u.x-x,u.y-y);
+            const moved=Math.sqrt((u.x-x)**2+(u.y-y)**2);
             if(moved){
                 // Brief queues between accepted strides should show one walking cycle.
                 if(moved>.5 && u.pose==='march')u.marchUntil=Math.max(u.marchUntil,w.tick+18);
                 this.invalidate(k);
                 const dest=this.key(u.x,u.y);if(dest!==k)this.invalidate(dest);
-                this.bodyVersion[u.id]=this.clock;
-                this.fixedAt[u.id]=-1;this.witnessMask[u.id]=0;
-            }else if(clearRest && !this.nearWall[k] && oldSlide===this.slide[u.id] && maxStep*1.1+2*shapes.gun.a+1<CELL && u.body!==shapes.gun){
-                this.fixedAt[u.id]=stamp;
-                this.fixedGoalX[u.id]=goalX;this.fixedGoalY[u.id]=goalY;this.fixedLimit[u.id]=maxStep;
-                this.solvedAt[u.id]=this.clock;this.witnessMask[u.id]=clearRest?this.rejected:0;
-            }else{this.fixedAt[u.id]=-1;this.witnessMask[u.id]=0;}
+                this.bodyVersion[uid]=this.clock;
+                this.fixedAt[uid]=-1;this.witnessMask[uid]=0;
+            }else if(clearRest && !this.nearWall[k] && oldSlide===this.slide[uid] && maxStep*1.1+2*shapes.gun.a+1<CELL && u.body!==shapes.gun){
+                this.fixedAt[uid]=stamp;
+                this.fixedGoalX[uid]=goalX;this.fixedGoalY[uid]=goalY;this.fixedLimit[uid]=maxStep;
+                this.solvedAt[uid]=this.clock;this.witnessMask[uid]=clearRest?this.rejected:0;
+            }else{this.fixedAt[uid]=-1;this.witnessMask[uid]=0;}
             if(u.moving)u.stride+=moved-distance;
             u.px=x;u.py=y;u.vx=(u.x-x)*30;u.vy=(u.y-y)*30;
-            this.lastX[u.id]=u.x;this.lastY[u.id]=u.y;
+            this.lastX[uid]=u.x;this.lastY[uid]=u.y;
         }
     }
     overlaps(w:SimWorld,inspect?:(a:Soldier,b:Soldier)=>void){

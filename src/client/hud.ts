@@ -99,6 +99,29 @@ export class Hud {
   private headlineUntil = 0;
   private newsOpened = false;
   private setNewsOpenFn?: (open: boolean) => void;
+  private touchTipTriggered = false;
+
+  private maybeShowTouchTip() {
+    if (this.touchTipTriggered) return;
+    try {
+      if (!window.matchMedia?.('(pointer: coarse)').matches) return;
+      if (sessionStorage.getItem('1815-touch-tip')) return;
+      sessionStorage.setItem('1815-touch-tip', '1');
+    } catch {
+      return;
+    }
+    this.touchTipTriggered = true;
+    const tip = document.createElement('div');
+    tip.className = 'touch-gesture-tip';
+    tip.setAttribute('role', 'status');
+    tip.setAttribute('aria-live', 'polite');
+    tip.textContent = '点兵牌选军 · 点地行军 · 拖拽画阵线 · 双指缩放';
+    this.root.append(tip);
+    window.setTimeout(() => {
+      tip.classList.add('is-fading');
+      window.setTimeout(() => tip.remove(), 480);
+    }, 3200);
+  }
 
   closeNews() {
     this.setNewsOpenFn?.(false);
@@ -206,6 +229,7 @@ export class Hud {
           <div class="victory-mark victory-crest-parchment">${LAUREL_CREST_SVG}</div>
           <h2 id="victor"></h2>
           <p id="reason" class="reason"></p>
+          <p id="betresult" class="betresult"></p>
           <dl>
             <div><dt>交战时长</dt><dd id="duration"></dd></div>
             <div><dt>法军阵亡 / 溃逃</dt><dd id="loss0"></dd></div>
@@ -213,7 +237,6 @@ export class Hud {
           </dl>
           <section id="analysis" class="battle-analysis"></section>
           <p id="mvp" class="mvp"></p>
-          <p id="betresult" class="betresult"></p>
           <div class="actions">
             <button type="button" id="return-campaign" class="campaign-return-btn" hidden>返回战略地图</button>
             <button type="button" id="again">${svgIcon('restart')}新战局</button>
@@ -296,16 +319,20 @@ export class Hud {
       b.setAttribute('aria-pressed', String(Number(b.dataset.scale) === scale));
     });
 
-    // 2. 顶部状态吊牌：暂停时清晰提示“战术暂停 · 可下达指令”
+    // 2. 顶部状态吊牌：暂停时清晰提示“战术暂停 · 可下达指令”（移动端精简为“⏸ 暂停”）
     const statusPill = this.get('topbar-status');
     if (inBattle && paused) {
       statusPill.hidden = false;
-      statusPill.textContent = '⏸ 战术暂停 · 可下达指令';
+      statusPill.innerHTML = '<span class="status-full">⏸ 战术暂停 · 可下达指令</span><span class="status-short">⏸ 暂停</span>';
     } else if (inBattle && hasEntering && mode !== 'sandbox') {
       statusPill.hidden = false;
-      statusPill.textContent = '行军入场中 · 可直接下令接管';
+      statusPill.innerHTML = '<span class="status-full">行军入场中 · 可直接下令接管</span><span class="status-short">行军入场中</span>';
     } else {
       statusPill.hidden = true;
+    }
+
+    if (inBattle && !this.intelOpen && !document.body.classList.contains('sandbox-editing')) {
+      this.maybeShowTouchTip();
     }
 
     // 3. 入场完毕后立即隐藏跳过入场；沙盒开战后显示重置回布阵
@@ -396,6 +423,9 @@ export class Hud {
   hideIntel() {
     this.get('intel').hidden = true;
     document.body.classList.remove('intel-open');
+    if (document.body.classList.contains('in-battle') && !document.body.classList.contains('sandbox-editing')) {
+      this.maybeShowTouchTip();
+    }
   }
 
   get intelOpen() {
@@ -405,6 +435,7 @@ export class Hud {
   update(w: SimWorld, now: number) {
     const badge=this.get('defense-san');
     badge.hidden=!w.hasEldritch;
+    document.body.classList.toggle('eldritch-battle', Boolean(w.hasEldritch));
     if(w.hasEldritch){
       const percent=Math.round(w.defenseSanity*100);
       badge.querySelector('meter')!.value=percent;
@@ -544,6 +575,16 @@ export class Hud {
     const returnBtn = this.get<HTMLButtonElement>('return-campaign');
     if (returnBtn) {
       returnBtn.hidden = false;
+      if (w.scenario.mode === 'sandbox') {
+        returnBtn.textContent = '返回沙盒布阵';
+        returnBtn.onclick = () => {
+          this.hideVictory();
+          this.cb.sandboxReset();
+        };
+      } else {
+        returnBtn.textContent = '返回战略地图';
+        returnBtn.onclick = this.cb.returnCampaign ? () => this.cb.returnCampaign!() : null;
+      }
     }
     this.get('reason').textContent = w.reason;
     this.get('duration').textContent = formatTime(w.endTick);
@@ -597,6 +638,7 @@ export class Hud {
       const time = formatTime(p.tick);
       const fromPct = pct(p.from);
       const toPct = pct(p.to);
+      if (fromPct === toPct && text === '附近无重大战报') continue;
       const isDuplicate = uniqueTurningPoints.some(q => {
         const qText = causes(q);
         if (qText !== text) return false;

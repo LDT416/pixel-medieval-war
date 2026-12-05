@@ -9,6 +9,7 @@ import type {Point} from './types';
 import type {SimWorld} from './world';
 import {COMMAND_RADIUS} from './ai/reflexConfig';
 import {getCommanderPos, onBattalionOrderDelivered, onCompanyOrderDelivered} from './ai/commandChain';
+import {effectiveMoraleCap} from './combat';
 
 const SECTORS=[0,1,2] as const;
 const FACTIONS=[0,1] as const;
@@ -291,7 +292,11 @@ export class CampaignLogistics{
                     u.ammo+=add;c.ammo+=add;wagon.stock-=add;this.resupplied+=add;
                 }
                 if(rest!==undefined){
-                    c.morale=Math.min(c.base,c.morale+.65);
+                    const inCombat=c.underFire>w.tick||c.engaged||c.assaultStage==='melee';
+                    if(!inCombat){
+                        const cap=effectiveMoraleCap(c);
+                        if(c.morale<cap)c.morale=Math.min(cap,c.morale+.65);
+                    }
                     if(c.fatigue<.30&&c.ammo>=c.alive*18&&w.tick-rest>300)this.resting.delete(c.id);
                 }
             }

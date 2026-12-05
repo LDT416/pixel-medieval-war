@@ -331,7 +331,7 @@ function setupRoute(w:DeploymentWorld,d:Destination,i:number,legacy:boolean,star
     const finalLine=c.line;c.line=0;c.formation=isArtillery(c)?'battery':finalLine===5?'staff':'column';formUp(c,false);c.line=finalLine;
     for(const [k,u] of c.members.entries()){march[2*k]=(u.x-d.x)*face;march[2*k+1]=(u.y-d.y)*face;}
     if(historic){
-        const colFiles=isArtillery(c)?1:isMounted(c)?2:3;
+        const colFiles=isArtillery(c)?1:isMounted(c)?2:(c.members.length>=60?6:3);
         const rowGap=isArtillery(c)?44:isMounted(c)?26:13;
         const latGap=isArtillery(c)?0:isMounted(c)?15:11;
         for(let k=0;k<c.members.length;k++){march[2*k]=-Math.floor(k/colFiles)*rowGap;march[2*k+1]=(k%colFiles-(colFiles-1)/2)*latGap;}
@@ -486,7 +486,8 @@ export function prepareDeployment(w:DeploymentWorld):[BattlePlan,BattlePlan]{
             if(!w.scenario.historicalEntry)return start;
             const lane=i%lanes,c=w.companies[d.company],horse=isMounted(c),gun=isArtillery(c);
             const setback=queueDepth[lane];
-            const colLen=gun?(c.members.length-1)*44+28:horse?(Math.ceil(c.members.length/2)-1)*26+22:(Math.ceil(c.members.length/3)-1)*13+12;
+            const colFiles=gun?1:horse?2:(c.members.length>=60?6:3);
+            const colLen=gun?(c.members.length-1)*44+28:horse?(Math.ceil(c.members.length/2)-1)*26+22:(Math.ceil(c.members.length/colFiles)-1)*13+12;
             queueDepth[lane]+=colLen+108;
             let entryY=w.layout.height/2+(lane-(lanes-1)/2)*40;
             if(w.layout.zones.length>0){

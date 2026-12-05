@@ -272,5 +272,6 @@ declare module './scenario' {
     interface Scenario {
         commanderNames?: [string, string];
         veteranBonuses?: VeteranBonuses;
+        sideShare?: [number, number];
     }
 }

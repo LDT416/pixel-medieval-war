@@ -6,6 +6,7 @@ import {
   campaignChromeMarkup,
   campaignHoverMarkup,
   formatCampaignPlaqueMedals,
+  formatCampaignPlaqueMedalsShort,
   liveArmyTagMarkup,
   liveBattleBubbleMarkup,
   liveBattleModalMarkup,
@@ -17,6 +18,7 @@ import {
 } from './campaignMapUi';
 import type {LoadingProgress} from '../ui/loadingProgress';
 import {
+  getCampaignMedalStats,
   getNodeMedal,
   getNodeStatus,
   KIND_LABEL,
@@ -32,6 +34,7 @@ import {
 import {campaignAtlas,type Atlas} from './campaignMap3dTerrain';
 import {WarTable} from './campaignMap3dScene';
 import {
+  formatMenCompact,
   formatTheaterClock,
   LiveTheaterEngine,
   type TheaterOutcome,
@@ -67,6 +70,9 @@ export class CampaignMap3dScreen {
   private buttons=new Map<string,HTMLButtonElement>();
   private armyTags=new Map<string,HTMLButtonElement>();
   private battleBubbles=new Map<string,HTMLButtonElement>();
+  private leaderSvg?:SVGSVGElement;
+  private lastLeaderMarkup='';
+  private townLabelBoxes:{x:number;y:number;w:number;h:number}[]=[];
   private scaleText!:HTMLElement;
   private compass!:HTMLElement;
   private lastCamera='';
@@ -78,7 +84,8 @@ export class CampaignMap3dScreen {
   private pendingLiveBattleId:string|null=null;
   private preBattleSpeed:TheaterSpeed=1;
   private lastNonZeroSpeed:TheaterSpeed=1;
-  private telegraphCollapsed=typeof window!=='undefined'&&window.innerWidth<=860;
+  private telegraphCollapsed=typeof window!=='undefined'&&(window.innerWidth<=860||window.innerHeight<=520);
+  private telegraphUserToggled=false;
   private telegraphDirty=true;
   private hudAccum=0;
   private statusFlashTimer=0;
@@ -164,18 +171,16 @@ export class CampaignMap3dScreen {
     const visualProgress=this.buildVisualProgress();
     if(!this.table){
       this.chrome.innerHTML=campaignChromeMarkup(atlas.chapter)+liveTheaterChromeMarkup();
-      if(this.telegraphCollapsed){
-        const panel=this.chrome.querySelector('#live-telegraph-panel');
-        const toggleBtn=this.chrome.querySelector<HTMLButtonElement>('#lt-telegraph-toggle');
-        panel?.classList.add('collapsed');
-        if(toggleBtn){toggleBtn.textContent='展开';toggleBtn.setAttribute('aria-expanded','false');}
+      if(!this.telegraphUserToggled&&typeof window!=='undefined'&&(window.innerWidth<=860||window.innerHeight<=520)){
+        this.telegraphCollapsed=true;
       }
+      this.syncTelegraphCollapsedState();
       this.scaleText=this.chrome.querySelector('#cm-scale-text')!;
       this.compass=this.chrome.querySelector('.campaign-compass')!;
       const north=document.createElement('button');
       north.type='button';north.id='cm-north';north.setAttribute('aria-label','复位正北并调节俯仰角');north.title='复位正北 · 俯视 / 斜视';north.textContent='北';
       this.chrome.querySelector('.campaign-zoom-controls')!.append(north);
-      this.chrome.querySelector('.leg-hint')!.textContent='拖动平移 · 右拖环绕 · 空格暂停/继续';
+      this.syncLegendHint();
       this.buildLabels(atlas);
       this.buildLiveOverlayNodes();
       this.bind();
@@ -341,6 +346,29 @@ export class CampaignMap3dScreen {
     }
   }
 
+  private isTouchOrCompactViewport():boolean{
+    if(typeof window==='undefined')return false;
+    return window.innerWidth<=900||Boolean(window.matchMedia?.('(pointer: coarse) and (hover: none)').matches);
+  }
+
+  private syncLegendHint(){
+    const hint=this.chrome.querySelector('.leg-hint');
+    if(!hint)return;
+    hint.textContent=this.isTouchOrCompactViewport()
+      ?'单指平移 · 双指缩放旋转 · 点击气泡介入'
+      :'拖动平移 · 右拖环绕 · 空格暂停/继续';
+  }
+
+  private syncTelegraphCollapsedState(){
+    const panel=this.chrome.querySelector<HTMLElement>('#lt-telegraph-panel');
+    const toggleBtn=this.chrome.querySelector<HTMLButtonElement>('#lt-telegraph-toggle');
+    if(panel)panel.classList.toggle('collapsed',this.telegraphCollapsed);
+    if(toggleBtn){
+      toggleBtn.textContent=this.telegraphCollapsed?'展开':'收起';
+      toggleBtn.setAttribute('aria-expanded',String(!this.telegraphCollapsed));
+    }
+  }
+
   private refresh(){
     if(!this.atlas)return;
     const chapter=this.atlas.chapter;
@@ -351,6 +379,13 @@ export class CampaignMap3dScreen {
     if(progEl)progEl.textContent='法军控制 '+counts.frTowns+' / '+chapter.nodes.length;
     const medalEl=this.chrome.querySelector('#cm-medal-text');
     if(medalEl)medalEl.textContent=formatCampaignPlaqueMedals(this.progress);
+    const medalShortEl=this.chrome.querySelector('#cm-medal-short');
+    if(medalShortEl)medalShortEl.textContent=formatCampaignPlaqueMedalsShort(this.progress);
+    if(!this.telegraphUserToggled&&typeof window!=='undefined'&&(window.innerWidth<=600||window.innerHeight<=480)){
+      this.telegraphCollapsed=true;
+    }
+    this.syncTelegraphCollapsedState();
+    this.syncLegendHint();
     this.refreshTownButtons();
     this.lastCamera='';
   }
@@ -387,21 +422,30 @@ export class CampaignMap3dScreen {
     const isSel=this.selectedArmyId===player.id;
     banner.hidden=false;
     banner.classList.toggle('is-selected',isSel);
+    const compact=typeof window!=='undefined'&&window.innerWidth<=640;
     if(this.statusFlashText){
       textEl.textContent=this.statusFlashText;
     }else if(isSel){
       if(player.state==='fighting'){
-        textEl.textContent=`帝国北方军团主力正在${this.theater.getNodeName(player.nodeId)}激战（${Math.round(player.men).toLocaleString()}人）· 点击战区气泡可亲临 3D 指挥！`;
+        textEl.textContent=compact
+          ?`主力在${this.theater.getNodeName(player.nodeId)}激战 · 点气泡亲临指挥`
+          :`帝国北方军团主力正在${this.theater.getNodeName(player.nodeId)}激战（${Math.round(player.men).toLocaleString()}人）· 点击战区气泡可亲临 3D 指挥！`;
       }else if(player.state==='marching'&&player.targetNodeId){
-        textEl.textContent=`已选中帝国北方军团主力（${Math.round(player.men).toLocaleString()}人）正开赴${this.theater.getNodeName(player.targetNodeId)} · 点击任意城镇可改道！`;
+        textEl.textContent=compact
+          ?`主力开赴${this.theater.getNodeName(player.targetNodeId)} · 点城镇可改道`
+          :`已选中帝国北方军团主力（${Math.round(player.men).toLocaleString()}人）正开赴${this.theater.getNodeName(player.targetNodeId)} · 点击任意城镇可改道！`;
       }else{
-        textEl.textContent=`已选中帝国北方军团主力（${Math.round(player.men).toLocaleString()}人）：点击地图任意城镇或战区气泡即可调兵出击！`;
+        textEl.textContent=compact
+          ?`已选主力(${formatMenCompact(player.men)})：点城镇调兵 · 点气泡介入`
+          :`已选中帝国北方军团主力（${Math.round(player.men).toLocaleString()}人）：点击地图任意城镇或战区气泡即可调兵出击！`;
       }
     }else{
-      textEl.textContent='城镇检视模式：点击城镇查看卷宗简报，点击「瓦卢瓦主力」或地图棋子重新下达行军令';
+      textEl.textContent=compact
+        ?'城镇检视模式 · 点主力棋子可重新调兵'
+        :'城镇检视模式：点击城镇查看卷宗简报，点击「瓦卢瓦主力」或地图棋子重新下达行军令';
     }
     if(deselectBtn){
-      deselectBtn.textContent=isSel?'检视城镇':'选中主力';
+      deselectBtn.textContent=isSel?(compact?'检视':'检视城镇'):(compact?'选主力':'选中主力');
     }
   }
 
@@ -434,14 +478,18 @@ export class CampaignMap3dScreen {
 
     const clockTextEl=this.chrome.querySelector('#lt-clock-text');
     if(clockTextEl)clockTextEl.textContent=clock.clockText;
+    const clockShortEl=this.chrome.querySelector('#lt-clock-text-short');
+    if(clockShortEl)clockShortEl.textContent=`6/${clock.day} ${clock.timeLabel}`;
     const dotEl=this.chrome.querySelector('#lt-clock-dot');
     if(dotEl)dotEl.classList.toggle('running',this.theater.speed>0);
 
     const ratioFr=this.chrome.querySelector('#lt-ratio-fr');
     const ratioCo=this.chrome.querySelector('#lt-ratio-co');
+    const ratioCompact=this.chrome.querySelector('#lt-ratio-compact');
     const ratioFill=this.chrome.querySelector<HTMLElement>('#lt-ratio-fill');
     if(ratioFr)ratioFr.textContent=`法 ${counts.frTowns}`;
     if(ratioCo)ratioCo.textContent=`${counts.coTowns} 联`;
+    if(ratioCompact)ratioCompact.textContent=`法${counts.frTowns}:${counts.coTowns}联`;
     if(ratioFill)ratioFill.style.width=`${Math.round((counts.frTowns/Math.max(1,counts.totalTowns))*100)}%`;
 
     const progEl=this.chrome.querySelector('#cm-progress-text');
@@ -521,7 +569,19 @@ export class CampaignMap3dScreen {
     }
     const counts=this.theater.getTownCounts();
     const clock=formatTheaterClock(this.theater.elapsedHours);
-    el.innerHTML=liveOutcomeBannerMarkup(outcome,counts.frTowns,counts.coTowns,clock.clockText);
+    const medalStats=getCampaignMedalStats(this.progress);
+    const remainingFrenchMen=this.theater.armies
+      .filter(a=>a.faction==='france'&&a.men>0)
+      .reduce((sum,a)=>sum+Math.round(a.men),0);
+    const battleCount=Math.max(this.theater.battles.length,this.progress.conquered.length);
+    el.innerHTML=liveOutcomeBannerMarkup(outcome,counts.frTowns,counts.coTowns,clock.clockText,{
+      elapsedHours:this.theater.elapsedHours,
+      totalTowns:counts.totalTowns,
+      battleCount,
+      remainingFrenchMen,
+      goldEagles:medalStats.goldEagles,
+      totalStars:medalStats.totalStars,
+    });
     el.hidden=false;
   }
 
@@ -610,14 +670,9 @@ export class CampaignMap3dScreen {
         this.refreshLiveHud(true);
       },
       'lt-telegraph-toggle':()=>{
+        this.telegraphUserToggled=true;
         this.telegraphCollapsed=!this.telegraphCollapsed;
-        const panel=this.chrome.querySelector<HTMLElement>('#lt-telegraph-panel');
-        const btn=this.chrome.querySelector<HTMLButtonElement>('#lt-telegraph-toggle');
-        if(panel)panel.classList.toggle('collapsed',this.telegraphCollapsed);
-        if(btn){
-          btn.textContent=this.telegraphCollapsed?'展开':'收起';
-          btn.setAttribute('aria-expanded',String(!this.telegraphCollapsed));
-        }
+        this.syncTelegraphCollapsedState();
       },
       'cm-command':()=>leave(this.cb.onOpenCustomCommand),'cm-sandbox':()=>leave(this.cb.onOpenSandbox),
       'cm-spectator':()=>leave(this.cb.onOpenSpectator),'cm-settings':()=>leave(this.cb.onOpenSettings),
@@ -700,6 +755,17 @@ export class CampaignMap3dScreen {
         this.togglePause();
       }
     },options);
+
+    window.addEventListener('resize',()=>{
+      if(!this.visible)return;
+      this.syncLegendHint();
+      if(!this.telegraphUserToggled&&(window.innerWidth<=600||window.innerHeight<=480)){
+        this.telegraphCollapsed=true;
+      }
+      this.syncTelegraphCollapsedState();
+      this.updateOrderBanner();
+      this.lastCamera='';
+    },options);
   }
 
   private select(id:string){
@@ -780,6 +846,12 @@ export class CampaignMap3dScreen {
     this.liveOverlay.replaceChildren();
     this.armyTags.clear();
     this.battleBubbles.clear();
+    this.lastLeaderMarkup='';
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('class','live-leader-layer');
+    svg.setAttribute('aria-hidden','true');
+    this.liveOverlay.append(svg);
+    this.leaderSvg=svg;
     if(!this.theater)return;
     for(const army of this.theater.armies){
       const btn=document.createElement('button');
@@ -837,9 +909,119 @@ export class CampaignMap3dScreen {
   private projectLiveOverlays(s:WarTable){
     if(!this.theater)return;
     const hideAll=this.menuVisible||s.pose.distance>45;
-    const occupied:{x:number;y:number;w:number;h:number}[]=[];
-    const isFree=(x:number,y:number,w:number,h:number)=>
-      !occupied.some(b=>Math.abs(b.x-x)*2<b.w+w&&Math.abs(b.y-y)*2<b.h+h);
+    const isCompact=s.width<=640;
+    const isShortLandscape=s.height<=480&&!isCompact;
+    const topSafe=isCompact?112:(isShortLandscape?96:140);
+    const bottomSafe=isCompact?76:(isShortLandscape?52:68);
+    const sideSafe=isCompact?6:12;
+
+    // 预登记所有可见城镇标签碰撞框，确保气泡与军团牌绝不压住城镇按钮
+    const occupied:{x:number;y:number;w:number;h:number}[]=this.townLabelBoxes.map(b=>({
+      x:b.x,
+      y:b.y,
+      w:b.w+6,
+      h:b.h+6,
+    }));
+
+    const isFree=(cx:number,cy:number,w:number,h:number)=>
+      !occupied.some(b=>Math.abs(b.x-cx)*2<b.w+w&&Math.abs(b.y-cy)*2<b.h+h);
+
+    const overlapCost=(cx:number,cy:number,w:number,h:number)=>{
+      let area=0;
+      for(const b of occupied){
+        const ox=(b.w+w)*0.5-Math.abs(b.x-cx);
+        if(ox<=0)continue;
+        const oy=(b.h+h)*0.5-Math.abs(b.y-cy);
+        if(oy<=0)continue;
+        area+=ox*oy;
+      }
+      return area;
+    };
+
+    const placeWithRepulsion=(anchorX:number,anchorY:number,w:number,h:number,preferDy:number)=>{
+      const minX=w*0.5+sideSafe;
+      const maxX=Math.max(minX,s.width-w*0.5-sideSafe);
+      const minY=topSafe+h;
+      const maxY=Math.max(minY,s.height-bottomSafe);
+      const clampX=(v:number)=>Math.max(minX,Math.min(maxX,v));
+      const clampY=(v:number)=>Math.max(minY,Math.min(maxY,v));
+
+      const baseX=clampX(anchorX);
+      const baseY=clampY(anchorY+preferDy);
+
+      // 广域多圈螺旋 + 上下左右弹性候选位
+      const candidates:[number,number][]=[
+        [baseX,baseY],
+        [clampX(anchorX-w*0.55),baseY],
+        [clampX(anchorX+w*0.55),baseY],
+        [baseX,clampY(anchorY+h+18)],
+      ];
+      const stepX=w*0.64+10;
+      const stepY=h+9;
+      const rings:[number,number][]=[[1.0,10],[1.75,14],[2.55,16],[3.35,18]];
+      for(const [mult,steps] of rings){
+        const rx=stepX*mult;
+        const ry=stepY*mult;
+        for(let i=0;i<steps;i++){
+          // 从正上方(-PI/2)起顺逆交错发散，优先上方与左右两侧
+          const signedIdx=i%2===0?i/2:-(i+1)/2;
+          const ang=-Math.PI*0.5+(signedIdx/steps)*Math.PI*2;
+          const cx=clampX(anchorX+Math.cos(ang)*rx);
+          const cy=clampY(anchorY+preferDy*0.45+Math.sin(ang)*ry);
+          candidates.push([cx,cy]);
+        }
+      }
+
+      let bestX=baseX,bestY=baseY,bestScore=Infinity;
+      for(const [cx,cy] of candidates){
+        const centerY=cy-h*0.5;
+        if(isFree(cx,centerY,w,h)){
+          return {x:cx,y:cy};
+        }
+        const ov=overlapCost(cx,centerY,w,h);
+        const dist=Math.hypot(cx-anchorX,centerY-anchorY);
+        const score=ov*6+dist*0.75;
+        if(score<bestScore){
+          bestScore=score;
+          bestX=cx;
+          bestY=cy;
+        }
+      }
+      return {x:bestX,y:bestY};
+    };
+
+    const leaders:string[]=[];
+    const emitLeader=(
+      el:HTMLElement,
+      boxX:number,
+      boxBottomY:number,
+      w:number,
+      h:number,
+      anchorX:number,
+      anchorY:number,
+      kind:'battle'|'player'|'army',
+    )=>{
+      const boxCenterY=boxBottomY-h*0.5;
+      const dx=anchorX-boxX;
+      const dy=anchorY-boxCenterY;
+      const dist=Math.hypot(dx,dy);
+      el.style.setProperty('--leader-dx',`${dx.toFixed(1)}px`);
+      el.style.setProperty('--leader-dy',`${dy.toFixed(1)}px`);
+      if(dist>16){
+        el.dataset.hasLeader='1';
+        // 从卡片最贴近锚点的边缘中点连出，不穿过文字内部
+        const clampEdgeX=Math.max(boxX-w*0.38,Math.min(boxX+w*0.38,anchorX));
+        const edgeY=anchorY>=boxCenterY?boxBottomY:boxBottomY-h;
+        const cls=kind==='battle'?'lt-leader-battle':kind==='player'?'lt-leader-player':'lt-leader-army';
+        leaders.push(
+          `<line class="lt-leader-shadow" x1="${clampEdgeX.toFixed(1)}" y1="${edgeY.toFixed(1)}" x2="${anchorX.toFixed(1)}" y2="${anchorY.toFixed(1)}" />`+
+          `<line class="${cls}" x1="${clampEdgeX.toFixed(1)}" y1="${edgeY.toFixed(1)}" x2="${anchorX.toFixed(1)}" y2="${anchorY.toFixed(1)}" />`+
+          `<circle class="lt-leader-dot ${cls}" cx="${anchorX.toFixed(1)}" cy="${anchorY.toFixed(1)}" r="${kind==='army'?'2.1':'2.5'}" />`,
+        );
+      }else{
+        delete el.dataset.hasLeader;
+      }
+    };
 
     // 1. 优先放置跳动双剑激战气泡，并登记碰撞框，确保交战焦点绝不被其他铭牌压住
     for(const battle of this.theater.getActiveBattles()){
@@ -849,16 +1031,11 @@ export class CampaignMap3dScreen {
       const pos=s.battlePosition(battle.id)??s.projectGeo(battle.lon,battle.lat,.34);
       el.hidden=!pos.visible;
       if(!pos.visible)continue;
-      const bw=el.offsetWidth||156,bh=el.offsetHeight||44;
-      let x=Math.max(bw/2+12,Math.min(s.width-bw/2-12,pos.x));
-      let y=Math.max(118+bh/2,Math.min(s.height-66,pos.y-30));
-      for(const [dx,dy] of [[0,0],[0,-48],[bw*.65,-26],[-bw*.65,-26],[0,42]] as const){
-        const cx=Math.max(bw/2+12,Math.min(s.width-bw/2-12,x+dx));
-        const cy=Math.max(118+bh/2,Math.min(s.height-66,y+dy));
-        if(isFree(cx,cy-bh/2,bw,bh)){x=cx;y=cy;break;}
-      }
-      occupied.push({x,y:y-bh/2,w:bw+8,h:bh+6});
+      const bw=el.offsetWidth||(isCompact?132:156),bh=el.offsetHeight||(isCompact?36:44);
+      const {x,y}=placeWithRepulsion(pos.x,pos.y,bw,bh,isCompact?-24:-30);
+      occupied.push({x,y:y-bh*0.5,w:bw+8,h:bh+8});
       el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
+      emitLeader(el,x,y,bw,bh,pos.x,pos.y,'battle');
     }
 
     // 2. 独立军团铭牌：已卷入激战气泡的军团交由气泡汇总展示，其余军团按玩家优先做屏幕空间防叠排斥
@@ -871,113 +1048,180 @@ export class CampaignMap3dScreen {
       const pos=s.armyPosition(army.id)??s.projectGeo(army.lon,army.lat,.36);
       el.hidden=!pos.visible;
       if(!pos.visible)continue;
-      const aw=el.offsetWidth||126,ah=el.offsetHeight||34;
-      const baseX=Math.max(aw/2+8,Math.min(s.width-aw/2-8,pos.x));
-      const baseY=Math.max(112+ah,Math.min(s.height-44,pos.y-18));
-      let x=baseX,y=baseY;
-      const offsets:[number,number][]=[
-        [0,0],[0,-ah-6],[0,ah+8],[aw*.82,-ah*.5],[-aw*.82,-ah*.5],
-        [aw*.82,ah*.7],[-aw*.82,ah*.7],[0,-(ah+6)*2],[0,(ah+8)*2],
-      ];
-      for(const [dx,dy] of offsets){
-        const cx=Math.max(aw/2+8,Math.min(s.width-aw/2-8,baseX+dx));
-        const cy=Math.max(112+ah,Math.min(s.height-44,baseY+dy));
-        if(isFree(cx,cy-ah/2,aw,ah)){x=cx;y=cy;break;}
-      }
-      occupied.push({x,y:y-ah/2,w:aw+6,h:ah+4});
+      const aw=el.offsetWidth||(isCompact?94:126),ah=el.offsetHeight||(isCompact?24:34);
+      const {x,y}=placeWithRepulsion(pos.x,pos.y,aw,ah,isCompact?-16:-20);
+      occupied.push({x,y:y-ah*0.5,w:aw+6,h:ah+6});
       el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
+      emitLeader(el,x,y,aw,ah,pos.x,pos.y,army.isPlayer?'player':'army');
+    }
+
+    if(this.leaderSvg){
+      const markup=hideAll?'':leaders.join('');
+      if(markup!==this.lastLeaderMarkup){
+        this.lastLeaderMarkup=markup;
+        this.leaderSvg.setAttribute('viewBox',`0 0 ${Math.max(1,Math.round(s.width))} ${Math.max(1,Math.round(s.height))}`);
+        this.leaderSvg.innerHTML=markup;
+      }
     }
   }
 
   private overlay(s:WarTable){
-    // Always project moving armies & pulsing battle bubbles every frame
-    this.projectLiveOverlays(s);
-
     const p=s.pose;
-    const key=[p.x,p.z,p.distance,p.yaw,p.pitch,s.width,s.height].map(v=>v.toFixed(4)).join('/');
-    if(key===this.lastCamera)return;
-    this.lastCamera=key;
-    const boxes:{x:number;y:number;w:number;h:number}[]=[];
-    const free=(x:number,y:number,w:number,h:number,extra:typeof boxes=[])=>
-      !boxes.some(b=>Math.abs(b.x-x)*2<b.w+w&&Math.abs(b.y-y)*2<b.h+h) &&
-      !extra.some(b=>Math.abs(b.x-x)*2<b.w+w&&Math.abs(b.y-y)*2<b.h+h);
-    const place=(el:HTMLElement,x:number,y:number,scale=1)=>{
-      el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-50%) scale('+scale.toFixed(2)+')';
-    };
-    const pieceBoxes:typeof boxes=[];
-    const nodeViews=new Map<string,{x:number;y:number;visible:boolean}>();
-    const pieceRadius=Math.max(14,s.height*.56/p.distance);
-    if(!this.menuVisible&&p.distance<=37){
-      for(const n of this.atlas!.chapter.nodes){
-        const v=s.nodePosition(n.id)!;
-        nodeViews.set(n.id,v);
-        if(v.visible){
-          pieceBoxes.push({x:v.x,y:v.y-pieceRadius*.22,w:2.35*pieceRadius,h:2.55*pieceRadius});
+    const key=[p.x,p.z,p.distance,p.yaw,p.pitch,s.width,s.height,this.menuVisible?1:0].map(v=>v.toFixed(4)).join('/');
+    if(key!==this.lastCamera){
+      this.lastCamera=key;
+      const isCompact=s.width<=640;
+      const topTownSafe=isCompact?112:(s.height<=480?92:54);
+      const bottomTownSafe=isCompact?76:(s.height<=480?44:16);
+      const boxes:{x:number;y:number;w:number;h:number}[]=[];
+      const townBoxes:{x:number;y:number;w:number;h:number}[]=[];
+      const free=(x:number,y:number,w:number,h:number,extra:typeof boxes=[])=>
+        !boxes.some(b=>Math.abs(b.x-x)*2<b.w+w&&Math.abs(b.y-y)*2<b.h+h) &&
+        !extra.some(b=>Math.abs(b.x-x)*2<b.w+w&&Math.abs(b.y-y)*2<b.h+h);
+      const place=(el:HTMLElement,x:number,y:number,scale=1)=>{
+        el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-50%) scale('+scale.toFixed(2)+')';
+      };
+      const pieceBoxes:typeof boxes=[];
+      const nodeViews=new Map<string,{x:number;y:number;visible:boolean}>();
+      const pieceRadius=Math.max(14,s.height*.56/p.distance);
+      if(!this.menuVisible&&p.distance<=37){
+        for(const n of this.atlas!.chapter.nodes){
+          const v=s.nodePosition(n.id)!;
+          nodeViews.set(n.id,v);
+          if(v.visible){
+            pieceBoxes.push({x:v.x,y:v.y-pieceRadius*.22,w:2.35*pieceRadius,h:2.55*pieceRadius});
+          }
+        }
+        const [bx,bz]=this.atlas!.terrain.geo(4.10,50.08);
+        const outpostV=s.project(bx,this.atlas!.terrain.terrainHeightAtXZ(bx,bz)+.1,bz);
+        if(outpostV.visible){
+          pieceBoxes.push({x:outpostV.x,y:outpostV.y-pieceRadius*.22,w:2.3*pieceRadius,h:2.45*pieceRadius});
         }
       }
-      const [bx,bz]=this.atlas!.terrain.geo(4.10,50.08);
-      const outpostV=s.project(bx,this.atlas!.terrain.terrainHeightAtXZ(bx,bz)+.1,bz);
-      if(outpostV.visible){
-        pieceBoxes.push({x:outpostV.x,y:outpostV.y-pieceRadius*.22,w:2.3*pieceRadius,h:2.45*pieceRadius});
+      const isNarrow=s.width<=600;
+      const overlapArea=(x:number,y:number,w:number,h:number,list:typeof boxes)=>{
+        let area=0;
+        for(const b of list){
+          const ox=Math.min(x+w/2,b.x+b.w/2)-Math.max(x-w/2,b.x-b.w/2);
+          const oy=Math.min(y+h/2,b.y+b.h/2)-Math.max(y-h/2,b.y-b.h/2);
+          if(ox>0&&oy>0)area+=ox*oy;
+        }
+        return area;
+      };
+      for(const n of this.atlas!.chapter.nodes){
+        const el=this.buttons.get(n.id)!,v=nodeViews.get(n.id)??s.nodePosition(n.id)!;
+        el.hidden=this.menuVisible||p.distance>37||!v.visible;
+        if(el.hidden)continue;
+        const dir=(n.labelOffset?.[0]??0)<0?-1:1;
+        const labelEl=el.querySelector<HTMLElement>('.node-label');
+        const measuredW=Math.max(el.offsetWidth,labelEl?.offsetWidth??0);
+        const measuredH=Math.max(el.offsetHeight,labelEl?.offsetHeight??0);
+        const estW=isNarrow
+          ?Math.max(78,n.name.length*13+30)
+          :Math.max(82,Math.max(n.name.length*14+34,n.nameFr.length*6.2+34));
+        const w=Math.max(measuredW,estW)+(isNarrow?8:6);
+        const h=Math.max(measuredH,isNarrow?26:32)+(isNarrow?6:4);
+        const dx=Math.min(64,Math.max(isCompact?20:28,84/p.distance*6));
+        const baseDy=['bruxelles','charleroi','quatre-bras','hougoumont'].includes(n.id)?-26:22;
+        const candidates:[number,number][]=[
+          [v.x+dir*(w*.5+dx),v.y+baseDy],
+          [v.x+dir*(w*.5+dx),v.y-baseDy],
+          [v.x+dir*(w*.5+dx),v.y+baseDy-36],
+          [v.x+dir*(w*.5+dx),v.y+baseDy+36],
+          [v.x-dir*(w*.5+dx),v.y+baseDy],
+          [v.x-dir*(w*.5+dx),v.y-baseDy],
+          [v.x,v.y-pieceRadius*1.45-h*.5],
+          [v.x,v.y+pieceRadius*1.2+h*.5],
+          ...(isNarrow?[
+            [v.x+dir*(w*.5+dx*.6),v.y-h*1.45],
+            [v.x+dir*(w*.5+dx*.6),v.y+h*1.45],
+            [v.x-dir*(w*.5+dx*.6),v.y-h*1.45],
+            [v.x-dir*(w*.5+dx*.6),v.y+h*1.45],
+            [v.x,v.y-h*1.85],
+            [v.x,v.y+h*1.85],
+            [v.x+dir*(w*.42),v.y-h*2.55],
+            [v.x+dir*(w*.42),v.y+h*2.55],
+            [v.x-dir*(w*.42),v.y-h*2.55],
+            [v.x-dir*(w*.42),v.y+h*2.55],
+          ] as [number,number][]:[]),
+        ];
+        const clampPt=(cx:number,cy:number):[number,number]=>[
+          Math.max(w/2+4,Math.min(s.width-w/2-4,cx)),
+          Math.max(h/2+topTownSafe,Math.min(s.height-h/2-bottomTownSafe,cy)),
+        ];
+        let placed=false;
+        let x=candidates[0][0],y=candidates[0][1];
+        // Pass 1: avoid both existing town labels (boxes) and 3D piece footprints
+        for(const [cx,cy] of candidates){
+          const [clampedX,clampedY]=clampPt(cx,cy);
+          if(free(clampedX,clampedY,w,h,pieceBoxes)){x=clampedX;y=clampedY;placed=true;break;}
+        }
+        // Pass 2: strictly guarantee 0 label-to-label overlap even in tight 390px clusters
+        if(!placed){
+          let bestScore=Infinity;
+          for(const [cx,cy] of candidates){
+            const [clampedX,clampedY]=clampPt(cx,cy);
+            if(!free(clampedX,clampedY,w,h))continue;
+            const score=overlapArea(clampedX,clampedY,w,h,pieceBoxes)*8+Math.hypot(clampedX-v.x,clampedY-v.y);
+            if(score<bestScore){bestScore=score;x=clampedX;y=clampedY;placed=true;}
+          }
+        }
+        // Pass 3: vertical stagger safety net so labels never collide with each other
+        if(!placed){
+          const [baseX,baseY]=clampPt(v.x,v.y);
+          let bestPenalty=Infinity;
+          for(let step=1;step<=8;step++){
+            for(const sign of [-1,1]){
+              for(const xOff of [0,dir*w*.45,-dir*w*.45]){
+                const [clampedX,clampedY]=clampPt(baseX+xOff,baseY+sign*step*(h+2));
+                const boxOverlap=overlapArea(clampedX,clampedY,w,h,boxes);
+                const penalty=boxOverlap*1000+overlapArea(clampedX,clampedY,w,h,pieceBoxes)*4+Math.hypot(clampedX-v.x,clampedY-v.y);
+                if(penalty<bestPenalty){bestPenalty=penalty;x=clampedX;y=clampedY;}
+                if(boxOverlap===0){placed=true;break;}
+              }
+              if(placed)break;
+            }
+            if(placed)break;
+          }
+        }
+        [x,y]=clampPt(x,y);
+        boxes.push({x,y,w,h});
+        townBoxes.push({x,y,w,h});
+        place(el,x,y);el.style.setProperty('--leader-x',(v.x-x)+'px');el.style.setProperty('--leader-y',(v.y-y)+'px');
+        const angle=Math.atan2(v.y-y,v.x-x);
+        el.style.setProperty('--leader-angle',angle+'rad');el.style.setProperty('--leader-length',Math.hypot(v.x-x,v.y-y)+'px');
       }
-    }
-    for(const n of this.atlas!.chapter.nodes){
-      const el=this.buttons.get(n.id)!,v=nodeViews.get(n.id)??s.nodePosition(n.id)!;
-      el.hidden=this.menuVisible||p.distance>37||!v.visible;
-      if(el.hidden)continue;
-      const dir=(n.labelOffset?.[0]??0)<0?-1:1;
-      const w=Math.max(82,n.nameFr.length*6.2+34),h=32;
-      const dx=Math.min(64,Math.max(28,84/p.distance*6));
-      const baseDy=['bruxelles','charleroi','quatre-bras','hougoumont'].includes(n.id)?-26:22;
-      const candidates:[number,number][]=[
-        [v.x+dir*(w*.5+dx),v.y+baseDy],
-        [v.x+dir*(w*.5+dx),v.y-baseDy],
-        [v.x+dir*(w*.5+dx),v.y+baseDy-36],
-        [v.x+dir*(w*.5+dx),v.y+baseDy+36],
-        [v.x-dir*(w*.5+dx),v.y+baseDy],
-        [v.x-dir*(w*.5+dx),v.y-baseDy],
-        [v.x,v.y-pieceRadius*1.45-h*.5],
-        [v.x,v.y+pieceRadius*1.2+h*.5],
-      ];
-      let x=candidates[0][0],y=candidates[0][1];
-      for(const [cx,cy] of candidates){
-        const clampedX=Math.max(w/2+4,Math.min(s.width-w/2-4,cx));
-        const clampedY=Math.max(h/2+48,Math.min(s.height-h/2-10,cy));
-        if(free(clampedX,clampedY,w,h,pieceBoxes)){x=clampedX;y=clampedY;break;}
+      this.townLabelBoxes=townBoxes;
+      const b=s.nodePosition('charleroi')!;
+      this.overviewPin.hidden=!b.visible||p.distance<=37;
+      if(!this.overviewPin.hidden){place(this.overviewPin,b.x,b.y-12);boxes.push({x:b.x,y:b.y-12,w:83,h:31});}
+      if(this.menuVisible){
+        const rect=this.menu.querySelector('.empire-menu-stack')!.getBoundingClientRect();
+        boxes.push({x:rect.x+rect.width/2,y:rect.y+rect.height/2,w:rect.width+8,h:rect.height+8});
       }
-      x=Math.max(w/2+4,Math.min(s.width-w/2-4,x));
-      y=Math.max(h/2+48,Math.min(s.height-h/2-10,y));
-      boxes.push({x,y,w,h});
-      place(el,x,y);el.style.setProperty('--leader-x',(v.x-x)+'px');el.style.setProperty('--leader-y',(v.y-y)+'px');
-      const angle=Math.atan2(v.y-y,v.x-x);
-      el.style.setProperty('--leader-angle',angle+'rad');el.style.setProperty('--leader-length',Math.hypot(v.x-x,v.y-y)+'px');
-    }
-    const b=s.nodePosition('charleroi')!;
-    this.overviewPin.hidden=!b.visible||p.distance<=37;
-    if(!this.overviewPin.hidden){place(this.overviewPin,b.x,b.y-12);boxes.push({x:b.x,y:b.y-12,w:83,h:31});}
-    if(this.menuVisible){
-      const rect=this.menu.querySelector('.empire-menu-stack')!.getBoundingClientRect();
-      boxes.push({x:rect.x+rect.width/2,y:rect.y+rect.height/2,w:rect.width+8,h:rect.height+8});
-    }
-    const scale=Math.max(.68,Math.min(1.03,1.02-(p.distance-42)*.0018));
-    boxes.push(...pieceBoxes);
-    for(const l of this.labelsGeo){
-      const v=s.project(l.x,l.y,l.z);
-      const w=l.w*scale,h=l.h*scale;
-      l.el.hidden=true;
-      if(!v.visible||p.distance<l.min||p.distance>l.max)continue;
-      const geoOffsets:[number,number][]=[
-        [0,0],[0,-h*.72],[0,h*.78],[-w*.52,0],[w*.52,0],
-        [-w*.45,h*.82],[w*.45,h*.82],[-w*.45,-h*.82],[w*.45,-h*.82],[0,h*1.45],[0,-h*1.45],
-      ];
-      for(const [dx,dy] of geoOffsets){
-        const x=v.x+dx,y=v.y+dy;
-        if(x<w/2+4||x>s.width-w/2-4||y<h/2+44||y>s.height-h/2-10||!free(x,y,w,h))continue;
-        l.el.hidden=false;place(l.el,x,y,scale);boxes.push({x,y,w,h});break;
+      const scale=Math.max(.68,Math.min(1.03,1.02-(p.distance-42)*.0018));
+      boxes.push(...pieceBoxes);
+      for(const l of this.labelsGeo){
+        const v=s.project(l.x,l.y,l.z);
+        const w=l.w*scale,h=l.h*scale;
+        l.el.hidden=true;
+        if(!v.visible||p.distance<l.min||p.distance>l.max)continue;
+        const geoOffsets:[number,number][]=[
+          [0,0],[0,-h*.72],[0,h*.78],[-w*.52,0],[w*.52,0],
+          [-w*.45,h*.82],[w*.45,h*.82],[-w*.45,-h*.82],[w*.45,-h*.82],[0,h*1.45],[0,-h*1.45],
+        ];
+        for(const [dx,dy] of geoOffsets){
+          const x=v.x+dx,y=v.y+dy;
+          if(x<w/2+4||x>s.width-w/2-4||y<h/2+topTownSafe||y>s.height-h/2-bottomTownSafe||!free(x,y,w,h))continue;
+          l.el.hidden=false;place(l.el,x,y,scale);boxes.push({x,y,w,h});break;
+        }
       }
+      this.scaleText.textContent=s.scaleKm();this.compass.style.transform='rotate('+p.yaw+'rad)';
+      this.placeHover();
     }
-    this.scaleText.textContent=s.scaleKm();this.compass.style.transform='rotate('+p.yaw+'rad)';
-    this.placeHover();
+
+    // Always project moving armies & pulsing battle bubbles every frame (after townLabelBoxes are up to date)
+    this.projectLiveOverlays(s);
   }
 
   private installDebug(){

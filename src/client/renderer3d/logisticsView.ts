@@ -21,14 +21,56 @@ function sculpt(kind:'rider'|'wagon'|'brigade'|'corps',f:number){
         box('#35363a',-.04,2.25,0,.36,.23,.32);box(gold,.08,1.57,.21,.07,.42,.035,-.4);
         box('#b68c58',-.27,1.44,.28,.31,.23,.14);box('#f5e3bf',-.27,1.54,.30,.23,.035,.08);
     }else if(kind==='wagon'){
-        box('#775639',0,.65,0,2.15,.22,1.10);box('#ad895f',0,.96,0,1.86,.48,1.04);
-        for(const x of [-.56,0,.56])box('#786448',x,1.22,0,.05,.05,1.03);
-        box(coat,0,1.30,0,1.78,.14,.99);
-        for(const x of [-.69,.69])for(const z of [-.62,.62]){
-            part(new T.CylinderGeometry(.37,.37,.12,10),'#473d32',x,.40,z,1,1,1,Math.PI/2);
-            part(new T.CylinderGeometry(.22,.22,.13,8),'#997853',x,.40,z,1,1,1,Math.PI/2);
+        // 19 世纪复古木质双轮篷布弹药车（Caisson）：深胡桃木车厢 + 暗铁木辐双轮 + 亚麻旧帆布拱顶篷 + 极克制细窄阵营饰条
+        const walnut='#4a3525',walnutLight='#5d432e',oakDark='#3b2a1d',iron='#2b2a28',rimWood='#6c5036';
+        const linenTop='#c7bca0',linenSide='#b2a588',linenShade='#877c66';
+        const trim=f?'#7a3a31':'#364d68';
+
+        // 底盘纵梁、车轴与前后木围板
+        box(oakDark,-0.12,.58,0,2.10,.14,1.08);
+        box(iron,-0.15,.56,0,.12,.12,1.50); // 贯通铁木车轴
+        box(walnut,-0.12,.84,0,1.94,.42,1.04); // 深胡桃木车厢主箱体
+        box(walnutLight,-0.12,.90,-0.53,1.96,.09,.04); // 侧面木加强板条
+        box(walnutLight,-0.12,.90,0.53,1.96,.09,.04);
+        // 极克制的细窄阵营色饰条（仅沿两侧车厢下沿细线点缀，告别纯红纯蓝乐高方块）
+        box(trim,-0.12,.76,-0.535,1.72,.055,.025);
+        box(trim,-0.12,.76,0.535,1.72,.055,.025);
+        // 车厢四角锻铁加固包边与底框护条
+        for(const x of [-1.07,.83]){
+            box(iron,x,.84,-.52,.07,.44,.07);
+            box(iron,x,.84,.52,.07,.44,.07);
         }
-        box('#8a704c',1.44,.52,-.36,1,.08,.08);box('#8a704c',1.44,.52,.36,1,.08,.08);
+        // 车内阴影衬底（从前后篷口微露深沉木箱感）
+        box('#2d2219',-0.12,1.09,0,1.88,.10,.92);
+
+        // 亚麻旧帆布拱顶篷（半圆柱拱顶沿 X 轴延展，前后带收口垂帘与深木篷骨）
+        part(new T.CylinderGeometry(.53,.55,1.96,10,1,false,0,Math.PI),linenTop,-0.12,1.05,0,1,1,1,0,Math.PI/2);
+        // 篷布下沿翻边与前后阴影布帘
+        box(linenSide,-0.12,1.06,-.535,1.98,.11,.04);
+        box(linenSide,-0.12,1.06,.535,1.98,.11,.04);
+        part(new T.CylinderGeometry(.49,.49,.06,10,1,false,0,Math.PI),linenShade,-1.08,1.05,0,1,1,1,0,Math.PI/2);
+        part(new T.CylinderGeometry(.49,.49,.06,10,1,false,0,Math.PI),linenShade,.84,1.05,0,1,1,1,0,Math.PI/2);
+        // 3 道暗胡桃木篷布支撑箍骨
+        for(const rx of [-0.74,-0.12,0.50]){
+            part(new T.CylinderGeometry(.56,.56,.055,10,1,true,0,Math.PI),oakDark,rx,1.05,0,1,1,1,0,Math.PI/2);
+        }
+
+        // 左右两只大号 19 世纪暗铁木辐双轮（锻铁轮箍 + 风化橡木轮辋 + 8 根径向木辐条 + 铁包轮毂）
+        for(const z of [-.66,.66]){
+            part(new T.TorusGeometry(.54,.052,6,14),iron,-0.15,.58,z,1,1,1);
+            part(new T.TorusGeometry(.47,.044,6,14),rimWood,-0.15,.58,z,1,1,1);
+            part(new T.CylinderGeometry(.11,.11,.18,8),oakDark,-0.15,.58,z,1,1,1,Math.PI/2);
+            part(new T.CylinderGeometry(.065,.065,.22,8),iron,-0.15,.58,z,1,1,1,Math.PI/2);
+            for(let s=0;s<4;s++){
+                box(rimWood,-0.15,.58,z,.94,.042,.042,(s*Math.PI)/4);
+            }
+        }
+
+        // 前伸双辕杆、横牵引木与驻车支撑脚
+        box(walnut,1.38,.56,-.32,1.05,.075,.075,-.06);
+        box(walnut,1.38,.56,.32,1.05,.075,.075,-.06);
+        box(oakDark,1.26,.57,0,.08,.07,.74);
+        box(oakDark,1.02,.30,0,.065,.54,.065,.08);
     }else{
         box('#87754c',0,1.65,0,.05,3.3,.05);
         const n=kind==='corps'?2:1;
@@ -43,7 +85,7 @@ function sculpt(kind:'rider'|'wagon'|'brigade'|'corps',f:number){
 export class LogisticsView{
     private group=new T.Group();
     private batches=new Map<string,T.InstancedMesh>();
-    private o=new T.Object3D();private material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+    private o=new T.Object3D();private material=new T.MeshStandardMaterial({vertexColors:true,roughness:0.9,metalness:0.08,side:T.DoubleSide});
     constructor(scene:T.Scene){scene.add(this.group);}
     private put(kind:'rider'|'wagon'|'brigade'|'corps',f:number,x:number,y:number,angle:number,scale:number){
         const key=kind+f;let b=this.batches.get(key);
@@ -55,8 +97,12 @@ export class LogisticsView{
     update(w:SimWorld,opacity:number){
         const log=w.logistics;this.group.visible=opacity>.01;if(!this.group.visible)return;
         for(const b of this.batches.values())b.count=0;
+        const combatCompanies=w.companies.filter(c=>c.line!==5).length;
+        const hideMinimalSandboxWagons=w.scenario.mode==='sandbox'&&combatCompanies<=6;
         for(const c of log.couriers)this.put('rider',c.faction,c.x,c.y,-Math.atan2(c.dy,c.dx),1.15);
-        for(const v of log.wagons)if(!v.destroyed&&!(w.hasEldritch&&v.faction===1))this.put('wagon',v.faction,v.x,v.y,v.faction?Math.PI:0,.75);
+        if(!hideMinimalSandboxWagons){
+            for(const v of log.wagons)if(!v.destroyed&&!(w.hasEldritch&&v.faction===1))this.put('wagon',v.faction,v.x,v.y,v.faction?Math.PI:0,.82);
+        }
         for(const [kind,leaders] of [['brigade',log.brigades],['corps',log.corps]] as const)for(const c of leaders){
             const u=w.units[c.commanderId];if(u&&u.hp>0)this.put(kind,c.faction,u.x-4,u.y,0,kind==='corps'?1.22:1);
         }

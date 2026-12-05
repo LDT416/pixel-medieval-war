@@ -302,10 +302,33 @@ export function shortUnitName(u: UnitView): string {
   }
 }
 
-function unitStatusBadge(u: UnitView): { icon: IconName; label: string; danger: boolean } | null {
+/**
+ * 判断单位是否处于「真正受击」状态：
+ * 屏蔽开局 00:00 敌军仅抬枪瞄准（aimLead 前置窗）尚未命中减员或引发士气波动时的误报红三角。
+ */
+function isTrulyUnderFire(u: UnitView, tick?: number): boolean {
+  if (!u.underFire || u.condition === 'gone') return false;
+  const hasCasualties = u.alive < u.peak;
+  const moraleDropped = u.maxMorale > 0 && u.morale < u.maxMorale - 1.5;
+  const inContact =
+    u.status === '交战' ||
+    Boolean(u.tacticalTags?.some(t => t.label === '侧背受袭' || t.label === '白刃鏖战'));
+  if (!hasCasualties && !moraleDropped && !inContact) {
+    // 满编满士气且尚未接敌：仅属敌军齐射前置瞄准标记，不算真正受击
+    if (tick === undefined || tick < 45) return false;
+    return false;
+  }
+  return true;
+}
+
+function unitStatusBadge(u: UnitView, tick?: number): { icon: IconName; label: string; danger: boolean } | null {
   if (u.condition === 'rout') return { icon: 'alert', label: '溃逃', danger: true };
-  if (u.underFire) return { icon: 'alert', label: '受击', danger: true };
   if (u.condition === 'shaken') return { icon: 'alert', label: '动摇', danger: true };
+  if (isTrulyUnderFire(u, tick)) return { icon: 'alert', label: '受击', danger: true };
+  if (u.maxAmmo > 0 && u.ammo / u.maxAmmo < 0.25) {
+    return { icon: 'alert', label: u.ammo <= 0 ? '弹药耗尽' : '弹药告急', danger: true };
+  }
+  if (u.fatigue >= 0.85) return { icon: 'alert', label: '极度疲惫', danger: true };
   if (u.order === 'charge' || u.order === 'assault') return { icon: 'charge', label: '冲锋', danger: false };
   if (u.formation === 'square') return { icon: 'square', label: '方阵', danger: false };
   if (u.kind === 'field_cannon' && u.limbered) return { icon: 'limber', label: '挂车', danger: false };
@@ -321,6 +344,7 @@ function esc(s: string): string {
 export class UnitDock {
   private root = document.createElement('div');
   private detailCard = document.createElement('aside');
+  private mobileBrief = document.createElement('div');
   private hudStack = document.createElement('div');
   private commanderBar = document.createElement('section');
   private palette = document.createElement('nav');
@@ -352,6 +376,10 @@ export class UnitDock {
     this.detailCard.className = 'ud-detail napoleon-panel';
     this.detailCard.hidden = true;
     this.detailCard.setAttribute('aria-label', '选中部队详情');
+
+    this.mobileBrief.className = 'ud-mobile-brief napoleon-panel';
+    this.mobileBrief.hidden = true;
+    this.mobileBrief.setAttribute('aria-label', '选中部队简报');
 
     this.hudStack.className = 'cmd-hud-stack';
 
@@ -425,7 +453,7 @@ export class UnitDock {
 
     this.buildCommanderBar();
     this.buildPalette();
-    this.hudStack.append(this.toast, this.commanderBar, this.palette);
+    this.hudStack.append(this.toast, this.mobileBrief, this.commanderBar, this.palette);
     this.dockWrap.append(this.sideBtn, this.filterStrip, this.prevBtn, this.cardsViewport, this.nextBtn);
     this.root.append(this.detailCard, this.hudStack, this.dockWrap);
     const swallow = (e: Event) => e.stopPropagation();
@@ -571,6 +599,7 @@ export class UnitDock {
       }
     }
 
+    const currentTick = this.bridge.getCommanderOrderSnapshot?.()?.tick;
     const activeKeys = new Set<string>();
     for (const u of list) {
       activeKeys.add(u.key);
@@ -617,7 +646,8 @@ export class UnitDock {
       // 按当前阵营顺序维护 DOM 次序
       this.cardsViewport.append(card);
 
-      card.className = `ud-card ${u.condition}${u.underFire ? ' under-fire' : ''}${u.morale < 35 ? ' low-morale' : ''}`;
+      const trulyUnderFire = isTrulyUnderFire(u, currentTick);
+      card.className = `ud-card ${u.condition}${trulyUnderFire ? ' under-fire' : ''}${u.morale < 35 ? ' low-morale' : ''}`;
       const portrait=card.querySelector('img')!;
       const url=unitPortraitUrl(u.kind,u.faction,u.variant);
       if(portrait.getAttribute('src')!==url){portrait.src=url;portrait.hidden=false;}
@@ -636,7 +666,7 @@ export class UnitDock {
       card.querySelector('.ud-group-badge')!.textContent = groupId ? String(groupId) : '';
 
       const badgeEl = card.querySelector<HTMLElement>('.ud-state-badge')!;
-      const st = unitStatusBadge(u);
+      const st = unitStatusBadge(u, currentTick);
       if (st) {
         badgeEl.className = `ud-state-badge${st.danger ? ' danger' : ''}`;
         badgeEl.innerHTML = svgIcon(st.icon);
@@ -733,6 +763,7 @@ export class UnitDock {
   }
 
   private renderDetailAndPalette() {
+    const currentTick = this.bridge.getCommanderOrderSnapshot?.()?.tick;
     const selectedAll = this.units.filter(u => this.state.selectedKeys.has(u.key) && u.condition !== 'gone');
     const selectedOwned = selectedAll.filter(u => this.ownedAndControllable(u));
     const inspected = this.units.find(u => u.key === this.state.inspectedKey) ?? selectedAll[0];
@@ -753,6 +784,17 @@ export class UnitDock {
         .join('');
       const primary = selectedAll[0];
       this.detailCard.hidden = false;
+      this.mobileBrief.hidden = false;
+      this.mobileBrief.innerHTML = `
+        <span class="umb-dot f${primary.faction}" aria-hidden="true"></span>
+        <strong class="umb-name">已选 ${selectedAll.length} 支</strong>
+        <span class="umb-sep">·</span>
+        <span class="umb-stat">${totalAlive}/${totalPeak}</span>
+        <span class="umb-sep">·</span>
+        <span class="umb-stat">士气${avgMorale}</span>
+        <span class="umb-sep">·</span>
+        <span class="umb-state">歼敌 ${totalKills}</span>
+      `;
       this.detailCard.innerHTML = `
         <div class="ud-detail-head">
           <div class="ud-detail-art" data-faction="${primary.faction}">
@@ -802,7 +844,29 @@ export class UnitDock {
       const tagsHtml = tags.length
         ? `<div class="ud-tactical-tags">${tags.map(t => `<span class="ud-tag tone-${t.tone}">${esc(t.label)}</span>`).join('')}</div>`
         : '';
+      const inspectedUnderFire = isTrulyUnderFire(inspected, currentTick);
       this.detailCard.hidden = false;
+      this.mobileBrief.hidden = false;
+      const briefStateText = inspectedUnderFire
+        ? '受击中！'
+        : inspected.maxAmmo > 0
+          ? reloadStatusText
+          : `${formName}·${inspected.status}`;
+      const briefStateCls = inspectedUnderFire || inspected.ammo <= 0
+        ? 'umb-state is-warn'
+        : inspected.maxAmmo > 0 && reloadReady
+          ? 'umb-state is-ready'
+          : 'umb-state';
+      this.mobileBrief.innerHTML = `
+        <span class="umb-dot f${inspected.faction}" aria-hidden="true"></span>
+        <strong class="umb-name">${esc(shortUnitName(inspected))}</strong>
+        <span class="umb-sep">·</span>
+        <span class="umb-stat">${inspected.alive}/${inspected.peak}</span>
+        <span class="umb-sep">·</span>
+        <span class="umb-stat">士气${Math.round(inspected.morale)}</span>
+        <span class="umb-sep">·</span>
+        <span class="${briefStateCls}">${esc(briefStateText)}</span>
+      `;
       this.detailCard.innerHTML = `
         <div class="ud-detail-head">
           <div class="ud-detail-art" data-faction="${inspected.faction}">
@@ -813,9 +877,9 @@ export class UnitDock {
             <div class="ud-detail-name">${esc(inspected.name)}</div>
             <div class="ud-detail-badges">
               <span class="ud-pill">${esc(formName)}</span>
-              <span class="ud-pill${inspected.underFire || inspected.condition === 'shaken' || inspected.condition === 'rout' ? ' warn' : ''}">${esc(inspected.status)}</span>
+              <span class="ud-pill${inspectedUnderFire || inspected.condition === 'shaken' || inspected.condition === 'rout' ? ' warn' : ''}">${esc(inspected.status)}</span>
               ${(this.state.runningMode && this.ownedAndControllable(inspected)) || inspected.running ? '<span class="ud-pill">急行军</span>' : ''}
-              ${inspected.underFire ? '<span class="ud-pill warn">受击中</span>' : ''}
+              ${inspectedUnderFire ? '<span class="ud-pill warn">受击中</span>' : ''}
             </div>
           </div>
         </div>
@@ -832,6 +896,7 @@ export class UnitDock {
       `;
     } else {
       this.detailCard.hidden = true;
+      this.mobileBrief.hidden = true;
     }
 
     // 2. 居中浮现式 SVG 快捷命令栏
