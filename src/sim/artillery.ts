@@ -155,12 +155,12 @@ export const CREWMAN_HEIGHT = 1.0;
 
 /** 1 world meter = 20 sim px (renderer SCALE = 0.05). */
 export const SIM_PER_METER = 20;
-export const RECOIL_MAX_PX = 18.5; // 0.925 m weighty cannon recoil!
+export const RECOIL_MAX_PX = 21.0; // 1.05 m dramatic, weighty 12-pounder cannon recoil!
 const WHEEL_RADIUS_PX = 19.5;      // 0.725 * 1.35 * 20
 const HALF_TRACK_PX = 17.5;        // 0.62 * 1.35 * 20
-const CAISSON_BACK_PX = 96;        // ~4.8m behind datum where loader grabs charge & shot
-const CREW_WALK_SPEED = 42;        // sim px/sec (brisk hustle around the gun)
-const CREW_RUN_SPEED = 66;         // sim px/sec (urgent hustle / fleeing)
+const CAISSON_BACK_PX = 84;        // ~4.2m behind datum right at the rear caisson chest
+const CREW_WALK_SPEED = 50;        // sim px/sec (brisk hustle around the gun)
+const CREW_RUN_SPEED = 86;         // sim px/sec (double-time hustle between caisson, wheels & muzzle)
 
 const ROLE_ORDER: readonly CrewRole[] = ['rammer', 'loader', 'igniter', 'officer'];
 
@@ -385,7 +385,7 @@ export class ArtillerySystem {
     /** Trigger physical recoil impulse & drill reset when a cannon fires. */
     onCannonFired(w: SimWorld, gun: Soldier, c: Company, ammoKind: AmmoCarryKind) {
         const piece = this.pieces.get(gun.id) ?? this.registerGun(w, gun, c, Math.max(1, gun.crew || DEFAULT_CREW_PER_GUN));
-        piece.recoilVel = 3.55;
+        piece.recoilVel = 4.25;
         piece.phase = 'recoil';
         piece.phaseProgress = 0;
         piece.drillProgress = 0;
@@ -1135,8 +1135,8 @@ export class ArtillerySystem {
             }
             piece.activePushers = pushers;
             if (pushers > 0) {
-                // Cannon ONLY rolls forward while crewmen are physically pushing!
-                const pushDelta = Math.min(piece.recoilDist, 0.22 + 0.14 * pushers);
+                // Cannon ONLY rolls forward while crewmen are physically pushing (~2.0s weighty heave for 4 crewmen!)
+                const pushDelta = Math.min(piece.recoilDist, 0.08 + 0.068 * pushers);
                 piece.recoilDist -= pushDelta;
                 piece.leftWheelRoll += pushDelta / WHEEL_RADIUS_PX;
                 piece.rightWheelRoll += pushDelta / WHEEL_RADIUS_PX;
@@ -1175,7 +1175,7 @@ export class ArtillerySystem {
         }
 
         // Compute normalized progress across stages 3..8 synchronized with gun.cooldown!
-        const totalCycle = Math.max(120, (gun.cooldownMax ?? 410) - 52);
+        const totalCycle = Math.max(120, (gun.cooldownMax ?? 410) - 74);
         const p = clamp(1 - gun.cooldown / totalCycle, 0, 1);
         piece.drillProgress = p;
         const ammoKind = ammoKindForGun(c, gun.aimTarget >= 0 ? Math.hypot(gun.aimX - gun.x, gun.aimY - gun.y) : 800);
@@ -1245,12 +1245,11 @@ export class ArtillerySystem {
             } else {
                 const loadSub = loadActor === rammer ? (sub - 0.35) / 0.65 : sub;
                 loadActor.holdsRammer = false;
-                // Visible 3D powder bag enters bore (0..0.44), then visible 3D cannonball/canister/shell enters bore (0.44..0.90)!
-                loadActor.carrying = loadSub < 0.90 ? ammoKind : 'none';
-                loadActor.loadProgress = clamp(loadSub, 0, 1);
-                // Play load_muzzle twice: once for powder cartridge, once for heavy iron ball!
+                // Ensure loader stands RIGHT beside the bronze muzzle mouth before shoving powder & iron ball into bore!
                 const animCycle = loadSub < 0.45 ? (loadSub / 0.45) : Math.min(1, (loadSub - 0.45) / 0.50);
-                placeAt(loadActor, gun.x, gun.y, 29, -18, toMuzzle, 'load_muzzle', animCycle, CREW_RUN_SPEED, 7);
+                const atMuzzle = placeAt(loadActor, gun.x, gun.y, 31, -17, toMuzzle, 'load_muzzle', animCycle, CREW_RUN_SPEED * 1.15, 7);
+                loadActor.carrying = loadSub < 0.92 ? ammoKind : 'none';
+                loadActor.loadProgress = atMuzzle ? clamp(loadSub, 0, 1) : 0;
             }
 
             // #1 Rammer steps slightly clear and smoothly FLIPS his 3D staff 180° from wet sponge to wooden rammer head!

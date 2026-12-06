@@ -263,20 +263,20 @@ export class DeadcellsArtillery25d {
 
         // 2. Visible 3D White Flannel Powder Cartridge Bag!
         this.powderBags = makeMesh(
-            new T.CylinderGeometry(0.088, 0.105, 0.34, 10),
-            new T.MeshStandardMaterial({ color: 0xf0e7d2, roughness: 0.94, flatShading: true }),
+            new T.CylinderGeometry(0.10, 0.118, 0.38, 10),
+            new T.MeshStandardMaterial({ color: 0xf6eedb, roughness: 0.92, flatShading: true }),
             MAX_UPGRADED_CANNONS,
         );
 
         // 3. Visible 3D Forged-Iron Cannonball (and Howitzer Shell) + Ribbed Brass Canister Tin!
         this.ironBalls = makeMesh(
-            new T.IcosahedronGeometry(0.155, 1),
-            new T.MeshStandardMaterial({ color: 0x262930, roughness: 0.42, metalness: 0.72, flatShading: true }),
+            new T.IcosahedronGeometry(0.175, 1),
+            new T.MeshStandardMaterial({ color: 0x2c303a, roughness: 0.36, metalness: 0.78, flatShading: true }),
             MAX_UPGRADED_CANNONS,
         );
         this.canisterTins = makeMesh(
-            new T.CylinderGeometry(0.115, 0.115, 0.30, 10),
-            new T.MeshStandardMaterial({ color: 0xc2a866, roughness: 0.48, metalness: 0.58, flatShading: true }),
+            new T.CylinderGeometry(0.128, 0.128, 0.34, 10),
+            new T.MeshStandardMaterial({ color: 0xd0b46e, roughness: 0.44, metalness: 0.62, flatShading: true }),
             MAX_UPGRADED_CANNONS,
         );
 
