@@ -81,9 +81,160 @@ function drawFallenInfantry(p:Pixels,f:Faction,guard:boolean,variant:'die'|'dieF
     p.line(glint,9+dir*2,2,13+dir*2,2);
 }
 
+function drawKnockedInfantry(p:Pixels,f:Faction,guard:boolean,frame:number){
+    const [dark,coat,edge]=shades(f);
+    const fr=((frame%4)+4)%4;
+    const drawHat=(hx:number,hy:number)=>{
+        p.box(ink,hx,hy,guard?5:4,guard?5:4);
+        p.box('#464449',hx+1,hy,2,2);
+        p.box(gilt,hx+1,hy+2,1,1);
+    };
+    if(fr===0){
+        // 第 0 帧：受撞猛然仰身离地，双靴蹬空，军帽向后飞脱，火枪脱手
+        p.line('#a49e91',0,-8,5,-4);p.line(ivory,2,-8,9,-7);
+        p.box(boot,5,-4,3,2);p.box(boot,9,-8,3,2);
+        p.box(ink,-6,-14,8,7);p.box(dark,-6,-12,3,5);p.box(coat,-5,-14,6,5);p.box(edge,-4,-14,3,1);
+        p.line(ivory,-5,-13,1,-8);
+        p.box(skin,-9,-17,3,3);p.box(hide,-10,-18,2,2);p.box(ink,-8,-16,1,1);
+        p.line(coat,-5,-13,-10,-10);p.box(skin,-11,-10,2,2);
+        p.line(edge,0,-13,5,-17);p.box(skin,5,-18,2,2);
+        drawHat(-16,-23);
+        p.line(walnut,2,-22,10,-18);p.line(steel,8,-19,15,-15);p.line(glint,13,-16,17,-14);
+    }else if(fr===1){
+        // 第 1 帧：腾空仰面水平翻滚，四肢大字张开，帽与枪各自旋飞
+        p.box(ink,-7,-17,10,6);p.box(dark,-7,-15,9,4);p.box(coat,-6,-17,8,4);p.box(edge,-5,-17,5,1);
+        p.box(ivory,-5,-15,6,1);p.box(ivory,-2,-17,1,5);
+        p.box(skin,-11,-16,3,3);p.box(hide,-12,-17,2,2);p.box(ink,-10,-15,1,1);
+        p.line('#a49e91',3,-16,10,-22);p.box(boot,10,-23,3,2);
+        p.line(ivory,3,-13,11,-9);p.box(boot,11,-9,3,2);
+        p.line(coat,-5,-17,-10,-23);p.box(skin,-11,-24,2,2);
+        p.line(edge,-1,-12,4,-6);p.box(skin,4,-6,2,2);
+        drawHat(-18,-22);
+        p.line(walnut,13,-26,14,-16);p.line(steel,14,-18,16,-9);p.line(glint,15,-11,17,-7);
+    }else if(fr===2){
+        // 第 2 帧：空中倒栽跟头（脚朝天、头朝下），肢体乱舞
+        p.line('#a49e91',-3,-18,-9,-25);p.box(boot,-11,-27,3,2);
+        p.line(ivory,1,-18,6,-26);p.box(boot,6,-28,3,2);
+        p.box(ink,-4,-19,8,7);p.box(dark,-4,-19,3,6);p.box(coat,-3,-18,6,5);p.box(edge,-2,-14,4,1);
+        p.line(ivory,-3,-18,3,-13);
+        p.box(skin,3,-11,3,3);p.box(hide,5,-12,2,2);p.box(ink,4,-10,1,1);
+        p.line(coat,-4,-15,-9,-12);p.box(skin,-10,-12,2,2);
+        p.line(edge,4,-16,10,-14);p.box(skin,10,-14,2,2);
+        drawHat(-15,-15);
+        p.line(walnut,-11,-29,-1,-28);p.line(steel,-3,-28,7,-27);p.line(glint,5,-27,10,-26);
+    }else{
+        // 第 3 帧：下坠俯冲拍向地面，双手前伸护脸，双腿高甩在后
+        p.line('#a49e91',-5,-13,-12,-19);p.box(boot,-14,-21,3,2);
+        p.line(ivory,-4,-10,-11,-12);p.box(boot,-13,-13,3,2);
+        p.box(ink,-5,-14,10,6);p.box(dark,-5,-12,9,4);p.box(coat,-4,-14,8,4);p.box(edge,-3,-14,5,1);
+        p.box('#534539',-3,-15,5,3);p.box('#aaa394',-3,-16,5,1);
+        p.box(skin,5,-9,3,3);p.box(hide,6,-10,2,2);
+        p.line(coat,3,-8,9,-3);p.box(skin,9,-3,2,2);
+        p.line(edge,-1,-9,2,-3);p.box(skin,2,-3,2,2);
+        drawHat(-16,-8);
+        p.line(walnut,9,-12,15,-6);p.line(steel,13,-8,19,-2);p.line(glint,17,-4,21,0);
+    }
+}
+
+function drawDownInfantry(p:Pixels,f:Faction,guard:boolean,frame:number){
+    const [dark,coat,edge]=shades(f);
+    const stir=frame%2===1?1:0;
+    // 真实贴地平躺/侧卧挣扎（贴近 y=0，绝非直立下蹲）
+    p.box(ink,-11,-4-stir,20,6);
+    p.box(skin,-10,-2-stir*2,3,3);p.box(hide,-11,-3-stir*2,2,2);p.box(ink,-8,-2-stir*2,1,1);
+    p.box(dark,-7,-3-stir,7,5);p.box(coat,-7,-3-stir,6,4);p.box(edge,-6,-3-stir,4,1);
+    p.box(ivory,-7,-1-stir,6,1);p.box(ivory,-4,-3-stir,1,4);
+    p.box('#534539',-5,-4-stir,4,2);
+    if(stir){
+        // 第 1 帧：开始喘息撑肘微动，一膝轻屈
+        p.line('#a49e91',0,-3,4,-5);p.line('#a49e91',4,-5,7,-2);
+        p.box(ivory,0,0,5,2);
+        p.box(boot,6,-2,3,2);p.box(boot,5,0,3,2);
+        p.line(coat,-4,-1,-1,2);p.box(skin,-1,1,2,2);
+    }else{
+        // 第 0 帧：重摔平摊于泥地
+        p.box('#a49e91',0,-3,5,2);p.box(ivory,0,0,5,2);
+        p.box(boot,5,-3,3,2);p.box(boot,5,0,3,2);
+        p.line(coat,-5,0,-9,2);p.box(skin,-10,1,2,2);
+        p.line(edge,-2,-3,1,-6);p.box(skin,1,-6,2,1);
+    }
+    // 掉落在旁的军帽与火枪
+    p.box(ink,-16,-2,guard?5:4,guard?5:4);p.box('#464449',-15,-2,2,2);p.box(gilt,-15,0,1,1);
+    p.line(walnut,-5,4,4,3);p.line(steel,3,3,11,2);p.line(glint,9,2,14,2);
+}
+
+function drawGetupInfantry(p:Pixels,f:Faction,guard:boolean,frame:number){
+    const [dark,coat,edge]=shades(f);
+    const fr=Math.min(3,Math.max(0,frame%4));
+    const hand=(x:number,y:number)=>{p.box(hide,x-1,y,3,2);p.box(skin,x,y,2);};
+    if(fr===0){
+        // 第 0 帧：翻身伏地，双手撑泥准备推起
+        p.box(boot,-12,-2,3,2);p.box(boot,-11,0,3,2);
+        p.line('#a49e91',-9,-2,-4,-4);p.line(ivory,-9,0,-3,-3);
+        p.box(ink,-6,-7,9,5);p.box(dark,-6,-5,8,3);p.box(coat,-5,-7,7,4);p.box(edge,-4,-7,4,1);
+        p.box('#534539',-4,-8,5,2);
+        p.box(skin,3,-8,3,3);p.box(hide,2,-9,3,2);p.box(ink,5,-7,1,1);
+        p.line(coat,1,-4,4,0);hand(4,-1);
+        p.line(edge,-1,-3,1,0);hand(1,-1);
+        p.box(ink,-16,-3,guard?5:4,guard?4:4);p.box(gilt,-15,-1,1,1);
+        p.line(walnut,5,2,13,1);p.line(steel,11,1,18,0);
+    }else if(fr===1){
+        // 第 1 帧：双手撑地推起上身至 45°，前脚蹬泥，右手抄枪
+        p.line('#a49e91',-4,-5,-8,-1);p.box(boot,-10,-1,3,2);p.box(ink,-10,0,3);
+        p.line(ivory,-1,-5,2,-1);p.box(boot,1,-2,3,2);p.box(ink,1,0,4);
+        p.box(ink,-5,-11,8,7);p.box(dark,-5,-9,3,5);p.box(coat,-4,-11,6,6);p.box(edge,-3,-11,4,1);
+        p.line(ivory,-4,-10,2,-6);
+        p.box(skin,2,-13,3,3);p.box(hide,1,-14,4,2);p.box(ink,4,-12,1,1);
+        p.line(coat,1,-8,4,-1);hand(4,-1);
+        p.line(edge,2,-8,7,-2);hand(7,-2);
+        p.line(walnut,5,0,13,-3);p.line(steel,11,-2,18,-5);p.line(glint,16,-4,20,-6);
+    }else if(fr===2){
+        // 第 2 帧：单膝跪地起身，左手撑膝，右手提起火枪，军帽戴回
+        p.line('#a49e91',-2,-4,-6,-1);p.box(boot,-7,-1,3,2);p.box(ink,-7,0,3);
+        p.line(ivory,1,-5,4,-5);p.line(ivory,4,-5,4,-1);p.box(boot,3,-2,3,2);p.box(ink,3,0,4);
+        p.box(ink,-3,-13,7,8);p.box(dark,-3,-11,2,6);p.box(coat,-2,-13,5,7);p.box(edge,-1,-13,3,1);
+        p.box(ivory,-2,-6,6);p.box(brass,1,-6);p.line(ivory,-2,-13,3,-7);
+        p.box(skin,0,-16,3,3);p.box(hide,-1,-17,4,2);p.box(ink,2,-16,1,1);
+        if(guard){
+            p.box(ink,-2,-23,6,7);p.box('#55504a',-1,-22,2,3);p.box(brass,1,-18,2);
+        }else{
+            p.box(ink,-2,-21,6,5);p.box('#464449',-2,-21,5);p.box(gilt,2,-19);
+        }
+        p.line(coat,-1,-11,3,-6);hand(3,-6);
+        p.line(walnut,-1,-5,9,-14);p.line(steel,6,-11,13,-17);p.line(glint,11,-15,15,-19);
+        hand(4,-10);
+    }else{
+        // 第 3 帧：屈膝发力将近直立，双手回扛火枪归队
+        p.line('#a49e91',-2,-5,-4,-1);p.box(boot,-5,-2,3,2);p.box(ink,-5,0,3);
+        p.line(ivory,1,-5,3,-1);p.box(boot,2,-2,3,2);p.box(ink,2,0,3);
+        p.box(ink,-3,-15,7,8);p.box(dark,-3,-13,2,7);p.box(coat,-2,-15,5,7);p.box(edge,-1,-15,3,1);
+        p.box(ivory,-2,-8,6);p.box(brass,1,-8);p.line(ivory,-2,-15,3,-9);
+        p.box(skin,1,-18,3,3);p.box(hide,-1,-19,4,2);p.box(ink,2,-18,1,1);
+        if(guard){
+            p.box(ink,-2,-26,6,8);p.box('#55504a',-1,-25,2,3);p.box(brass,1,-20,3);
+        }else{
+            p.box(ink,-2,-23,6,5);p.box('#464449',-2,-23,5);p.box(gilt,2,-21);p.box(f?'#f3efdc':'#be493c',-1,-25,2,2);
+        }
+        p.line(walnut,-1,-6,7,-19);p.line(steel,4,-14,9,-23);p.line(glint,8,-21,10,-25);
+        hand(2,-12);hand(5,-16);
+    }
+}
+
 function infantry(p:Pixels,f:Faction,guard:boolean,a:BakerAction,frame:number,dx:number,dy:number,role=-1) {
     if((a==='die'||a==='dieForward'||a==='dieKneel') && frame>=2){
         drawFallenInfantry(p,f,guard,a,frame);
+        return;
+    }
+    if(a==='knocked'){
+        drawKnockedInfantry(p,f,guard,frame);
+        return;
+    }
+    if(a==='down'){
+        drawDownInfantry(p,f,guard,frame);
+        return;
+    }
+    if(a==='getup'){
+        drawGetupInfantry(p,f,guard,frame);
         return;
     }
     const [dark,coat,edge]=shades(f), steps=[-2,-1,0,1,2,1,0,-1];
@@ -98,7 +249,7 @@ function infantry(p:Pixels,f:Faction,guard:boolean,a:BakerAction,frame:number,dx
     const rise=walking&&frame%2===1?-1:a==='stand'&&frame%4>=2?0:0;
     const recoilShift=isFire?(frame===1?-2:frame===2?-1:0):a==='recoil'?(frame===1?-3:-2):a==='die'||a==='dieForward'||a==='dieKneel'?-2:0;
     const lean=a==='charge'?4:a==='thrust'?3:a==='run'||a==='flee'?2:a==='retreat'?-1:recoilShift;
-    const crouchY=isKneel?5:a==='charge'?1:a==='down'?9:a==='getup'?Math.max(0,6-frame*2):0;
+    const crouchY=isKneel?5:a==='charge'?1:0;
     const headX=lean+(loading?1:0)+(a==='flee'&&frame%4>=2?-1:0);
     const headY=rise+crouchY+(loading?1:0)+(a==='aim'||isFire?1:0);
 
@@ -505,7 +656,7 @@ export function bake(kind:Kind,f:Faction,a:BakerAction,dir:number,frame:number,r
         if(role===2){p.line(walnut,3,-15,18,-36);p.line(gilt,4,-15,19,-36);for(let j=0;j<4;j++)p.box(j<2?'#bd4040':ivory,16-j,-33+j,7-j);}
         else if(role===4 || role===5 || role===3){p.box(ink,-5,-33,10,2);p.box(ink,-3,-35,6,3);p.box(gilt,1,-33,2);p.box(role===4?'#535a50':shades(f)[1],-4,-23,7,5);}
         else{p.box(f?'#233549':'#ac8549',-2,-24,6,6);p.box(gilt,-1,-24,3);}
-    }else if(!gun && !band && effAction!=='die' && effAction!=='dieForward' && effAction!=='dieKneel'){
+    }else if(!gun && !band && effAction!=='die' && effAction!=='dieForward' && effAction!=='dieKneel' && effAction!=='knocked' && effAction!=='down' && effAction!=='getup'){
         if(role===3){
             c.clearRect(-5,-30,13,12);p.box(ink,-5,-21,11,2);p.box(ink,-2,-24,5,4);p.box(gilt,1,-22,2);
             p.box(gilt,-4,-14,3,2);

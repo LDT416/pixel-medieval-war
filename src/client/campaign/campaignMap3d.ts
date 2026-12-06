@@ -3,23 +3,21 @@ import {BriefingDossier} from './briefingDossier';
 import {openEldritchSealDossier} from './eldritchTease';
 import {
   campaignMenuMarkup,
-  campaignChromeMarkup,
-  campaignHoverMarkup,
-  formatCampaignPlaqueMedals,
-  formatCampaignPlaqueMedalsShort,
+  liveArmyDockMarkup,
+  liveArmyInspectorMarkup,
   liveArmyTagMarkup,
   liveBattleBubbleMarkup,
   liveBattleModalMarkup,
   liveOutcomeBannerMarkup,
   liveTelegraphListMarkup,
   liveTheaterChromeMarkup,
+  liveTownInspectorMarkup,
   mountMapSwitch,
   type CampaignViewState,
 } from './campaignMapUi';
 import type {LoadingProgress} from '../ui/loadingProgress';
 import {
   getCampaignMedalStats,
-  getNodeMedal,
   getNodeStatus,
   KIND_LABEL,
   loadProgress,
@@ -34,7 +32,6 @@ import {
 import {campaignAtlas,type Atlas} from './campaignMap3dTerrain';
 import {WarTable} from './campaignMap3dScene';
 import {
-  formatMenCompact,
   formatTheaterClock,
   LiveTheaterEngine,
   type TheaterOutcome,
@@ -52,7 +49,7 @@ export class CampaignMap3dScreen {
   private readonly liveOverlay=div('live-theater-overlay');
   private readonly menu=div('campaign-menu-layer');
   private readonly chrome=div('campaign-chrome-layer');
-  private readonly hover=div('campaign-hover-card');
+  private readonly hoverPill=div('hoi-hover-pill');
   private readonly dossier:BriefingDossier;
   private readonly params=parseCampaignUrlParams();
   private atlas?:Atlas;
@@ -64,43 +61,40 @@ export class CampaignMap3dScreen {
   private visible=false;
   private menuVisible=true;
   private hovered:string|null=null;
-  private urlHover=false;
   private launchTimer=0;
   private labelsGeo:Label[]=[];
   private buttons=new Map<string,HTMLButtonElement>();
   private armyTags=new Map<string,HTMLButtonElement>();
   private battleBubbles=new Map<string,HTMLButtonElement>();
-  private leaderSvg?:SVGSVGElement;
-  private lastLeaderMarkup='';
   private townLabelBoxes:{x:number;y:number;w:number;h:number}[]=[];
   private scaleText!:HTMLElement;
   private compass!:HTMLElement;
   private lastCamera='';
   private overviewPin!:HTMLButtonElement;
 
-  // Live theater UI state
+  // Clean HOI4 / Mount&Blade selection state
   private selectedArmyId:string|null='fr_imperial';
+  private inspectedTownId:string|null=null;
   private openBattleModalId:string|null=null;
   private pendingLiveBattleId:string|null=null;
   private preBattleSpeed:TheaterSpeed=1;
   private lastNonZeroSpeed:TheaterSpeed=1;
-  private telegraphCollapsed=typeof window!=='undefined'&&(window.innerWidth<=860||window.innerHeight<=520);
-  private telegraphUserToggled=false;
+  private telegraphOpen=false;
   private telegraphDirty=true;
   private hudAccum=0;
-  private statusFlashTimer=0;
-  private statusFlashText='';
+  private toastTimer=0;
+  private toastText='';
 
   constructor(private cb:CampaignMapCallbacks,switchMode?:()=>void) {
     this.root.id='campaign-screen';this.root.className='campaign-screen mode-3d';this.root.hidden=true;
-    this.root.setAttribute('aria-label','1815 欧洲战略作战沙盘');
-    this.hover.hidden=true;
-    this.viewport.append(this.labels,this.liveOverlay,this.hover);
+    this.root.setAttribute('aria-label','1815 欧洲实时战略沙盘');
+    this.hoverPill.hidden=true;
+    this.viewport.append(this.labels,this.liveOverlay,this.hoverPill);
     this.root.append(this.viewport,this.chrome,this.menu);
     this.dossier=new BriefingDossier(this.root,{onLaunch:n=>{
       this.theater?.setSpeed(0);
       this.pendingLiveBattleId=null;
-      this.launchTimer=window.setTimeout(()=>{this.close();this.cb.onStartCampaignBattle(n);},360);
+      this.launchTimer=window.setTimeout(()=>{this.close();this.cb.onStartCampaignBattle(n);},260);
     },onClose:()=>{this.lastCamera='';}});
     if(switchMode)mountMapSwitch(this.root,'3d',switchMode);
     document.body.append(this.root);
@@ -115,11 +109,18 @@ export class CampaignMap3dScreen {
     this.progress??=loadProgress(this.atlas.chapter.id,this.params);
     if(!this.theater){
       this.theater=new LiveTheaterEngine(this.atlas.chapter,{
-        onTownOwnerChange:(nodeId)=>{
+        onTownOwnerChange:(nodeId,newOwner)=>{
           this.syncBoardOwnership(nodeId);
+          this.showToast(
+            newOwner==='france'
+              ?`🚩 战线推进！我军已攻占 ${this.theater!.getNodeName(nodeId)}！`
+              :`⚠️ 警报：${this.theater!.getNodeName(nodeId)} 已被联军夺回！`,
+            3.6,
+          );
           this.refreshLiveHud(true);
         },
-        onBattleStarted:()=>{
+        onBattleStarted:(b)=>{
+          this.showToast(`⚔️ ${this.theater!.getNodeName(b.nodeId)} 爆发激战！点击战区气泡可亲临 3D 指挥`,3.5);
           this.refreshLiveHud(true);
         },
         onBattleEnded:(battle)=>{
@@ -147,11 +148,7 @@ export class CampaignMap3dScreen {
       if(this.theater.owners[n.id]==='france')conquered.push(n.id);
       else failed.push(n.id);
     }
-    return {
-      ...base,
-      conquered,
-      failed,
-    };
+    return {...base,conquered,failed};
   }
 
   private syncBoardOwnership(changedNodeId?:string){
@@ -170,17 +167,13 @@ export class CampaignMap3dScreen {
     this.dossier.close();
     const visualProgress=this.buildVisualProgress();
     if(!this.table){
-      this.chrome.innerHTML=campaignChromeMarkup(atlas.chapter)+liveTheaterChromeMarkup();
-      if(!this.telegraphUserToggled&&typeof window!=='undefined'&&(window.innerWidth<=860||window.innerHeight<=520)){
-        this.telegraphCollapsed=true;
-      }
-      this.syncTelegraphCollapsedState();
+      this.chrome.innerHTML=liveTheaterChromeMarkup();
       this.scaleText=this.chrome.querySelector('#cm-scale-text')!;
       this.compass=this.chrome.querySelector('.campaign-compass')!;
       const north=document.createElement('button');
       north.type='button';north.id='cm-north';north.setAttribute('aria-label','复位正北并调节俯仰角');north.title='复位正北 · 俯视 / 斜视';north.textContent='北';
       this.chrome.querySelector('.campaign-zoom-controls')!.append(north);
-      this.syncLegendHint();
+      this.syncTelegraphDrawer();
       this.buildLabels(atlas);
       this.buildLiveOverlayNodes();
       this.bind();
@@ -190,10 +183,12 @@ export class CampaignMap3dScreen {
         visualProgress,
         {
           hover:id=>this.setHover(id),
-          select:id=>this.select(id),
+          select:id=>this.onTownClick(id),
+          rightClickNode:id=>this.onTownRightClick(id),
+          rightClickEmpty:()=>this.onDeselectAll(),
           overlay:s=>this.overlay(s),
           tick:(s,dt,t)=>this.onSceneTick(s,dt,t),
-          selectArmy:armyId=>this.onSelectArmy(armyId),
+          selectArmy:armyId=>this.onSelectArmy(armyId,false),
           selectBattle:battleId=>this.openBattleModal(battleId),
         },
         victory,
@@ -212,13 +207,13 @@ export class CampaignMap3dScreen {
 
   async openFromStartup(onProgress?:LoadingProgress){
     const u=this.params,direct=u.viewCampaign||!!(u.focus||u.hover||u.brief||u.progress);
-    onProgress?.(0.2,'正在展开三维欧洲军机战桌…');
+    onProgress?.(0.2,'正在展开实时战略沙盘…');
     await this.open({showMenu:!direct,playIntro:!direct,focusNodeId:u.focus??u.brief??u.hover});
-    onProgress?.(0.92,'三维地形与微缩棋子已落位');
+    onProgress?.(0.92,'实时战线与军团已就位');
     if(!this.table){onProgress?.(1,'战略地图已就绪');return;}
-    if(u.hover){this.setHover(u.hover);this.urlHover=true;}
+    if(u.hover){this.setHover(u.hover);}
     if(u.brief)this.brief(u.brief,true);
-    onProgress?.(1,'3D 欧洲战略沙盘已就绪');
+    onProgress?.(1,'1815 实时战略地图已就绪');
   }
 
   close(){
@@ -226,7 +221,7 @@ export class CampaignMap3dScreen {
     clearTimeout(this.launchTimer);this.events?.abort();this.events=undefined;
     this.table?.dispose();this.table=null;
     this.dossier.close();this.closeBattleModal();
-    this.hover.hidden=true;this.hovered=null;this.urlHover=false;
+    this.hoverPill.hidden=true;this.hovered=null;
     this.viewport.classList.remove('dragging');
     this.root.hidden=true;document.body.classList.remove('campaign-open');
   }
@@ -260,6 +255,7 @@ export class CampaignMap3dScreen {
     if(!this.table)return;
     this.dossier.close();
     this.selectedArmyId='fr_imperial';
+    this.inspectedTownId=null;
     if(this.theater&&this.theater.outcome==='ongoing'&&this.theater.speed===0){
       this.theater.setSpeed(this.lastNonZeroSpeed||1);
     }
@@ -285,6 +281,7 @@ export class CampaignMap3dScreen {
     this.progress=resetProgress(this.atlas.chapter.id);
     this.theater?.reset();
     this.selectedArmyId='fr_imperial';
+    this.inspectedTownId=null;
     this.pendingLiveBattleId=null;
     this.closeBattleModal();
     this.renderOutcomeBanner('ongoing');
@@ -292,6 +289,7 @@ export class CampaignMap3dScreen {
     this.syncBoardOwnership();
     this.refresh();
     this.telegraphDirty=true;
+    this.showToast('战局已重置 · 选中下方将领头像或直接点击红色敌城发起进攻',3.5);
     this.refreshLiveHud(true);
   }
 
@@ -308,14 +306,15 @@ export class CampaignMap3dScreen {
 
   private setMenu(show:boolean){
     this.menuVisible=show;this.menu.hidden=!show;this.root.classList.toggle('menu-overlay-active',show);
-    this.chrome.querySelector<HTMLElement>('.campaign-topbar')!.hidden=show;
-    this.chrome.querySelector<HTMLElement>('.campaign-legend')!.hidden=show;
-    const clockBar=this.chrome.querySelector<HTMLElement>('#lt-clock-bar');
-    if(clockBar)clockBar.hidden=show;
-    const tgPanel=this.chrome.querySelector<HTMLElement>('#lt-telegraph-panel');
-    if(tgPanel)tgPanel.hidden=show;
-    const orderBanner=this.chrome.querySelector<HTMLElement>('#lt-order-banner');
-    if(orderBanner)orderBanner.hidden=show||(!this.selectedArmyId&&!this.statusFlashText);
+    const toggleHidden=(sel:string,h:boolean)=>{
+      const el=this.chrome.querySelector<HTMLElement>(sel);
+      if(el)el.hidden=h;
+    };
+    toggleHidden('#lt-topbar',show);
+    toggleHidden('#lt-army-dock',show);
+    toggleHidden('#lt-inspector',show||(!this.selectedArmyId&&!this.inspectedTownId));
+    toggleHidden('#lt-telegraph-panel',show||!this.telegraphOpen);
+    toggleHidden('#lt-toast',show||!this.toastText);
     if(show){
       if(this.theater&&this.theater.speed>0){
         this.lastNonZeroSpeed=this.theater.speed;
@@ -325,7 +324,7 @@ export class CampaignMap3dScreen {
     }else if(this.theater&&this.theater.outcome==='ongoing'&&this.theater.speed===0){
       this.theater.setSpeed(this.lastNonZeroSpeed||1);
     }
-    this.urlHover=false;this.setHover(null);this.refresh();
+    this.setHover(null);this.refresh();
   }
 
   private refreshTownButtons(){
@@ -333,39 +332,24 @@ export class CampaignMap3dScreen {
     for(const n of this.atlas.chapter.nodes){
       const b=this.buttons.get(n.id);
       if(!b)continue;
-      const owner=this.theater?.owners[n.id];
-      if(owner){
-        b.dataset.owner=owner;
-        b.dataset.status=owner==='france'?'conquered':'available';
-        b.setAttribute('aria-disabled','false');
-      }else{
-        const status=getNodeStatus(n,this.progress);
-        b.dataset.status=status;
-        b.setAttribute('aria-disabled',String(status==='locked'));
-      }
+      const owner=this.theater?.owners[n.id]??'coalition';
+      b.dataset.owner=owner;
+      b.dataset.status=owner==='france'?'conquered':'available';
+      b.classList.toggle('is-inspected',this.inspectedTownId===n.id);
+      b.setAttribute('aria-disabled','false');
     }
   }
 
-  private isTouchOrCompactViewport():boolean{
-    if(typeof window==='undefined')return false;
-    return window.innerWidth<=900||Boolean(window.matchMedia?.('(pointer: coarse) and (hover: none)').matches);
-  }
-
-  private syncLegendHint(){
-    const hint=this.chrome.querySelector('.leg-hint');
-    if(!hint)return;
-    hint.textContent=this.isTouchOrCompactViewport()
-      ?'单指平移 · 双指缩放旋转 · 点击气泡介入'
-      :'拖动平移 · 右拖环绕 · 空格暂停/继续';
-  }
-
-  private syncTelegraphCollapsedState(){
+  private syncTelegraphDrawer(){
     const panel=this.chrome.querySelector<HTMLElement>('#lt-telegraph-panel');
     const toggleBtn=this.chrome.querySelector<HTMLButtonElement>('#lt-telegraph-toggle');
-    if(panel)panel.classList.toggle('collapsed',this.telegraphCollapsed);
+    if(panel){
+      panel.hidden=this.menuVisible||!this.telegraphOpen;
+      panel.classList.toggle('collapsed',!this.telegraphOpen);
+    }
     if(toggleBtn){
-      toggleBtn.textContent=this.telegraphCollapsed?'展开':'收起';
-      toggleBtn.setAttribute('aria-expanded',String(!this.telegraphCollapsed));
+      toggleBtn.classList.toggle('active',this.telegraphOpen);
+      toggleBtn.setAttribute('aria-expanded',String(this.telegraphOpen));
     }
   }
 
@@ -375,17 +359,7 @@ export class CampaignMap3dScreen {
     const counts=this.theater?.getTownCounts()??{frTowns:this.progress.conquered.length,coTowns:chapter.nodes.length-this.progress.conquered.length,totalTowns:chapter.nodes.length};
     this.menu.innerHTML=campaignMenuMarkup(counts.frTowns,chapter.nodes.length,
       !!localStorage.getItem('1815-last-replay')&&!!this.cb.onReplayLast,document.body.classList.contains('in-battle'));
-    const progEl=this.chrome.querySelector('#cm-progress-text');
-    if(progEl)progEl.textContent='法军控制 '+counts.frTowns+' / '+chapter.nodes.length;
-    const medalEl=this.chrome.querySelector('#cm-medal-text');
-    if(medalEl)medalEl.textContent=formatCampaignPlaqueMedals(this.progress);
-    const medalShortEl=this.chrome.querySelector('#cm-medal-short');
-    if(medalShortEl)medalShortEl.textContent=formatCampaignPlaqueMedalsShort(this.progress);
-    if(!this.telegraphUserToggled&&typeof window!=='undefined'&&(window.innerWidth<=600||window.innerHeight<=480)){
-      this.telegraphCollapsed=true;
-    }
-    this.syncTelegraphCollapsedState();
-    this.syncLegendHint();
+    this.syncTelegraphDrawer();
     this.refreshTownButtons();
     this.lastCamera='';
   }
@@ -406,62 +380,30 @@ export class CampaignMap3dScreen {
     }
   }
 
-  private flashStatus(text:string,duration=3.2){
-    this.statusFlashText=text;
-    this.statusFlashTimer=duration;
-    this.updateOrderBanner();
-  }
-
-  private updateOrderBanner(){
-    const banner=this.chrome.querySelector<HTMLElement>('#lt-order-banner');
-    const textEl=this.chrome.querySelector<HTMLElement>('#lt-order-text');
-    const deselectBtn=this.chrome.querySelector<HTMLButtonElement>('#lt-deselect-player');
-    if(!banner||!textEl||!this.theater)return;
-    if(this.menuVisible){banner.hidden=true;return;}
-    const player=this.theater.getPlayerArmy();
-    const isSel=this.selectedArmyId===player.id;
-    banner.hidden=false;
-    banner.classList.toggle('is-selected',isSel);
-    const compact=typeof window!=='undefined'&&window.innerWidth<=640;
-    if(this.statusFlashText){
-      textEl.textContent=this.statusFlashText;
-    }else if(isSel){
-      if(player.state==='fighting'){
-        textEl.textContent=compact
-          ?`主力在${this.theater.getNodeName(player.nodeId)}激战 · 点气泡亲临指挥`
-          :`帝国北方军团主力正在${this.theater.getNodeName(player.nodeId)}激战（${Math.round(player.men).toLocaleString()}人）· 点击战区气泡可亲临 3D 指挥！`;
-      }else if(player.state==='marching'&&player.targetNodeId){
-        textEl.textContent=compact
-          ?`主力开赴${this.theater.getNodeName(player.targetNodeId)} · 点城镇可改道`
-          :`已选中帝国北方军团主力（${Math.round(player.men).toLocaleString()}人）正开赴${this.theater.getNodeName(player.targetNodeId)} · 点击任意城镇可改道！`;
-      }else{
-        textEl.textContent=compact
-          ?`已选主力(${formatMenCompact(player.men)})：点城镇调兵 · 点气泡介入`
-          :`已选中帝国北方军团主力（${Math.round(player.men).toLocaleString()}人）：点击地图任意城镇或战区气泡即可调兵出击！`;
-      }
-    }else{
-      textEl.textContent=compact
-        ?'城镇检视模式 · 点主力棋子可重新调兵'
-        :'城镇检视模式：点击城镇查看卷宗简报，点击「瓦卢瓦主力」或地图棋子重新下达行军令';
-    }
-    if(deselectBtn){
-      deselectBtn.textContent=isSel?(compact?'检视':'检视城镇'):(compact?'选主力':'选中主力');
+  private showToast(text:string,duration=2.8){
+    this.toastText=text;
+    this.toastTimer=duration;
+    const el=this.chrome.querySelector<HTMLElement>('#lt-toast');
+    if(el){
+      el.textContent=text;
+      el.hidden=this.menuVisible||!text;
     }
   }
 
   private onSceneTick(scene:WarTable,dt:number,t:number){
     if(!this.theater)return;
-    const showLive=!this.menuVisible&&scene.pose.distance<=45;
+    const showLive=!this.menuVisible&&scene.pose.distance<=48;
     scene.setLiveVisible(showLive);
     if(!this.menuVisible){
       this.theater.tick(dt);
     }
-    scene.syncLiveTheater(this.theater,this.selectedArmyId,t,dt);
-    if(this.statusFlashTimer>0){
-      this.statusFlashTimer-=dt;
-      if(this.statusFlashTimer<=0){
-        this.statusFlashText='';
-        this.updateOrderBanner();
+    scene.syncLiveTheater(this.theater,this.selectedArmyId,this.hovered,t,dt);
+    if(this.toastTimer>0){
+      this.toastTimer-=dt;
+      if(this.toastTimer<=0){
+        this.toastText='';
+        const el=this.chrome.querySelector<HTMLElement>('#lt-toast');
+        if(el)el.hidden=true;
       }
     }
     this.hudAccum+=dt;
@@ -469,6 +411,31 @@ export class CampaignMap3dScreen {
       this.hudAccum=0;
       this.refreshLiveHud(false);
     }
+  }
+
+  private renderInspector(){
+    const el=this.chrome.querySelector<HTMLElement>('#lt-inspector');
+    if(!el||!this.theater||!this.atlas)return;
+    if(this.menuVisible){el.hidden=true;return;}
+    if(this.selectedArmyId){
+      const army=this.theater.getArmy(this.selectedArmyId);
+      if(army){
+        el.innerHTML=liveArmyInspectorMarkup(army,this.theater);
+        el.hidden=false;
+        return;
+      }
+    }
+    if(this.inspectedTownId){
+      const node=this.atlas.chapter.nodes.find(n=>n.id===this.inspectedTownId);
+      if(node){
+        const regName=this.atlas.chapter.regions[node.region]?.name??node.name;
+        el.innerHTML=liveTownInspectorMarkup(node,regName,this.theater,this.selectedArmyId);
+        el.hidden=false;
+        return;
+      }
+    }
+    el.hidden=true;
+    el.innerHTML='';
   }
 
   private refreshLiveHud(force:boolean){
@@ -479,28 +446,32 @@ export class CampaignMap3dScreen {
     const clockTextEl=this.chrome.querySelector('#lt-clock-text');
     if(clockTextEl)clockTextEl.textContent=clock.clockText;
     const clockShortEl=this.chrome.querySelector('#lt-clock-text-short');
-    if(clockShortEl)clockShortEl.textContent=`6/${clock.day} ${clock.timeLabel}`;
+    if(clockShortEl)clockShortEl.textContent=`${clock.month}/${clock.day} ${clock.timeLabel}`;
     const dotEl=this.chrome.querySelector('#lt-clock-dot');
     if(dotEl)dotEl.classList.toggle('running',this.theater.speed>0);
 
     const ratioFr=this.chrome.querySelector('#lt-ratio-fr');
     const ratioCo=this.chrome.querySelector('#lt-ratio-co');
-    const ratioCompact=this.chrome.querySelector('#lt-ratio-compact');
     const ratioFill=this.chrome.querySelector<HTMLElement>('#lt-ratio-fill');
-    if(ratioFr)ratioFr.textContent=`法 ${counts.frTowns}`;
-    if(ratioCo)ratioCo.textContent=`${counts.coTowns} 联`;
-    if(ratioCompact)ratioCompact.textContent=`法${counts.frTowns}:${counts.coTowns}联`;
+    if(ratioFr)ratioFr.textContent=`法军 ${counts.frTowns}`;
+    if(ratioCo)ratioCo.textContent=`${counts.coTowns} 联军`;
     if(ratioFill)ratioFill.style.width=`${Math.round((counts.frTowns/Math.max(1,counts.totalTowns))*100)}%`;
-
-    const progEl=this.chrome.querySelector('#cm-progress-text');
-    if(progEl)progEl.textContent=`法军控制 ${counts.frTowns} / ${counts.totalTowns}`;
 
     this.chrome.querySelectorAll<HTMLButtonElement>('[data-lt-speed]').forEach(btn=>{
       const s=Number(btn.dataset.ltSpeed);
       btn.classList.toggle('active',s===this.theater!.speed);
     });
 
-    // Update army floating tag contents
+    // Bottom HOI4 general portrait bar
+    const dockBar=this.chrome.querySelector<HTMLElement>('#lt-army-bar');
+    if(dockBar){
+      dockBar.innerHTML=liveArmyDockMarkup(this.theater.armies,this.selectedArmyId,this.theater);
+    }
+
+    // Left inspector card
+    this.renderInspector();
+
+    // Update on-map compact army counters (with portraits!)
     for(const army of this.theater.armies){
       const el=this.armyTags.get(army.id);
       if(!el)continue;
@@ -508,7 +479,8 @@ export class CampaignMap3dScreen {
       el.classList.toggle('is-selected',isSel);
       el.classList.toggle('is-fighting',army.state==='fighting');
       el.classList.toggle('is-retreating',army.state==='retreating');
-      el.innerHTML=liveArmyTagMarkup(army,isSel);
+      const destName=army.targetNodeId?this.theater.getNodeName(army.targetNodeId):undefined;
+      el.innerHTML=liveArmyTagMarkup(army,isSel,destName);
     }
 
     // Sync active live battle bubbles
@@ -547,7 +519,7 @@ export class CampaignMap3dScreen {
       }
     }
 
-    // Update telegraph scroll when dirty
+    // Update telegraph drawer when dirty
     if(this.telegraphDirty||force){
       this.telegraphDirty=false;
       const list=this.chrome.querySelector('#lt-telegraph-list');
@@ -555,8 +527,6 @@ export class CampaignMap3dScreen {
       if(list)list.innerHTML=liveTelegraphListMarkup(this.theater.telegraphs);
       if(countEl)countEl.textContent=String(this.theater.telegraphs.length);
     }
-
-    this.updateOrderBanner();
   }
 
   private renderOutcomeBanner(outcome:TheaterOutcome){
@@ -623,24 +593,86 @@ export class CampaignMap3dScreen {
     },180);
   }
 
-  private onSelectArmy(armyId:string){
+  private onSelectArmy(armyId:string,focusCamera:boolean){
     if(!this.theater||this.menuVisible)return;
     const army=this.theater.getArmy(armyId);
     if(!army)return;
-    if(army.state==='fighting'&&army.battleId){
-      this.openBattleModal(army.battleId);
+    this.selectedArmyId=army.id;
+    this.inspectedTownId=null;
+    this.refreshTownButtons();
+    if(focusCamera)this.table?.focusGeo(army.lon,army.lat,14.2);
+    this.refreshLiveHud(true);
+  }
+
+  private issueOrderToTown(armyId:string,nodeId:string){
+    if(!this.theater)return;
+    const army=this.theater.getArmy(armyId);
+    if(!army||army.faction!=='france')return;
+    const activeBattleHere=this.theater.getBattleAtNode(nodeId);
+    if(army.state==='fighting'&&activeBattleHere&&army.battleId===activeBattleHere.id){
+      this.openBattleModal(activeBattleHere.id);
       return;
     }
-    if(army.isPlayer){
-      this.selectedArmyId=this.selectedArmyId===army.id?null:army.id;
-      if(this.selectedArmyId)this.table?.focusGeo(army.lon,army.lat,14.2);
+    const res=this.theater.orderArmy(armyId,nodeId);
+    if(res.ok){
+      const isAttack=this.theater.owners[nodeId]!=='france';
+      this.table?.spawnOrderPulse(nodeId,isAttack);
+      const eta=res.etaHours?`（约 ${res.etaHours.toFixed(1)} 小时）`:'';
+      const pauseNote=this.theater.speed===0?' · 已暂停，按空格开始推进':'';
+      this.showToast(
+        `${isAttack?'⚔️':'➤'} ${army.shortName} 已规划${isAttack?'进攻':'开赴'} ${this.theater.getNodeName(nodeId)}${eta}${pauseNote}`,
+        2.8,
+      );
       this.refreshLiveHud(true);
-    }else{
-      const sideLabel=army.faction==='france'?'友军':'联军';
-      const dest=army.targetNodeId?` → 正开赴${this.theater.getNodeName(army.targetNodeId)}`:` · 驻防${this.theater.getNodeName(army.nodeId)}`;
-      this.flashStatus(`${sideLabel}【${army.name}】${army.commander}（${Math.round(army.men).toLocaleString()}人${dest}）`);
-      this.table?.focusGeo(army.lon,army.lat,14.2);
+    }else if(res.reason){
+      this.showToast(res.reason,2.4);
     }
+  }
+
+  private onTownClick(id:string){
+    if(this.menuVisible){this.enterChapter1();return;}
+    if(!this.theater)return;
+    const activeBattle=this.theater.getBattleAtNode(id);
+    const selArmy=this.selectedArmyId?this.theater.getArmy(this.selectedArmyId):undefined;
+
+    // If player has a French army selected, clicking another town immediately orders a march/attack!
+    if(selArmy&&selArmy.faction==='france'&&selArmy.state!=='fighting'&&selArmy.state!=='retreating'){
+      if(!(selArmy.state==='idle'&&selArmy.nodeId===id)){
+        this.issueOrderToTown(selArmy.id,id);
+        return;
+      }
+    }
+
+    // Otherwise if a battle is raging at this town, open intervention modal
+    if(activeBattle){
+      this.openBattleModal(activeBattle.id);
+      return;
+    }
+
+    // Inspect town card in the left panel!
+    this.selectedArmyId=null;
+    this.inspectedTownId=id;
+    this.refreshTownButtons();
+    this.refreshLiveHud(true);
+  }
+
+  private onTownRightClick(id:string){
+    if(this.menuVisible||!this.theater)return;
+    const selArmy=this.selectedArmyId?this.theater.getArmy(this.selectedArmyId):undefined;
+    if(selArmy&&selArmy.faction==='france'){
+      this.issueOrderToTown(selArmy.id,id);
+    }else{
+      this.selectedArmyId='fr_imperial';
+      this.issueOrderToTown('fr_imperial',id);
+    }
+  }
+
+  private onDeselectAll(){
+    if(this.menuVisible)return;
+    this.selectedArmyId=null;
+    this.inspectedTownId=null;
+    this.refreshTownButtons();
+    this.refreshLiveHud(true);
   }
 
   private bind(){
@@ -658,21 +690,9 @@ export class CampaignMap3dScreen {
         this.renderOutcomeBanner('ongoing');
         this.refreshLiveHud(true);
       },
-      'lt-focus-player':()=>{
-        if(!this.theater)return;
-        const p=this.theater.getPlayerArmy();
-        this.selectedArmyId=p.id;
-        this.table?.focusGeo(p.lon,p.lat,13.6);
-        this.refreshLiveHud(true);
-      },
-      'lt-deselect-player':()=>{
-        this.selectedArmyId=this.selectedArmyId==='fr_imperial'?null:'fr_imperial';
-        this.refreshLiveHud(true);
-      },
       'lt-telegraph-toggle':()=>{
-        this.telegraphUserToggled=true;
-        this.telegraphCollapsed=!this.telegraphCollapsed;
-        this.syncTelegraphCollapsedState();
+        this.telegraphOpen=!this.telegraphOpen;
+        this.syncTelegraphDrawer();
       },
       'cm-command':()=>leave(this.cb.onOpenCustomCommand),'cm-sandbox':()=>leave(this.cb.onOpenSandbox),
       'cm-spectator':()=>leave(this.cb.onOpenSpectator),'cm-settings':()=>leave(this.cb.onOpenSettings),
@@ -683,22 +703,29 @@ export class CampaignMap3dScreen {
     this.root.addEventListener('click',e=>{
       const target=e.target as Element;
 
-      // Speed selector buttons
-      const speedBtn=target.closest<HTMLElement>('[data-lt-speed]');
-      if(speedBtn){
-        const spd=Number(speedBtn.dataset.ltSpeed) as TheaterSpeed;
-        this.setSpeed(spd);
+      if(target.closest('[data-tg-close]')){
+        this.telegraphOpen=false;
+        this.syncTelegraphDrawer();
         return;
       }
 
-      // Telegraph entry -> fly camera to event town
+      if(target.closest('[data-inspector-close]')){
+        this.onDeselectAll();
+        return;
+      }
+
+      const speedBtn=target.closest<HTMLElement>('[data-lt-speed]');
+      if(speedBtn){
+        this.setSpeed(Number(speedBtn.dataset.ltSpeed) as TheaterSpeed);
+        return;
+      }
+
       const tgBtn=target.closest<HTMLElement>('[data-telegraph-node]');
       if(tgBtn?.dataset.telegraphNode){
         this.table?.focusNode(tgBtn.dataset.telegraphNode);
         return;
       }
 
-      // Live battle intervention modal buttons
       const interveneBtn=target.closest<HTMLElement>('[data-lt-intervene]');
       if(interveneBtn?.dataset.ltIntervene){
         this.launchLiveBattleIntervention(interveneBtn.dataset.ltIntervene);
@@ -709,21 +736,62 @@ export class CampaignMap3dScreen {
         return;
       }
 
-      // Battle bubble click
       const bubbleBtn=target.closest<HTMLElement>('[data-battle-id]');
       if(bubbleBtn?.dataset.battleId){
         this.openBattleModal(bubbleBtn.dataset.battleId);
         return;
       }
 
-      // Army tag click
-      const armyBtn=target.closest<HTMLElement>('[data-army-id]');
-      if(armyBtn?.dataset.armyId){
-        this.onSelectArmy(armyBtn.dataset.armyId);
+      const haltBtn=target.closest<HTMLElement>('[data-army-halt]');
+      if(haltBtn?.dataset.armyHalt&&this.theater){
+        const res=this.theater.haltArmy(haltBtn.dataset.armyHalt);
+        if(res.reason)this.showToast(res.reason,2.4);
+        this.refreshLiveHud(true);
         return;
       }
 
-      // Town dossier quick-info button
+      const aiBtn=target.closest<HTMLElement>('[data-army-ai]');
+      if(aiBtn?.dataset.armyAi&&this.theater){
+        const a=this.theater.getArmy(aiBtn.dataset.armyAi);
+        if(a){
+          this.theater.setArmyAiControlled(a.id,!a.aiControlled);
+          this.showToast(`${a.shortName} 已切换为 ${a.aiControlled?'AI 自动协防':'玩家直属指挥'}`,2.2);
+          this.refreshLiveHud(true);
+        }
+        return;
+      }
+
+      const attackNodeBtn=target.closest<HTMLElement>('[data-attack-node]');
+      if(attackNodeBtn?.dataset.attackNode&&this.theater){
+        const p=this.theater.getPlayerArmy();
+        this.selectedArmyId=p.id;
+        this.inspectedTownId=null;
+        this.issueOrderToTown(p.id,attackNodeBtn.dataset.attackNode);
+        return;
+      }
+
+      const dispatchNodeBtn=target.closest<HTMLElement>('[data-dispatch-node]');
+      if(dispatchNodeBtn?.dataset.dispatchNode&&this.theater){
+        const sel=this.selectedArmyId?this.theater.getArmy(this.selectedArmyId):undefined;
+        const cmdArmy=sel&&sel.faction==='france'?sel:this.theater.getPlayerArmy();
+        this.selectedArmyId=cmdArmy.id;
+        this.inspectedTownId=null;
+        this.issueOrderToTown(cmdArmy.id,dispatchNodeBtn.dataset.dispatchNode);
+        return;
+      }
+
+      const focusArmyBtn=target.closest<HTMLElement>('[data-focus-army]');
+      const armyBtn=target.closest<HTMLElement>('[data-army-id]');
+      if(armyBtn?.dataset.armyId){
+        this.onSelectArmy(armyBtn.dataset.armyId,!!focusArmyBtn);
+        return;
+      }
+      if(focusArmyBtn?.dataset.focusArmy){
+        const a=this.theater?.getArmy(focusArmyBtn.dataset.focusArmy);
+        if(a)this.table?.focusGeo(a.lon,a.lat,13.6);
+        return;
+      }
+
       const infoBtn=target.closest<HTMLElement>('[data-node-info]');
       if(infoBtn?.dataset.nodeInfo){
         e.stopPropagation();
@@ -737,16 +805,19 @@ export class CampaignMap3dScreen {
 
     this.labels.addEventListener('pointerover',e=>{
       const id=(e.target as Element).closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
-      if(id){this.urlHover=false;this.setHover(id);}
+      if(id)this.setHover(id);
     },options);
-    this.labels.addEventListener('focusin',e=>this.setHover((e.target as HTMLElement).dataset.nodeId??null),options);
-    this.labels.addEventListener('focusout',()=>this.setHover(null),options);
+    this.labels.addEventListener('pointerout',e=>{
+      const related=e.relatedTarget as Element|null;
+      if(!related?.closest('[data-node-id]'))this.setHover(null);
+    },options);
 
     window.addEventListener('keydown',e=>{
       if(!this.visible)return;
       if(e.key==='Escape'){
         if(this.openBattleModalId){this.closeBattleModal();return;}
-        if(this.dossier.isOpen){this.dossier.close();this.urlHover=false;this.setHover(null);return;}
+        if(this.dossier.isOpen){this.dossier.close();return;}
+        if(this.selectedArmyId||this.inspectedTownId){this.onDeselectAll();return;}
       }
       if(e.code==='Space'&&!this.menuVisible&&!this.dossier.isOpen){
         const tag=(document.activeElement?.tagName??'').toLowerCase();
@@ -758,52 +829,13 @@ export class CampaignMap3dScreen {
 
     window.addEventListener('resize',()=>{
       if(!this.visible)return;
-      this.syncLegendHint();
-      if(!this.telegraphUserToggled&&(window.innerWidth<=600||window.innerHeight<=480)){
-        this.telegraphCollapsed=true;
-      }
-      this.syncTelegraphCollapsedState();
-      this.updateOrderBanner();
       this.lastCamera='';
     },options);
   }
 
-  private select(id:string){
-    if(this.menuVisible){this.enterChapter1();return;}
-    const n=this.atlas?.chapter.nodes.find(n=>n.id===id);
-    if(!n)return;
-    if(this.theater&&this.selectedArmyId==='fr_imperial'){
-      const player=this.theater.getPlayerArmy();
-      const activeBattleHere=this.theater.getBattleAtNode(id);
-      if(player.state==='fighting'&&activeBattleHere&&player.battleId===activeBattleHere.id){
-        this.openBattleModal(activeBattleHere.id);
-        return;
-      }
-      if(player.state==='idle'&&player.nodeId===id){
-        if(activeBattleHere)this.openBattleModal(activeBattleHere.id);
-        else this.brief(id);
-        return;
-      }
-      const res=this.theater.orderPlayerArmy(id);
-      if(res.ok){
-        this.flashStatus(`军令已下达：瓦卢瓦主力正沿官道开赴${n.name}！`);
-        this.refreshLiveHud(true);
-      }else if(res.reason){
-        this.flashStatus(res.reason);
-      }
-      return;
-    }
-    const activeBattle=this.theater?.getBattleAtNode(id);
-    if(activeBattle){
-      this.openBattleModal(activeBattle.id);
-      return;
-    }
-    this.brief(id);
-  }
-
   private brief(id:string,snap=false,focus=true){
     const chapter=this.atlas?.chapter,n=chapter?.nodes.find(n=>n.id===id);if(!chapter||!n)return;
-    this.urlHover=false;this.setHover(null);
+    this.setHover(null);
     this.closeBattleModal();
     const owner=this.theater?.owners[n.id];
     const effectiveStatus=owner?(owner==='france'?'conquered':'available'):getNodeStatus(n,this.progress);
@@ -812,46 +844,45 @@ export class CampaignMap3dScreen {
   }
 
   private setHover(id:string|null){
-    if((this.urlHover&&!id)||!this.table)return;
+    if(!this.table)return;
     if(this.menuVisible||this.dossier.isOpen||this.openBattleModalId)id=null;
     if(this.hovered===id)return;
     const n=this.atlas?.chapter.nodes.find(n=>n.id===id);
-    this.hovered=this.table.hovered=n?.id??null;this.hover.hidden=!n;
+    this.hovered=this.table.hovered=n?.id??null;
     this.viewport.classList.toggle('over-piece',!!n);
-    if(n){
-      const liveOwner=this.theater?.owners[n.id];
-      const liveHint=this.selectedArmyId==='fr_imperial'?'点击调遣帝国主力前往':'点击查看战区简报';
-      this.hover.innerHTML=campaignHoverMarkup(
-        n,
-        getNodeStatus(n,this.progress),
-        getNodeMedal(this.progress,n.id),
-        liveOwner,
-        liveHint,
-      );
+    if(n&&this.theater){
+      const owner=this.theater.owners[n.id]??'coalition';
+      const sel=this.selectedArmyId?this.theater.getArmy(this.selectedArmyId):undefined;
+      const preview=sel&&sel.faction==='france'?this.theater.previewRoute(sel.id,n.id):null;
+      const actionLine=preview
+        ?`${preview.willAttack?'⚔️ 点击发起进攻':'➤ 点击调兵前往'} · 约 ${preview.etaHours.toFixed(1)}h`
+        :`点击查看 ${n.name} 驻防态势`;
+      this.hoverPill.innerHTML=`
+        <span class="hp-dot owner-${owner}"></span>
+        <strong>${n.name}</strong>
+        <span class="hp-act ${preview?.willAttack?'is-attack':''}">${actionLine}</span>
+      `;
+      this.hoverPill.hidden=false;
       this.placeHover();
+    }else{
+      this.hoverPill.hidden=true;
     }
   }
 
   private placeHover(){
     if(!this.hovered||!this.table)return;
-    const p=this.table.nodePosition(this.hovered);if(!p)return;
-    this.hover.hidden=!p.visible;
-    const w=this.hover.offsetWidth||248,h=this.hover.offsetHeight||214;
-    const x=p.x+w+34>this.table.width ? p.x-w-22 : p.x+22;
-    const y=Math.min(Math.max(14,p.y-h*.73),this.table.height-h-12);
-    this.hover.style.transform='translate('+Math.max(8,x)+'px,'+Math.max(8,y)+'px)';
+    const p=this.table.nodePosition(this.hovered);if(!p){this.hoverPill.hidden=true;return;}
+    this.hoverPill.hidden=!p.visible;
+    const w=this.hoverPill.offsetWidth||180,h=this.hoverPill.offsetHeight||32;
+    const x=Math.max(12,Math.min(this.table.width-w-12,p.x-w*0.5));
+    const y=Math.max(66,p.y-h-28);
+    this.hoverPill.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
   }
 
   private buildLiveOverlayNodes(){
     this.liveOverlay.replaceChildren();
     this.armyTags.clear();
     this.battleBubbles.clear();
-    this.lastLeaderMarkup='';
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('class','live-leader-layer');
-    svg.setAttribute('aria-hidden','true');
-    this.liveOverlay.append(svg);
-    this.leaderSvg=svg;
     if(!this.theater)return;
     for(const army of this.theater.armies){
       const btn=document.createElement('button');
@@ -876,23 +907,25 @@ export class CampaignMap3dScreen {
     const powers=['france','britain','prussia-east','austria','russia-poland'];
     const rank=(id:string)=>powers.includes(id)?powers.indexOf(id):powers.length;
     const borders=[...atlas.borders.features].sort((a,b)=>rank(a.properties.id)-rank(b.properties.id));
-    for(const {properties:p} of borders)label(p.name,p.nameFr,p.labelLon,p.labelLat,'country faction-'+p.faction,33,210);
-    for(const n of atlas.chapter.seaLabels)label(n.name,n.nameFr,n.lon,n.lat,'sea',22,215);
-    // 比利时密集战区河名锚点微调：避开沙勒罗瓦西偏底座与那慕尔要塞底座
-    const riverAnchorShift:Record<string,[number,number]>={Sambre:[-.17,-.065],Meuse:[.13,.045]};
-    for(const n of atlas.chapter.riverLabels){
-      const [dlon,dlat]=riverAnchorShift[n.nameFr]??[0,0];
-      label(n.name,n.nameFr,n.lon+dlon,n.lat+dlat,'river',10,64);
-    }
-    for(const n of atlas.chapter.futureChapters)label(n.name,n.nameFr,n.lon,n.lat,'future-chapter',28,115);
+    for(const {properties:p} of borders)label(p.name,p.nameFr,p.labelLon,p.labelLat,'country faction-'+p.faction,34,210);
+    for(const n of atlas.chapter.seaLabels)label(n.name,n.nameFr,n.lon,n.lat,'sea',24,215);
+    for(const n of atlas.chapter.futureChapters)label(n.name,n.nameFr,n.lon,n.lat,'future-chapter',32,115);
+
+    // Clean, ultra-readable HOI4 town badges (zero spiderweb leader lines!)
     for(const n of atlas.chapter.nodes){
-      const el=document.createElement('button');el.type='button';el.className='campaign-node terrain-node';el.dataset.nodeId=n.id;
-      el.setAttribute('aria-label',n.name+' ('+n.nameFr+') · '+KIND_LABEL[n.kind]);
-      el.innerHTML='<span class="node-label"><span class="node-label-text"><b>'+n.name+'</b><small>'+n.nameFr+'</small></span><span class="node-dossier-pin" data-node-info="'+n.id+'" title="查看城镇战役简报" aria-label="查看'+n.name+'简报">卷</span></span>';
-      this.labels.append(el);this.buttons.set(n.id,el);
+      const el=document.createElement('button');
+      el.type='button';
+      el.className='campaign-node hoi-town-pill';
+      el.dataset.nodeId=n.id;
+      el.setAttribute('aria-label',n.name+' · '+KIND_LABEL[n.kind]);
+      el.innerHTML=`<i class="hoi-town-dot" aria-hidden="true"></i><b>${n.name}</b>`;
+      this.labels.append(el);
+      this.buttons.set(n.id,el);
     }
+
     this.overviewPin=document.createElement('button');this.overviewPin.type='button';this.overviewPin.id='cm-area';
-    this.overviewPin.className='theatre-pin';this.overviewPin.textContent='比利时战区';this.labels.append(this.overviewPin);
+    this.overviewPin.className='theatre-pin';this.overviewPin.textContent='进入比利时实时战线';this.labels.append(this.overviewPin);
+
     const measure=()=>{
       for(const {el} of this.labelsGeo)el.hidden=false;
       for(const l of this.labelsGeo){
@@ -908,160 +941,71 @@ export class CampaignMap3dScreen {
 
   private projectLiveOverlays(s:WarTable){
     if(!this.theater)return;
-    const hideAll=this.menuVisible||s.pose.distance>45;
-    const isCompact=s.width<=640;
-    const isShortLandscape=s.height<=480&&!isCompact;
-    const topSafe=isCompact?112:(isShortLandscape?96:140);
-    const bottomSafe=isCompact?76:(isShortLandscape?52:68);
-    const sideSafe=isCompact?6:12;
+    const hideAll=this.menuVisible||s.pose.distance>48;
+    const topSafe=64;
+    const bottomSafe=96;
+    const sideSafe=10;
 
-    // 预登记所有可见城镇标签碰撞框，确保气泡与军团牌绝不压住城镇按钮
     const occupied:{x:number;y:number;w:number;h:number}[]=this.townLabelBoxes.map(b=>({
-      x:b.x,
-      y:b.y,
-      w:b.w+6,
-      h:b.h+6,
+      x:b.x,y:b.y,w:b.w+4,h:b.h+4,
     }));
 
     const isFree=(cx:number,cy:number,w:number,h:number)=>
       !occupied.some(b=>Math.abs(b.x-cx)*2<b.w+w&&Math.abs(b.y-cy)*2<b.h+h);
 
-    const overlapCost=(cx:number,cy:number,w:number,h:number)=>{
-      let area=0;
-      for(const b of occupied){
-        const ox=(b.w+w)*0.5-Math.abs(b.x-cx);
-        if(ox<=0)continue;
-        const oy=(b.h+h)*0.5-Math.abs(b.y-cy);
-        if(oy<=0)continue;
-        area+=ox*oy;
-      }
-      return area;
-    };
-
-    const placeWithRepulsion=(anchorX:number,anchorY:number,w:number,h:number,preferDy:number)=>{
-      const minX=w*0.5+sideSafe;
-      const maxX=Math.max(minX,s.width-w*0.5-sideSafe);
-      const minY=topSafe+h;
-      const maxY=Math.max(minY,s.height-bottomSafe);
+    // Gentle local offset placement (stays right on top of each army — no flying across the screen!)
+    const placeNearby=(ax:number,ay:number,w:number,h:number,preferDy:number)=>{
+      const minX=w*0.5+sideSafe,maxX=Math.max(minX,s.width-w*0.5-sideSafe);
+      const minY=topSafe+h,maxY=Math.max(minY,s.height-bottomSafe);
       const clampX=(v:number)=>Math.max(minX,Math.min(maxX,v));
       const clampY=(v:number)=>Math.max(minY,Math.min(maxY,v));
-
-      const baseX=clampX(anchorX);
-      const baseY=clampY(anchorY+preferDy);
-
-      // 广域多圈螺旋 + 上下左右弹性候选位
-      const candidates:[number,number][]=[
-        [baseX,baseY],
-        [clampX(anchorX-w*0.55),baseY],
-        [clampX(anchorX+w*0.55),baseY],
-        [baseX,clampY(anchorY+h+18)],
+      const offsets:[number,number][]=[
+        [0,preferDy],
+        [w*0.65,preferDy],
+        [-w*0.65,preferDy],
+        [0,preferDy-h-8],
+        [w*0.72,h+14],
+        [-w*0.72,h+14],
+        [0,h+18],
+        [w*0.9,0],
+        [-w*0.9,0],
+        [0,preferDy-h*2-14],
       ];
-      const stepX=w*0.64+10;
-      const stepY=h+9;
-      const rings:[number,number][]=[[1.0,10],[1.75,14],[2.55,16],[3.35,18]];
-      for(const [mult,steps] of rings){
-        const rx=stepX*mult;
-        const ry=stepY*mult;
-        for(let i=0;i<steps;i++){
-          // 从正上方(-PI/2)起顺逆交错发散，优先上方与左右两侧
-          const signedIdx=i%2===0?i/2:-(i+1)/2;
-          const ang=-Math.PI*0.5+(signedIdx/steps)*Math.PI*2;
-          const cx=clampX(anchorX+Math.cos(ang)*rx);
-          const cy=clampY(anchorY+preferDy*0.45+Math.sin(ang)*ry);
-          candidates.push([cx,cy]);
-        }
+      for(const [dx,dy] of offsets){
+        const cx=clampX(ax+dx),cy=clampY(ay+dy);
+        if(isFree(cx,cy-h*0.5,w,h))return {x:cx,y:cy};
       }
-
-      let bestX=baseX,bestY=baseY,bestScore=Infinity;
-      for(const [cx,cy] of candidates){
-        const centerY=cy-h*0.5;
-        if(isFree(cx,centerY,w,h)){
-          return {x:cx,y:cy};
-        }
-        const ov=overlapCost(cx,centerY,w,h);
-        const dist=Math.hypot(cx-anchorX,centerY-anchorY);
-        const score=ov*6+dist*0.75;
-        if(score<bestScore){
-          bestScore=score;
-          bestX=cx;
-          bestY=cy;
-        }
-      }
-      return {x:bestX,y:bestY};
+      return {x:clampX(ax),y:clampY(ay+preferDy)};
     };
 
-    const leaders:string[]=[];
-    const emitLeader=(
-      el:HTMLElement,
-      boxX:number,
-      boxBottomY:number,
-      w:number,
-      h:number,
-      anchorX:number,
-      anchorY:number,
-      kind:'battle'|'player'|'army',
-    )=>{
-      const boxCenterY=boxBottomY-h*0.5;
-      const dx=anchorX-boxX;
-      const dy=anchorY-boxCenterY;
-      const dist=Math.hypot(dx,dy);
-      el.style.setProperty('--leader-dx',`${dx.toFixed(1)}px`);
-      el.style.setProperty('--leader-dy',`${dy.toFixed(1)}px`);
-      if(dist>16){
-        el.dataset.hasLeader='1';
-        // 从卡片最贴近锚点的边缘中点连出，不穿过文字内部
-        const clampEdgeX=Math.max(boxX-w*0.38,Math.min(boxX+w*0.38,anchorX));
-        const edgeY=anchorY>=boxCenterY?boxBottomY:boxBottomY-h;
-        const cls=kind==='battle'?'lt-leader-battle':kind==='player'?'lt-leader-player':'lt-leader-army';
-        leaders.push(
-          `<line class="lt-leader-shadow" x1="${clampEdgeX.toFixed(1)}" y1="${edgeY.toFixed(1)}" x2="${anchorX.toFixed(1)}" y2="${anchorY.toFixed(1)}" />`+
-          `<line class="${cls}" x1="${clampEdgeX.toFixed(1)}" y1="${edgeY.toFixed(1)}" x2="${anchorX.toFixed(1)}" y2="${anchorY.toFixed(1)}" />`+
-          `<circle class="lt-leader-dot ${cls}" cx="${anchorX.toFixed(1)}" cy="${anchorY.toFixed(1)}" r="${kind==='army'?'2.1':'2.5'}" />`,
-        );
-      }else{
-        delete el.dataset.hasLeader;
-      }
-    };
-
-    // 1. 优先放置跳动双剑激战气泡，并登记碰撞框，确保交战焦点绝不被其他铭牌压住
+    // 1. Active battles first (high priority!)
     for(const battle of this.theater.getActiveBattles()){
       const el=this.battleBubbles.get(battle.id);
       if(!el)continue;
       if(hideAll){el.hidden=true;continue;}
-      const pos=s.battlePosition(battle.id)??s.projectGeo(battle.lon,battle.lat,.34);
+      const pos=s.battlePosition(battle.id)??s.projectGeo(battle.lon,battle.lat,.32);
       el.hidden=!pos.visible;
       if(!pos.visible)continue;
-      const bw=el.offsetWidth||(isCompact?132:156),bh=el.offsetHeight||(isCompact?36:44);
-      const {x,y}=placeWithRepulsion(pos.x,pos.y,bw,bh,isCompact?-24:-30);
-      occupied.push({x,y:y-bh*0.5,w:bw+8,h:bh+8});
+      const bw=el.offsetWidth||144,bh=el.offsetHeight||40;
+      const {x,y}=placeNearby(pos.x,pos.y,bw,bh,-22);
+      occupied.push({x,y:y-bh*0.5,w:bw+6,h:bh+6});
       el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
-      emitLeader(el,x,y,bw,bh,pos.x,pos.y,'battle');
     }
 
-    // 2. 独立军团铭牌：已卷入激战气泡的军团交由气泡汇总展示，其余军团按玩家优先做屏幕空间防叠排斥
-    const orderedArmies=[...this.theater.armies].sort((a,b)=>(b.isPlayer?1:0)-(a.isPlayer?1:0));
-    for(const army of orderedArmies){
+    // 2. Compact portrait army counters
+    const ordered=[...this.theater.armies].sort((a,b)=>(b.id===this.selectedArmyId?2:b.isPlayer?1:0)-(a.id===this.selectedArmyId?2:a.isPlayer?1:0));
+    for(const army of ordered){
       const el=this.armyTags.get(army.id);
       if(!el)continue;
       const inActiveBattle=army.state==='fighting'&&!!army.battleId&&this.battleBubbles.has(army.battleId);
       if(hideAll||inActiveBattle){el.hidden=true;continue;}
-      const pos=s.armyPosition(army.id)??s.projectGeo(army.lon,army.lat,.36);
+      const pos=s.armyPosition(army.id)??s.projectGeo(army.lon,army.lat,.34);
       el.hidden=!pos.visible;
       if(!pos.visible)continue;
-      const aw=el.offsetWidth||(isCompact?94:126),ah=el.offsetHeight||(isCompact?24:34);
-      const {x,y}=placeWithRepulsion(pos.x,pos.y,aw,ah,isCompact?-16:-20);
-      occupied.push({x,y:y-ah*0.5,w:aw+6,h:ah+6});
+      const aw=el.offsetWidth||108,ah=el.offsetHeight||32;
+      const {x,y}=placeNearby(pos.x,pos.y,aw,ah,-14);
+      occupied.push({x,y:y-ah*0.5,w:aw+4,h:ah+4});
       el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
-      emitLeader(el,x,y,aw,ah,pos.x,pos.y,army.isPlayer?'player':'army');
-    }
-
-    if(this.leaderSvg){
-      const markup=hideAll?'':leaders.join('');
-      if(markup!==this.lastLeaderMarkup){
-        this.lastLeaderMarkup=markup;
-        this.leaderSvg.setAttribute('viewBox',`0 0 ${Math.max(1,Math.round(s.width))} ${Math.max(1,Math.round(s.height))}`);
-        this.leaderSvg.innerHTML=markup;
-      }
     }
   }
 
@@ -1070,157 +1014,79 @@ export class CampaignMap3dScreen {
     const key=[p.x,p.z,p.distance,p.yaw,p.pitch,s.width,s.height,this.menuVisible?1:0].map(v=>v.toFixed(4)).join('/');
     if(key!==this.lastCamera){
       this.lastCamera=key;
-      const isCompact=s.width<=640;
-      const topTownSafe=isCompact?112:(s.height<=480?92:54);
-      const bottomTownSafe=isCompact?76:(s.height<=480?44:16);
       const boxes:{x:number;y:number;w:number;h:number}[]=[];
       const townBoxes:{x:number;y:number;w:number;h:number}[]=[];
-      const free=(x:number,y:number,w:number,h:number,extra:typeof boxes=[])=>
-        !boxes.some(b=>Math.abs(b.x-x)*2<b.w+w&&Math.abs(b.y-y)*2<b.h+h) &&
-        !extra.some(b=>Math.abs(b.x-x)*2<b.w+w&&Math.abs(b.y-y)*2<b.h+h);
+      const free=(x:number,y:number,w:number,h:number)=>
+        !boxes.some(b=>Math.abs(b.x-x)*2<b.w+w&&Math.abs(b.y-y)*2<b.h+h);
       const place=(el:HTMLElement,x:number,y:number,scale=1)=>{
         el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-50%) scale('+scale.toFixed(2)+')';
       };
-      const pieceBoxes:typeof boxes=[];
-      const nodeViews=new Map<string,{x:number;y:number;visible:boolean}>();
-      const pieceRadius=Math.max(14,s.height*.56/p.distance);
-      if(!this.menuVisible&&p.distance<=37){
-        for(const n of this.atlas!.chapter.nodes){
-          const v=s.nodePosition(n.id)!;
-          nodeViews.set(n.id,v);
-          if(v.visible){
-            pieceBoxes.push({x:v.x,y:v.y-pieceRadius*.22,w:2.35*pieceRadius,h:2.55*pieceRadius});
-          }
-        }
-        const [bx,bz]=this.atlas!.terrain.geo(4.10,50.08);
-        const outpostV=s.project(bx,this.atlas!.terrain.terrainHeightAtXZ(bx,bz)+.1,bz);
-        if(outpostV.visible){
-          pieceBoxes.push({x:outpostV.x,y:outpostV.y-pieceRadius*.22,w:2.3*pieceRadius,h:2.45*pieceRadius});
-        }
-      }
-      const isNarrow=s.width<=600;
-      const overlapArea=(x:number,y:number,w:number,h:number,list:typeof boxes)=>{
-        let area=0;
-        for(const b of list){
-          const ox=Math.min(x+w/2,b.x+b.w/2)-Math.max(x-w/2,b.x-b.w/2);
-          const oy=Math.min(y+h/2,b.y+b.h/2)-Math.max(y-h/2,b.y-b.h/2);
-          if(ox>0&&oy>0)area+=ox*oy;
-        }
-        return area;
+
+      // Place clean town pills with directional bias matching Belgium geography so 0 labels collide
+      const dirPref:Record<string,[number,number]>={
+        bruxelles:[0,-26],
+        hougoumont:[-54,0],
+        'mont-saint-jean':[58,-4],
+        'quatre-bras':[-54,2],
+        ligny:[48,-12],
+        namur:[48,6],
+        charleroi:[-54,18],
+        gilly:[48,18],
       };
       for(const n of this.atlas!.chapter.nodes){
-        const el=this.buttons.get(n.id)!,v=nodeViews.get(n.id)??s.nodePosition(n.id)!;
-        el.hidden=this.menuVisible||p.distance>37||!v.visible;
+        const el=this.buttons.get(n.id)!,v=s.nodePosition(n.id)!;
+        el.hidden=this.menuVisible||p.distance>48||!v.visible;
         if(el.hidden)continue;
-        const dir=(n.labelOffset?.[0]??0)<0?-1:1;
-        const labelEl=el.querySelector<HTMLElement>('.node-label');
-        const measuredW=Math.max(el.offsetWidth,labelEl?.offsetWidth??0);
-        const measuredH=Math.max(el.offsetHeight,labelEl?.offsetHeight??0);
-        const estW=isNarrow
-          ?Math.max(78,n.name.length*13+30)
-          :Math.max(82,Math.max(n.name.length*14+34,n.nameFr.length*6.2+34));
-        const w=Math.max(measuredW,estW)+(isNarrow?8:6);
-        const h=Math.max(measuredH,isNarrow?26:32)+(isNarrow?6:4);
-        const dx=Math.min(64,Math.max(isCompact?20:28,84/p.distance*6));
-        const baseDy=['bruxelles','charleroi','quatre-bras','hougoumont'].includes(n.id)?-26:22;
+        const w=Math.max(el.offsetWidth||68,58);
+        const h=Math.max(el.offsetHeight||22,20);
+        const [pdx,pdy]=dirPref[n.id]??[0,22];
         const candidates:[number,number][]=[
-          [v.x+dir*(w*.5+dx),v.y+baseDy],
-          [v.x+dir*(w*.5+dx),v.y-baseDy],
-          [v.x+dir*(w*.5+dx),v.y+baseDy-36],
-          [v.x+dir*(w*.5+dx),v.y+baseDy+36],
-          [v.x-dir*(w*.5+dx),v.y+baseDy],
-          [v.x-dir*(w*.5+dx),v.y-baseDy],
-          [v.x,v.y-pieceRadius*1.45-h*.5],
-          [v.x,v.y+pieceRadius*1.2+h*.5],
-          ...(isNarrow?[
-            [v.x+dir*(w*.5+dx*.6),v.y-h*1.45],
-            [v.x+dir*(w*.5+dx*.6),v.y+h*1.45],
-            [v.x-dir*(w*.5+dx*.6),v.y-h*1.45],
-            [v.x-dir*(w*.5+dx*.6),v.y+h*1.45],
-            [v.x,v.y-h*1.85],
-            [v.x,v.y+h*1.85],
-            [v.x+dir*(w*.42),v.y-h*2.55],
-            [v.x+dir*(w*.42),v.y+h*2.55],
-            [v.x-dir*(w*.42),v.y-h*2.55],
-            [v.x-dir*(w*.42),v.y+h*2.55],
-          ] as [number,number][]:[]),
+          [v.x+pdx,v.y+pdy],
+          [v.x+pdx,v.y-pdy],
+          [v.x-pdx,v.y+pdy],
+          [v.x,v.y+24],
+          [v.x,v.y-24],
+          [v.x+w*0.72,v.y],
+          [v.x-w*0.72,v.y],
+          [v.x+w*0.72,v.y+26],
+          [v.x-w*0.72,v.y+26],
+          [v.x+w*0.72,v.y-26],
+          [v.x-w*0.72,v.y-26],
         ];
-        const clampPt=(cx:number,cy:number):[number,number]=>[
-          Math.max(w/2+4,Math.min(s.width-w/2-4,cx)),
-          Math.max(h/2+topTownSafe,Math.min(s.height-h/2-bottomTownSafe,cy)),
-        ];
-        let placed=false;
-        let x=candidates[0][0],y=candidates[0][1];
-        // Pass 1: avoid both existing town labels (boxes) and 3D piece footprints
+        let fx=candidates[0][0],fy=candidates[0][1];
         for(const [cx,cy] of candidates){
-          const [clampedX,clampedY]=clampPt(cx,cy);
-          if(free(clampedX,clampedY,w,h,pieceBoxes)){x=clampedX;y=clampedY;placed=true;break;}
+          const clampedX=Math.max(w/2+10,Math.min(s.width-w/2-10,cx));
+          const clampedY=Math.max(h/2+60,Math.min(s.height-h/2-96,cy));
+          if(free(clampedX,clampedY,w+6,h+6)){fx=clampedX;fy=clampedY;break;}
         }
-        // Pass 2: strictly guarantee 0 label-to-label overlap even in tight 390px clusters
-        if(!placed){
-          let bestScore=Infinity;
-          for(const [cx,cy] of candidates){
-            const [clampedX,clampedY]=clampPt(cx,cy);
-            if(!free(clampedX,clampedY,w,h))continue;
-            const score=overlapArea(clampedX,clampedY,w,h,pieceBoxes)*8+Math.hypot(clampedX-v.x,clampedY-v.y);
-            if(score<bestScore){bestScore=score;x=clampedX;y=clampedY;placed=true;}
-          }
-        }
-        // Pass 3: vertical stagger safety net so labels never collide with each other
-        if(!placed){
-          const [baseX,baseY]=clampPt(v.x,v.y);
-          let bestPenalty=Infinity;
-          for(let step=1;step<=8;step++){
-            for(const sign of [-1,1]){
-              for(const xOff of [0,dir*w*.45,-dir*w*.45]){
-                const [clampedX,clampedY]=clampPt(baseX+xOff,baseY+sign*step*(h+2));
-                const boxOverlap=overlapArea(clampedX,clampedY,w,h,boxes);
-                const penalty=boxOverlap*1000+overlapArea(clampedX,clampedY,w,h,pieceBoxes)*4+Math.hypot(clampedX-v.x,clampedY-v.y);
-                if(penalty<bestPenalty){bestPenalty=penalty;x=clampedX;y=clampedY;}
-                if(boxOverlap===0){placed=true;break;}
-              }
-              if(placed)break;
-            }
-            if(placed)break;
-          }
-        }
-        [x,y]=clampPt(x,y);
-        boxes.push({x,y,w,h});
-        townBoxes.push({x,y,w,h});
-        place(el,x,y);el.style.setProperty('--leader-x',(v.x-x)+'px');el.style.setProperty('--leader-y',(v.y-y)+'px');
-        const angle=Math.atan2(v.y-y,v.x-x);
-        el.style.setProperty('--leader-angle',angle+'rad');el.style.setProperty('--leader-length',Math.hypot(v.x-x,v.y-y)+'px');
+        boxes.push({x:fx,y:fy,w:w+6,h:h+6});
+        townBoxes.push({x:fx,y:fy,w:w+6,h:h+6});
+        place(el,fx,fy);
       }
       this.townLabelBoxes=townBoxes;
+
       const b=s.nodePosition('charleroi')!;
-      this.overviewPin.hidden=!b.visible||p.distance<=37;
-      if(!this.overviewPin.hidden){place(this.overviewPin,b.x,b.y-12);boxes.push({x:b.x,y:b.y-12,w:83,h:31});}
+      this.overviewPin.hidden=!b.visible||p.distance<=48;
+      if(!this.overviewPin.hidden){place(this.overviewPin,b.x,b.y-12);boxes.push({x:b.x,y:b.y-12,w:120,h:32});}
+
       if(this.menuVisible){
-        const rect=this.menu.querySelector('.empire-menu-stack')!.getBoundingClientRect();
-        boxes.push({x:rect.x+rect.width/2,y:rect.y+rect.height/2,w:rect.width+8,h:rect.height+8});
+        const rect=this.menu.querySelector('.empire-menu-stack')?.getBoundingClientRect();
+        if(rect)boxes.push({x:rect.x+rect.width/2,y:rect.y+rect.height/2,w:rect.width+8,h:rect.height+8});
       }
+
       const scale=Math.max(.68,Math.min(1.03,1.02-(p.distance-42)*.0018));
-      boxes.push(...pieceBoxes);
       for(const l of this.labelsGeo){
         const v=s.project(l.x,l.y,l.z);
         const w=l.w*scale,h=l.h*scale;
         l.el.hidden=true;
         if(!v.visible||p.distance<l.min||p.distance>l.max)continue;
-        const geoOffsets:[number,number][]=[
-          [0,0],[0,-h*.72],[0,h*.78],[-w*.52,0],[w*.52,0],
-          [-w*.45,h*.82],[w*.45,h*.82],[-w*.45,-h*.82],[w*.45,-h*.82],[0,h*1.45],[0,-h*1.45],
-        ];
-        for(const [dx,dy] of geoOffsets){
-          const x=v.x+dx,y=v.y+dy;
-          if(x<w/2+4||x>s.width-w/2-4||y<h/2+topTownSafe||y>s.height-h/2-bottomTownSafe||!free(x,y,w,h))continue;
-          l.el.hidden=false;place(l.el,x,y,scale);boxes.push({x,y,w,h});break;
-        }
+        if(v.x<w/2+8||v.x>s.width-w/2-8||v.y<h/2+60||v.y>s.height-h/2-92||!free(v.x,v.y,w,h))continue;
+        l.el.hidden=false;place(l.el,v.x,v.y,scale);boxes.push({x:v.x,y:v.y,w,h});
       }
       this.scaleText.textContent=s.scaleKm();this.compass.style.transform='rotate('+p.yaw+'rad)';
       this.placeHover();
     }
 
-    // Always project moving armies & pulsing battle bubbles every frame (after townLabelBoxes are up to date)
     this.projectLiveOverlays(s);
   }
 
@@ -1234,13 +1100,9 @@ export class CampaignMap3dScreen {
       getLiveTheater:()=>this.theater?.getSnapshot()??null,
       setLiveSpeed:(speed:TheaterSpeed)=>this.setSpeed(speed),
       orderPlayerArmy:(nodeId:string)=>this.theater?.orderPlayerArmy(nodeId)??{ok:false},
+      orderArmy:(armyId:string,nodeId:string)=>this.theater?.orderArmy(armyId,nodeId)??{ok:false},
+      selectArmy:(armyId:string)=>this.onSelectArmy(armyId,false),
       openLiveBattle:(battleId:string)=>this.openBattleModal(battleId),
-      triggerVictoryAnimPreview:(id:string,frac=.5)=>{
-        if(!this.atlas?.chapter.nodes.some(n=>n.id===id))return;
-        this.progress={...this.progress,conquered:[...new Set([...this.progress.conquered,id])]};
-        if(this.theater)this.theater.owners[id]='france';
-        this.table?.progress(this.buildVisualProgress(),id,frac);this.refresh();
-      },
       openBriefing:(id:string)=>this.brief(id),enterChapter1:()=>this.enterChapter1(),showMenu:()=>this.showMenuOverlay(),
     }});
   }

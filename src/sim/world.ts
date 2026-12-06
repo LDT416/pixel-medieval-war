@@ -17,6 +17,7 @@ import { createPresetLayout } from './mapPresets';
 import { Rng } from './rng';
 import {BoardSight} from './boardSight';
 import {Ballistics} from './projectiles';
+import {ArtillerySystem, DEFAULT_CREW_PER_GUN} from './artillery';
 import {Earthworks} from './emplacements';
 import {Crowd, type VisualObstacle} from './crowd';
 import {MarchCohesion} from './marchCohesion';
@@ -234,6 +235,8 @@ export class SimWorld {
     readonly marchCohesion=new MarchCohesion();
     marchRoutes!:MarchRoutes;
     ballistics=new Ballistics();
+    /** 独立火炮实体与独立 4 人炮组个体仿真。 */
+    artillery=new ArtillerySystem();
     /** 炮兵阵地的土胸墙。 */
     earthworks=new Earthworks();
     crowd=new Crowd(); hash = new SpatialHash(); rng = new Rng(1815); director = new Director(); logistics=new CampaignLogistics(); objectives=new CampaignObjectives();
@@ -260,7 +263,7 @@ export class SimWorld {
         this.autoFire = this.autoSquare = true;
         this.configMask = 3;
         this.configChanges = [];
-        this.sight=new BoardSight();this.ballistics=new Ballistics();this.earthworks.reset();this.scale = scale; this.seed = seed >>> 0; this.rng.state = this.seed;
+        this.sight=new BoardSight();this.ballistics=new Ballistics();this.artillery.reset();this.earthworks.reset();this.scale = scale; this.seed = seed >>> 0; this.rng.state = this.seed;
         this.stationaryFrames=this.flips=this.toggles=this.slotMoves=0; this.tick = 0; this.winner = null; this.ended = false; this.endTick = -1; this.reason = '';
         this.rearGuard=[null,null];this.lostSectors=[[false,false,false],[false,false,false]];this.charges=[];this.assaultOrders=[];this.cavalryImpacts=[];this.cavalryChargeEvents=[];this.cavalryTaskCounts={};this.artilleryStats={reaims:0,limberTurns:0,slowedReloads:0,silencedGuns:0,shellExplosions:0};this.recentRouts=[];this.timeline=[];this.turningPoints=[];this.units = []; this.companies = []; this.battalions = []; this.news = []; this.aiLog = []; this.commandChain = createCommandChainState(); this.commanderOrders = [createEmptyCommanderOrders(), createEmptyCommanderOrders()]; this.rounds = []; this.events = [];
         this.alive = [0, 0]; this.dead = [0, 0]; this.fled = [0, 0]; this.start = [0, 0]; this.reinforced = [0, 0]; this.broken = [false, false];
@@ -406,11 +409,12 @@ export class SimWorld {
             ammo:isLineTroop({kind})||isGuard({kind})?40:isArtillery({kind})?60:0,shotsFired:0,loadedAt:0,shotTarget:-1,kneelUntil:0,hp: unitTypes[kind].hp, face: c.hx, moving: false, pose: 'stand', hitAt: -999, firedAt: -999, fireAt: -1,
             stride: this.rng.int(0, 15), speed: unitTypes[kind].speed * (c.variant && c.kind===kind?deployableVariants[c.variant].pace:1) * (.97 + this.rng.next() * .06), cooldown: this.rng.int(0, 90), foe: -1,
             aimTarget:-1, aimX:0, aimY:0, rangeError:0, shotsOnTarget:0,
-            aim: Math.atan2(c.hy, c.hx), crew: isArtillery({kind}) ? 6 : 0, reaimUntil: 0, reaimTargetAim: Math.atan2(c.hy, c.hx), reaimKind: 'none', captured: false,
+            aim: Math.atan2(c.hy, c.hx), crew: isArtillery({kind}) ? DEFAULT_CREW_PER_GUN : 0, reaimUntil: 0, reaimTargetAim: Math.atan2(c.hy, c.hx), reaimKind: 'none', captured: false,
             px:c.x, py:c.y, turnFrames:0, marchUntil:0, staff:c.line===5, officer:c.members.length===0 && c.line!==5, diedAt:-999, escaped:false, general: false, jx: this.rng.next() * 4 - 2, jy: this.rng.next() * 4 - 2 };
         if (isStandard(u)) c.colors++;
         c.ammo+=u.ammo;c.members.push(u); c.alive++; c.peak++;
         this.units.push(u); this.alive[c.faction]++;
+        if (isArtillery(u)) this.artillery.registerGun(this, u, c, DEFAULT_CREW_PER_GUN);
         return u;
     }
     private createBat(f:Faction, kind: Kind, name: string, lineNo: number, comps: Company[], bx: number, by: number, order: Order): Battalion {
@@ -450,9 +454,9 @@ export class SimWorld {
             }
             const angle=p.facing??(f?Math.PI:0);
             const label=(variant?deployableVariants[variant].name[f]:names[kind])+' '+(index+1);
-            const formation=spec.group==='mounted'?'diamond':spec.group==='artillery'?'battery':variant?'skirmish':'line';
+            const formation=spec.group==='mounted'?'line':spec.group==='artillery'?'battery':variant?'skirmish':'line';
             const line=spec.group==='mounted'?3:spec.group==='artillery'?4:0;
-            const ranks=f?2:3;
+            const ranks=spec.group==='mounted'?2:spec.group==='artillery'?1:(f?2:3);
             // 真单营统一刚体架构：战列步兵营(128人) / 近卫步兵营(120人) 直接构建 1 个完整大主力连，绝不裂成 4 个 32 人小积木
             const cap=getEldritchUnitSpec(variant)?.capacity??(battalion?spec.capacity*4:spec.capacity);
             const c=this.company(f,kind,label,line,cap,x,y,formation,'hold',ranks,variant);
@@ -569,7 +573,7 @@ export class SimWorld {
                 : cavVariant === 'lancer'
                     ? (f ? `第${regNo}枪骑兵中队` : `第${regNo}波兰枪骑兵中队`)
                     : (f ? `第${regNo}皇家龙骑兵中队` : `第${regNo}帝国胸甲骑兵中队`);
-            this.company(f, 'cuirassier', cavTitle, 3, n, x, y, 'diamond', 'hold', 2, cavVariant);
+            this.company(f, 'cuirassier', cavTitle, 3, n, x, y, 'line', 'hold', 2, cavVariant);
         });
         // 炮兵部署在阵前或山脊顶（F2：每连 4～6 门炮）
         const letters = 'ABCDEFGHIJKLMN';
@@ -589,6 +593,7 @@ export class SimWorld {
             // 旗手排在连队最后，不占火力位置。
             c.members.sort((a, b) => Number(isStandard(a)) - Number(isStandard(b)));
             formUp(c);
+            if (isArtillery(c)) for (const g of c.members) this.artillery.snapCrewToGun(g, c);
         }
         const hasImpassable = this.layout.zones.some(z => z.impassable);
         for (const b of this.battalions) if (b.faction === f) {
@@ -644,7 +649,7 @@ export class SimWorld {
             b.lastOrderTick = this.tick;
             alignBattalionCompanies(this, b, true);
         }
-        if (cav) born.push(this.company(f, 'cuirassier', f ? '普鲁士枪骑兵团' : '格鲁希军龙骑兵团', 3, cav, CX - face * (250 + batN * 260), y0, 'diamond', 'hold', 2));
+        if (cav) born.push(this.company(f, 'cuirassier', f ? '普鲁士枪骑兵团' : '格鲁希军龙骑兵团', 3, cav, CX - face * (250 + batN * 260), y0, 'line', 'hold', 2));
         if (guns) born.push(this.company(f, 'field_cannon', f ? '普鲁士炮兵连' : '格鲁希军炮兵连', 4, guns, CX - face * 650, y0 + ys * 80, 'battery', 'hold', 1));
         for (const c of born) {
             if (hasImpassable) {
@@ -653,7 +658,7 @@ export class SimWorld {
                 c.y = c.homeY = c.gy = safe.y;
             }
             c.hx = 0; c.hy = ys; formUp(c); c.hx = face; c.hy = 0;
-            for (const u of c.members) if (isArtillery(u)) { u.aim = Math.atan2(c.hy, c.hx); u.reaimTargetAim = u.aim; }
+            for (const u of c.members) if (isArtillery(u)) { u.aim = Math.atan2(c.hy, c.hx); u.reaimTargetAim = u.aim; this.artillery.snapCrewToGun(u, c); }
             this.reinforced[f] += c.alive;
         }
         this.logistics.sync(this);
@@ -754,7 +759,7 @@ export class SimWorld {
                     }
                     c.hx = faction ? -1 : 1; c.hy = 0;
                     if (isMounted(c)) { c.chargePhase = 'idle'; c.cavTask = 'none'; }
-                    if (c.formation !== 'square') setFormation(this, c, isMounted(c) ? 'diamond' : 'line');
+                    if (c.formation !== 'square') setFormation(this, c, 'line');
                 } else if (wasShaken) {
                     ralliedCount++;
                     c.status = 'steady';
@@ -881,7 +886,44 @@ export class SimWorld {
             const c = this.companies[u.company];
             if (checkSkip && skipAfterEntry(c)) continue;
             u.px = u.x; u.py = u.y;
-            if (u.hp <= 0) continue;
+            if (u.hp <= 0) {
+                if (!u.escaped && ((u.air ?? 0) > 0.005 || (u.airVz ?? 0) > 0)) {
+                    const kvx = u.knockVx ?? 0, kvy = u.knockVy ?? 0;
+                    u.x = Math.max(8, Math.min(WIDTH - 8, u.x + kvx / 30));
+                    u.y = Math.max(8, Math.min(HEIGHT - 8, u.y + kvy / 30));
+                    u.vx = kvx; u.vy = kvy;
+                    u.knockVx = kvx * 0.92;
+                    u.knockVy = kvy * 0.92;
+                    const nextAir = (u.air ?? 0) + (u.airVz ?? 0);
+                    const nextVz = (u.airVz ?? 0) - 0.030;
+                    if (nextAir <= 0) {
+                        const bounces = u.knockBounce ?? 0;
+                        const impactVz = Math.abs(nextVz);
+                        if (bounces < 1 && impactVz > 0.09) {
+                            u.air = 0.01;
+                            u.airVz = impactVz * 0.36;
+                            u.knockBounce = bounces + 1;
+                            u.knockVx = (u.knockVx ?? 0) * 0.65;
+                            u.knockVy = (u.knockVy ?? 0) * 0.65;
+                            if (u.knockSpin !== undefined) u.knockSpin *= 0.55;
+                            emit(this, 'dust', u, kvx, kvy, false);
+                        } else {
+                            u.air = 0;
+                            u.airVz = 0;
+                            u.knockVx = 0;
+                            u.knockVy = 0;
+                            u.knockSpin = 0;
+                            u.vx = 0;
+                            u.vy = 0;
+                            emit(this, 'dust', u, 0, 0, false);
+                        }
+                    } else {
+                        u.air = nextAir;
+                        u.airVz = nextVz;
+                    }
+                }
+                continue;
+            }
             const face = u.face, pose = u.pose;
             if (u.faction === 0 ? ctrl0 : ctrl1) {
                 advance(this, u);
@@ -899,6 +941,7 @@ export class SimWorld {
         }
         if(profile)phaseStart=recordPhase(profile,'soldiers',phaseStart);
         this.crowd.step(this);
+        this.artillery.step(this);
         if(profile)phaseStart=recordPhase(profile,'crowd',phaseStart);
         if (this.tick % 15 === 0 && this.winner === null) this.checkVictory();
         if (this.tick % 12 === 0 && this.cavalryImpacts.length) {

@@ -2,8 +2,8 @@ import type {AmmoMode, Battalion, Company, Faction, Formation, Order} from './ar
 import {artillery, mounted} from './units/abilities';
 import {unitTypes} from './units/unitTypes';
 import {setupTicks} from './units/roster';
-import {gunRange} from './combat';
-import {battalionOffsets} from './battalion';
+import {gunRange, effectiveMusketRange, edgeDistanceToTarget} from './combat';
+import {battalionOffsets, activeCompanies} from './battalion';
 import {exitDeployment, isInsideEntryBounds} from './deployment';
 import {setFormation} from './strategy';
 import type {SimWorld} from './world';
@@ -158,7 +158,7 @@ function remember(unit: Unit, cmd: Command, x?: number, y?: number) {
 export function setFrontage(unit:Company,width:number,facing:number){
     unit.frontage=width;unit.slotGeometry=undefined;
     if(unit.members.length>0)unit.capacity=unit.members.length;
-    unit.ranks=Math.max(2,Math.min(4,Math.round(unit.capacity/(1+width/13))));
+    unit.ranks=mounted(unit)?2:Math.max(2,Math.min(4,Math.round(unit.capacity/(1+width/13))));
     if(unit.formation==='line'){
         unit.files=Math.max(1,Math.ceil(unit.capacity/unit.ranks));
         const hx=Math.cos(facing),hy=Math.sin(facing);
@@ -215,11 +215,44 @@ function applyToUnit(w: SimWorld, cmd: Command, unit: Unit, target?: Company, dx
             break;
     }
     if (isBattalion(unit)) {
-        if (cmd.kind === 'move' || cmd.kind === 'attack' || cmd.kind === 'charge') { unit.stoppedAt = -1; unit.aligned = false; }
-        if (cmd.fireMode === 'volley') unit.nextFireAt = Math.min(unit.nextFireAt, w.tick + 2);
+        if (cmd.kind === 'attack' && target && !mounted(unit) && !artillery(unit)) {
+            const comps = activeCompanies(w, unit);
+            const effRange = comps.reduce((mx, c) => Math.max(mx, effectiveMusketRange(c)), effectiveMusketRange({ variant: null }));
+            const tBat = target.battalion >= 0 ? w.battalions[target.battalion] : null;
+            const tComps = tBat ? activeCompanies(w, tBat) : [target];
+            let minEdge = Infinity;
+            for (const c of comps) {
+                for (const tc of tComps) {
+                    const ed = edgeDistanceToTarget(c, tc);
+                    if (ed < minEdge) minEdge = ed;
+                }
+            }
+            if (minEdge <= effRange * 0.94) {
+                unit.gx = unit.x; unit.gy = unit.y;
+                unit.homeX = unit.x; unit.homeY = unit.y;
+                if (unit.stoppedAt < 0) unit.stoppedAt = w.tick;
+            } else {
+                unit.stoppedAt = -1; unit.aligned = false;
+            }
+            unit.nextFireAt = Math.min(unit.nextFireAt, w.tick + 2);
+        } else if (cmd.kind === 'move' || cmd.kind === 'charge') {
+            unit.stoppedAt = -1; unit.aligned = false;
+        }
+        if (cmd.fireMode && cmd.fireMode !== 'holdFire') unit.nextFireAt = Math.min(unit.nextFireAt, w.tick + 2);
     } else {
         if (cmd.source !== 'ai' && unit.entering && isInsideEntryBounds(w, unit)) {
             exitDeployment(w, unit, !cmd.formation);
+        }
+        if (cmd.kind === 'attack' && target && !mounted(unit) && !artillery(unit)) {
+            if (edgeDistanceToTarget(unit, target) <= effectiveMusketRange(unit) * 0.94) {
+                unit.gx = unit.x; unit.gy = unit.y;
+                unit.homeX = unit.x; unit.homeY = unit.y;
+                unit.vx = 0; unit.vy = 0;
+            }
+            unit.reloadAt = Math.min(unit.reloadAt, w.tick + 2);
+        }
+        if (cmd.fireMode && cmd.fireMode !== 'holdFire') {
+            unit.reloadAt = Math.min(unit.reloadAt, w.tick + 2);
         }
         if(cmd.width!==undefined && (cmd.kind!=='move' || Math.hypot(x-unit.x,y-unit.y)<=140))setFrontage(unit,cmd.width,cmd.facing??Math.atan2(unit.hy,unit.hx));
         if(artillery(unit)&&cmd.kind==='move'&&!unit.limbered){

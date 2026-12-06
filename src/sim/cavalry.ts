@@ -1,6 +1,6 @@
 import {applyIntent} from './commands';
 import {artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted} from './units/abilities';
-import type {CavalryTask, Company, Faction, Soldier} from './arenaTypes';
+import type {CavalryTask, Company, Faction, Formation, Soldier} from './arenaTypes';
 import type {SimWorld} from './world';
 import {WIDTH, HEIGHT, inRect, inWoods, layout} from './maps';
 import {PACE} from './scale';
@@ -71,11 +71,15 @@ export function cavalrySpeedMult(c: Company): number {
     return 0.95; // 胸甲骑兵（默认无变体）
 }
 
-/** 骑兵变体冲击伤害倍率：胸甲 ×1.3、骠骑 ×0.85、枪骑 ×1.0（对骑兵 ×0.9）。 */
-export function cavalryImpactMult(c: Company, targetIsMounted: boolean): number {
-    if (c.variant === 'hussar') return 0.85;
-    if (c.variant === 'lancer') return targetIsMounted ? 0.9 : 1.0;
-    return 1.3; // 胸甲骑兵
+/** 骑兵变体与队形冲击伤害倍率：胸甲 ×1.3、骠骑 ×0.85、枪骑 ×1.0（对骑兵 ×0.9）；双排横队（line）享标准 1.0× 宽正面冲击，手动选择楔形阵（wedge）对步兵线列享 1.12× 锥尖突破加成。 */
+export function cavalryImpactMult(c: Company, targetIsMounted: boolean, targetFormation?: Formation): number {
+    let mult = 1.3; // 胸甲骑兵
+    if (c.variant === 'hussar') mult = 0.85;
+    else if (c.variant === 'lancer') mult = targetIsMounted ? 0.9 : 1.0;
+    if (c.formation === 'wedge' && !targetIsMounted && (!targetFormation || targetFormation === 'line')) {
+        mult *= 1.12;
+    }
+    return mult;
 }
 
 /** 冲锋撞击方向倍率：正面 ×1.0，侧面(60°~120°) ×1.8，后背(>120°) ×2.5。 */
@@ -129,7 +133,10 @@ export function enterCavalryRally(w: SimWorld, c: Company, countAsCharge = true)
     c.flankWaypoint = null;
     c.threatenTarget = -1;
     for (const u of c.members) u.foe = -1;
-    if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
+    const playerControlled = w.controller[c.faction] === 'player';
+    if (c.formation !== 'line' && !(playerControlled && (c.formation === 'wedge' || c.formation === 'diamond'))) {
+        setFormation(w, c, 'line');
+    }
 }
 
 /**
@@ -167,16 +174,23 @@ export function applyHorseTrample(w: SimWorld, horse: Soldier, c: Company) {
 
         const targetRes = isMounted(o) ? 0.42 : 1.0;
         const launchSp = (260 + w.rng.next() * 155) * massMult * spRatio * targetRes;
-        o.air = 0.12;
-        o.airVz = (0.34 + w.rng.next() * 0.16) * massMult * spRatio * targetRes;
+        o.air = Math.max(o.air ?? 0, 0.08);
+        o.airVz = (0.25 + w.rng.next() * 0.18) * massMult * spRatio * targetRes;
         o.knockVx = dx * launchSp;
         o.knockVy = dy * launchSp;
+        o.knockSpin = (dx >= 0 ? 1 : -1) * (0.30 + w.rng.next() * 0.20);
+        o.knockBounce = 0;
+        o.knockStartedAt = w.tick;
         o.downUntil = w.tick + Math.round((36 + w.rng.int(0, 26)) * targetRes);
         o.fireAt = -1;
         o.foe = -1;
 
         const trampleDmg = Math.round((48 + w.rng.next() * 44) * massMult * spRatio * (isMounted(o) ? 0.55 : 1.0));
         damage(w, o, trampleDmg, dx, dy, false, c, true);
+        if (o.hp <= 0) {
+            o.vx = o.knockVx;
+            o.vy = o.knockVy;
+        }
 
         // 破坏敌军阵型：延长队列散乱时间并打断整营齐射对齐
         if (oc.alive > 0) {
@@ -187,6 +201,27 @@ export function applyHorseTrample(w: SimWorld, horse: Soldier, c: Company) {
             }
             shake(oc, 1.05 * massMult);
         }
+    }
+
+    // 骑兵高速冲入炮阵时，战马直接撞飞并踩踏独立炮兵实体（火炮车架本身仍稳立原地）
+    for (let i = 0; i < w.artillery.crew.length; i++) {
+        const m = w.artillery.crew[i];
+        if (!m.alive || m.escaped || m.faction === horse.faction || m.air > 0.01) continue;
+        const ox = m.x - horse.x, oy = m.y - horse.y;
+        const od2 = ox * ox + oy * oy;
+        if (od2 > 28 * 28) continue;
+        const od = Math.max(1, Math.sqrt(od2));
+        let dx = fx * 0.72 + (ox / od) * 0.58;
+        let dy = fy * 0.72 + (oy / od) * 0.58;
+        const dl = Math.max(0.01, Math.hypot(dx, dy));
+        dx /= dl; dy /= dl;
+        const launchSp = (220 + w.rng.next() * 140) * massMult * spRatio;
+        m.air = 0.08;
+        m.airVz = (0.24 + w.rng.next() * 0.16) * massMult * spRatio;
+        m.knockVx = dx * launchSp;
+        m.knockVy = dy * launchSp;
+        const trampleDmg = Math.round((46 + w.rng.next() * 42) * massMult * spRatio);
+        w.artillery.damageCrewman(w, m, trampleDmg, dx, dy, false, c, true);
     }
 }
 
@@ -210,7 +245,7 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
         c.chargePhase = 'rally';
         applyIntent(c, {order: 'rally'});
         const rd = Math.hypot(c.homeX - c.x, c.homeY - c.y);
-        if (!playerControlled && c.formation !== 'diamond') setFormation(w, c, 'diamond');
+        if (!playerControlled && c.formation !== 'line') setFormation(w, c, 'line');
         if (rd < 90) {
             // 在集结点快速整队恢复士气
             c.morale = Math.min(c.base, c.morale + 1.1);
@@ -242,7 +277,9 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
             return {gx: c.x, gy: c.y, speed: smoothToward(PACE.horseWalk * mult)};
         }
         const td = dist(c, tgt);
-        if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
+        if (c.formation !== 'line' && !(playerControlled && (c.formation === 'wedge' || c.formation === 'diamond'))) {
+            setFormation(w, c, 'line');
+        }
         if (td > 540) {
             // 前出到 480px 处威慑
             const gx = tgt.x + (c.x - tgt.x) / Math.max(1, td) * 460;
@@ -282,9 +319,9 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
             applyIntent(c, {order: 'hold'}); c.chargePhase = 'idle'; c.cavTask = 'none';
             return {gx: c.homeX, gy: c.homeY, speed: smoothToward(PACE.horseWalk * mult)};
         }
-        // A2：发起冲锋前保持菱形或楔形冲锋阵（尊重玩家手动切的楔形阵，不再强行覆盖回菱形）
-        if (c.formation !== 'diamond' && !(playerControlled && c.formation === 'wedge')) {
-            setFormation(w, c, 'diamond');
+        // A2：拿破仑骑兵默认以双排线列横队（en bataille -> line）冲锋，仅保留玩家手动选择的楔形/菱形突击阵
+        if (c.formation !== 'line' && !(playerControlled && (c.formation === 'wedge' || c.formation === 'diamond'))) {
+            setFormation(w, c, 'line');
             c.chargePhase = 'form';
         }
         if (c.chargePhase === 'form') {
@@ -357,7 +394,7 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
             const speedFactor = (c.impactSpeed / 235) * (c.impactSpeed < 140 ? 0.5 : 1.0);
             const dirInfo = impactDirectionMult(c, t);
             const squareDamp = isSquare ? 0.12 : 1.0;
-            const moraleHit = 18 * speedFactor * dirInfo.mult * squareDamp * cavalryImpactMult(c, isMounted(t));
+            const moraleHit = 18 * speedFactor * dirInfo.mult * squareDamp * cavalryImpactMult(c, isMounted(t), t.formation);
             shake(t, moraleHit);
             if (!isSquare && !isArtillery(t) && c.impactSpeed >= 130) {
                 t.formUntil = Math.max(t.formUntil, w.tick + 95);
@@ -375,13 +412,20 @@ export function stepCavalryCompany(w: SimWorld, c: Company, t: Company | undefin
                     const dl = Math.max(0.01, Math.hypot(dx, dy));
                     dx /= dl; dy /= dl;
                     const launchSp = (275 + w.rng.next() * 155) * massMult * Math.min(1.25, c.impactSpeed / 205);
-                    o.air = 0.14;
-                    o.airVz = (0.36 + w.rng.next() * 0.16) * massMult;
+                    o.air = Math.max(o.air ?? 0, 0.10);
+                    o.airVz = (0.28 + w.rng.next() * 0.18) * massMult;
                     o.knockVx = dx * launchSp;
                     o.knockVy = dy * launchSp;
+                    o.knockSpin = (dx >= 0 ? 1 : -1) * (0.30 + w.rng.next() * 0.20);
+                    o.knockBounce = 0;
+                    o.knockStartedAt = w.tick;
                     o.downUntil = w.tick + 38 + w.rng.int(0, 26);
                     o.fireAt = -1; o.foe = -1;
                     damage(w, o, Math.round((58 + w.rng.next() * 48) * massMult * speedFactor), dx, dy, false, c, true);
+                    if (o.hp <= 0) {
+                        o.vx = o.knockVx;
+                        o.vy = o.knockVy;
+                    }
                     launched++;
                 }
             }

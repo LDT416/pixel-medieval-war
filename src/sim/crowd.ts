@@ -71,6 +71,7 @@ export class Crowd {
         if(this.blockers.length<cap*6)this.blockers.length=cap*6;
     }
     private nearWall:Uint8Array=new Uint8Array();
+    private bigNear:Int16Array=new Int16Array();
     private hasImpassable=false;
     private hasLandmarksOrWalls=false;
     private hasVisual=false;
@@ -83,7 +84,9 @@ export class Crowd {
         this.visual=visual;
         this.layout=l;this.columns=Math.ceil(l.width/CELL)+2+2*ENTRY_COLUMNS;
         this.changed=new Float64Array(this.columns*(Math.ceil(l.height/CELL)+2));
-        this.nearWall=new Uint8Array(this.changed.length);this.clock=0;
+        this.nearWall=new Uint8Array(this.changed.length);
+        this.bigNear=new Int16Array(this.changed.length);
+        this.clock=0;
         this.hasImpassable=false;this.hasLandmarksOrWalls=false;
         this.hasVisual=visual.length>0;
         this.fixedAt=new Float64Array(0);this.fixedGoalX=new Float64Array(0);this.fixedGoalY=new Float64Array(0);this.fixedLimit=new Float64Array(0);this.blockers=[];
@@ -317,26 +320,48 @@ export class Crowd {
             }
         }
     }
+    private markBig(key:number,delta:number){
+        const cols=this.columns, cells=this.bigNear, max=cells.length;
+        for(let start=key-cols-1;start<=key+cols-1;start+=cols){
+            if(start>=0 && start+2<max){
+                cells[start]+=delta;cells[start+1]+=delta;cells[start+2]+=delta;
+            }
+        }
+    }
     private insert(u:Soldier){
         const k=this.key(u.x,u.y);let bin=this.bins[k];
         if(!bin){bin=[];this.bins[k]=bin;}
         bin.push(u);
+        if(u.body.a>shapes.foot.a)this.markBig(k,1);
+    }
+    private removeFromBin(u:Soldier,k:number){
+        const bin=this.bins[k];
+        bin.splice(bin.indexOf(u),1);
+        if(u.body.a>shapes.foot.a)this.markBig(k,-1);
     }
     // A blocked step tests several nearby slide positions while every other unit is frozen.
     // Gather the possible colliders once; a wall projection outside this box uses the full grid.
     private gather(u:Soldier,x:number,y:number,pad:number){
         const near=this.nearby;near.length=0;
         this.nearX=x;this.nearY=y;this.nearPad=pad;
-        const reach=u.body.a+shapes.gun.a+pad;
+        const ua=u.body.a, uCuir=u.kind==='cuirassier';
+        const kTest=this.key(x,y);
+        const footOnly=!uCuir && kTest>=0 && kTest<this.bigNear.length && this.bigNear[kTest]===0 && pad<CELL-ua-shapes.foot.a;
+        const reach=ua+(footOnly?shapes.foot.a:shapes.gun.a)+pad;
         const left=Math.floor((x-reach)/CELL),right=Math.floor((x+reach)/CELL);
         const top=Math.floor((y-reach)/CELL),bottom=Math.floor((y+reach)/CELL);
-        for(let row=top;row<=bottom;row++)for(let col=left;col<=right;col++){
-            const bin=this.bins[row*this.columns+col+ENTRY_COLUMNS];if(!bin)continue;
-            for(const v of bin){
-                if(v===u)continue;
-                const limit=u.body.a+v.body.a+personalGap(u,v);
-                const dx=Math.max(0,Math.abs(this.lastX[v.id]-x)-pad),dy=Math.max(0,Math.abs(this.lastY[v.id]-y)-pad);
-                if(dx*dx+dy*dy<limit*limit)near.push(v);
+        const lx=this.lastX,ly=this.lastY,bins=this.bins,colsN=this.columns;
+        for(let row=top;row<=bottom;row++){
+            const rowBase=row*colsN+ENTRY_COLUMNS;
+            for(let col=left;col<=right;col++){
+                const bin=bins[rowBase+col];if(!bin)continue;
+                for(let i=0,len=bin.length;i<len;i++){
+                    const v=bin[i];
+                    if(v===u)continue;
+                    const limit=ua+v.body.a+(uCuir&&v.kind==='cuirassier'?HORSE_GAP:0);
+                    const dx=Math.max(0,Math.abs(lx[v.id]-x)-pad),dy=Math.max(0,Math.abs(ly[v.id]-y)-pad);
+                    if(dx*dx+dy*dy<limit*limit)near.push(v);
+                }
             }
         }
     }
@@ -386,9 +411,36 @@ export class Crowd {
         return true;
     }
     private clearance(w:SimWorld,u:Soldier,x:number,y:number,blockedOnly=false,cacheKey=-1){
-        const ua=u.body.a,uCircle=ua===u.body.b,radius=ua+shapes.gun.a;
-        const uCuir=u.kind==='cuirassier';
+        const ua=u.body.a,uCircle=ua===u.body.b;
         const lx=this.lastX,ly=this.lastY,bins=this.bins,colsN=this.columns;
+        const kTest=this.key(x,y);
+        if(uCircle && kTest>=0 && kTest<this.bigNear.length && this.bigNear[kTest]===0){
+            const footA=shapes.foot.a, limit=ua+footA, limit2=limit*limit;
+            const row0=Math.floor((y-limit)/CELL),rows=Math.floor((y+limit)/CELL);
+            const col0=Math.floor((x-limit)/CELL),cols=Math.floor((x+limit)/CELL);
+            let clearance=1;
+            for(let j=row0;j<=rows;j++){
+                const rowBase=j*colsN+ENTRY_COLUMNS;
+                for(let i=col0;i<=cols;i++){
+                    const bin=bins[rowBase+i];if(!bin)continue;
+                    for(let k=0,len=bin.length;k<len;k++){
+                        const v=bin[k];
+                        if(v===u)continue;
+                        const dx=x-lx[v.id],dy=y-ly[v.id],d2=dx*dx+dy*dy;
+                        if(d2>=limit2)continue;
+                        if(blockedOnly){
+                            if(cacheKey>=0)this.blockers[cacheKey]=v;
+                            return -1;
+                        }
+                        const c=Math.sqrt(d2)-limit;
+                        if(c<clearance)clearance=c;
+                    }
+                }
+            }
+            return clearance;
+        }
+        const radius=ua+shapes.gun.a;
+        const uCuir=u.kind==='cuirassier';
         let clearance=1;
         const row0=Math.floor((y-radius)/CELL),rows=Math.floor((y+radius)/CELL);
         const col0=Math.floor((x-radius)/CELL),cols=Math.floor((x+radius)/CELL);
@@ -506,7 +558,7 @@ export class Crowd {
             if(u.hp<=0){
                 if(this.occupiedByUnit[uid]){
                     const key=this.key(this.lastX[uid],this.lastY[uid]);
-                    const bin=this.bins[key];bin.splice(bin.indexOf(u),1);this.invalidate(key);
+                    this.removeFromBin(u,key);this.invalidate(key);
                     this.occupiedByUnit[uid]=0;
                 }
                 continue;
@@ -606,7 +658,7 @@ export class Crowd {
                 u.x=x;u.y=y;
                 if(!this.visualClear(u,c))this.findOpenGround(w,u,c,x,y);
             }
-            if(this.key(u.x,u.y)!==k){const list=this.bins[k];list.splice(list.indexOf(u),1);this.insert(u);}
+            if(this.key(u.x,u.y)!==k){this.removeFromBin(u,k);this.insert(u);}
             const moved=Math.sqrt((u.x-x)**2+(u.y-y)**2);
             if(moved){
                 // Brief queues between accepted strides should show one walking cycle.

@@ -23,6 +23,7 @@ const FLASH_CAP = 1024;
  * 7 = 战线低空随风漂浮的厚重→丝缕持久硝烟带（Unity CC0 WispySmoke02 Flipbook）
  * 8 = 血雾与近距霰弹血尘冲击
  * 9 = 飞散炽热火星余烬（Additive 高光）
+ * 10 = 撞飞弹跳/落地低空棕赭尘土团（轻量短寿）
  */
 type Puff = {
     x: number;
@@ -356,6 +357,8 @@ export class SmokeSystem {
                         stretch = vec2(1.12 + age * 0.28, 1.22 + age * 0.16);
                     } else if (k > 0.5 && k < 1.5) {
                         stretch = vec2(0.76, 1.58);
+                    } else if (k > 9.5) {
+                        stretch = vec2(1.26 + age * 0.24, 0.72 + age * 0.12);
                     }
                     if (k > 4.5 && k < 5.5) {
                         mv = modelViewMatrix * vec4(aPuff.xyz + vec3(position.x, 0.0, position.y) * aPuff.w, 1.0);
@@ -463,7 +466,7 @@ export class SmokeSystem {
                     float age = style.x, k = style.y, phase = style.z, r = length(v);
 
                     // 9 = 炽热飞散火星余烬
-                    if (k > 8.5) {
+                    if (k > 8.5 && k < 9.5) {
                         float spark = (1.0 - smoothstep(0.04, 0.48, r)) * (1.0 - age * 0.85);
                         if (spark < 0.04) discard;
                         vec3 scol = mix(vec3(2.2, 1.25, 0.35), vec3(1.35, 0.35, 0.06), age);
@@ -628,12 +631,16 @@ export class SmokeSystem {
                     } else if (k > 6.5 && k < 7.5) {
                         litDye = mix(vec3(0.91, 0.90, 0.87), vec3(0.84, 0.85, 0.84), age);
                         shadeDye = mix(vec3(0.26, 0.29, 0.34), vec3(0.36, 0.38, 0.42), age);
+                    } else if (k > 9.5) {
+                        // 10 = 撞飞弹跳/落地低空棕赭土尘
+                        litDye = vec3(0.68, 0.54, 0.35);
+                        shadeDye = vec3(0.34, 0.25, 0.15);
                     } else if (k > 7.5) {
                         litDye = vec3(0.68, 0.12, 0.10);
                         shadeDye = vec3(0.34, 0.05, 0.05);
                     }
 
-                    vec3 effSky = (k > 0.5 && k < 1.5)
+                    vec3 effSky = ((k > 0.5 && k < 1.5) || k > 9.5)
                         ? mix(uSky, vec3(0.80, 0.72, 0.60), 0.55)
                         : (k > 5.5 && k < 6.5)
                           ? mix(uSky, vec3(0.52, 0.54, 0.58), 0.48)
@@ -677,6 +684,9 @@ export class SmokeSystem {
                     } else if (k > 6.5 && k < 7.5) {
                         baseOpacity = 0.36;
                         ageFade = pow(1.0 - smoothstep(0.08, 1.0, age), 1.26);
+                    } else if (k > 9.5) {
+                        baseOpacity = 0.44;
+                        ageFade = pow(clamp(1.0 - age, 0.0, 1.0), 1.65);
                     } else if (k > 7.5) {
                         baseOpacity = 0.44;
                         ageFade = pow(clamp(1.0 - age, 0.0, 1.0), 1.8);
@@ -978,6 +988,51 @@ export class SmokeSystem {
         }
     }
 
+    /** 士兵撞飞落地/弹跳溅起的低空棕赭土尘（3~5 个短寿径向扩散尘团 + 少量碎土块，严格限流） */
+    knockDustPuff(e: BattleEvent) {
+        const x = toX(e.x);
+        const z = toZ(e.y);
+        const y = terrainHeight(x, z);
+        const r = () => this.rng.next();
+        const pressure = this.items.length / Math.max(1, this.particleLimit);
+        const puffCount = pressure > 0.90 ? 2 : pressure > 0.75 ? 3 : 3 + this.rng.int(0, 2);
+        const dirLen = Math.hypot(e.dx, e.dy);
+        const biasX = dirLen > 0.05 ? (e.dx / dirLen) * 0.55 : 0;
+        const biasZ = dirLen > 0.05 ? (e.dy / dirLen) * 0.55 : 0;
+        for (let i = 0; i < puffCount; i++) {
+            const ang = (i / puffCount) * Math.PI * 2 + (r() - 0.5) * 0.8;
+            const radial = 1.05 + r() * 1.35;
+            this.add(
+                x + Math.cos(ang) * (0.12 + r() * 0.24),
+                y + 0.14 + r() * 0.14,
+                z + Math.sin(ang) * (0.12 + r() * 0.24),
+                10,
+                0.56 + r() * 0.34,
+                0.55 + r() * 0.35,
+                Math.cos(ang) * radial + biasX,
+                0.52 + r() * 0.62,
+                Math.sin(ang) * radial + biasZ,
+                2.1,
+                1,
+            );
+        }
+        const clodCount = pressure > 0.85 ? 1 : 2 + this.rng.int(0, 1);
+        for (let i = 0; i < clodCount && this.clods.length < 1380; i++) {
+            const ang = r() * Math.PI * 2;
+            const spd = 0.8 + r() * 1.9;
+            this.clods.push({
+                x,
+                y: y + 0.10,
+                z,
+                vx: Math.cos(ang) * spd + biasX,
+                vy: 1.45 + r() * 1.65,
+                vz: Math.sin(ang) * spd + biasZ,
+                age: 0,
+                s: 0.024 + r() * 0.032,
+            });
+        }
+    }
+
     event(e: BattleEvent) {
         if (e.type === 'burst') {
             this.shellBurst(e);
@@ -993,6 +1048,10 @@ export class SmokeSystem {
                 this.clods.push({ x, y: y + 0.1, z, vx: e.dx * spd + (r() - 0.5) * 2.0, vy: 2.0 + r() * 3.0, vz: e.dy * spd + (r() - 0.5) * 2.0, age: 0, s: 0.035 + r() * 0.065 });
             }
             this.add(x, y + 0.3, z, 6, 1.05, 2.6, 0, 0.85, 0, 1.0, 2);
+            return;
+        }
+        if (e.type === 'dust') {
+            this.knockDustPuff(e);
             return;
         }
         if (e.type !== 'impact' && e.type !== 'bounce' && e.type !== 'fire') return;
@@ -1394,6 +1453,9 @@ export class SmokeSystem {
                 if (p.kind === 2 || p.kind === 3 || p.kind === 6 || p.kind === 7) {
                     // 战后厚烟随风缓缓抬升拉散并慢慢淡去，暴露阵线旗帜与火枪刺刀轮廓
                     p.vy = p.vy * Math.exp(-dt * 0.65) + 0.12 * dt;
+                } else if (p.kind === 10) {
+                    // 撞飞落地尘土：初段轻扬后迅速贴地减缓消散
+                    p.vy *= Math.exp(-dt * 2.4);
                 }
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
@@ -1427,7 +1489,9 @@ export class SmokeSystem {
                                 ? 0.94 + Math.pow(t, 0.35) * 1.68
                                 : p.kind === 1
                                   ? 0.65 + t * 1.45
-                                  : 0.48 + t * 1.55;
+                                  : p.kind === 10
+                                    ? 0.46 + Math.pow(t, 0.45) * 1.48
+                                    : 0.48 + t * 1.55;
             const i4 = i * 4;
             shapeArr[i4] = p.x;
             shapeArr[i4 + 1] = p.y;

@@ -13,22 +13,22 @@ export interface ArtilleryFlash {
 }
 
 export const MAX_UPGRADED_CANNONS = 192;
-export const ARTILLERY_WRECK_TICKS = 240;
+export const ARTILLERY_WRECK_TICKS = 1800; // Wrecked cannons remain visible on the field for 60s
 const CAP = MAX_UPGRADED_CANNONS;
 const MODEL_SCALE = 1.35;
 const FIELD_MUZZLE = 1.25 / MODEL_SCALE;
 const FIELD_ELEVATION = 0.055;
 const HOWITZER_ELEVATION = 0.19;
 const HOWITZER_MUZZLE = 0.86;
-const CAISSON_SETBACK = 5.6;
+const CAISSON_SETBACK = 5.4;
+const LIMBER_SETBACK = 3.85;
 const BAY_PITCH = 5.6;
 const AXLE_FORWARD = 0.22;
-const RECOIL_STROKE = 0.68;
+const RECOIL_STROKE = 0.92;
 const IRON = 0x3c3b3e;
 const WOOD = 0x9d7450;
 const BRASS = 0xc09950;
 const CHARRED = 0x27221e;
-// About 25% brighter in linear light. Painted carriage cheeks, caisson panels and spokes share these tints.
 const FACTION_PAINT = [0x5b6b4d, 0x627181] as const;
 const FACTION_BRONZE = [0xcbaa62, 0xb89360] as const;
 const UP = new T.Vector3(0, 1, 0);
@@ -36,7 +36,6 @@ const UP = new T.Vector3(0, 1, 0);
 export function artilleryRecoil(fireAge: number): number {
     if (fireAge < 0 || fireAge >= 32) return 0;
     if (fireAge < 14) {
-        // Integrated, critically damped impulse. The stroke is at rest when the crew starts pushing.
         const t = fireAge / 1.7;
         const end = 14 / 1.7;
         const response = (1 - Math.exp(-t) * (1 + t)) - (t * t * Math.exp(-end)) / 2;
@@ -47,21 +46,42 @@ export function artilleryRecoil(fireAge: number): number {
     return RECOIL_STROKE * (1 - t * t * (3 - 2 * t));
 }
 
-/** Horizontal gun frame shared by the real carriage and the billboard foot anchors. */
-export function artilleryGroundPose(u: Soldier, comp: Company, tick: number, alpha: number, offset = 0) {
+/** Horizontal gun frame shared by the real 3D carriage and the individual crewman renderer. */
+export function artilleryGroundPose(
+    u: Soldier,
+    comp: Company,
+    tick: number,
+    alpha: number,
+    offset = 0,
+    w?: SimWorld,
+) {
+    const piece = w?.artillery.getPiece(u.id);
     const marchLength = comp.limbered ? Math.hypot(comp.hx, comp.hy) : 0;
-    const dx = marchLength > 0.01 ? comp.hx / marchLength : Number.isFinite(u.aim) ? Math.cos(u.aim) : u.face >= 0 ? 1 : -1;
-    const dz = marchLength > 0.01 ? comp.hy / marchLength : Number.isFinite(u.aim) ? Math.sin(u.aim) : 0;
+    const dx = Number.isFinite(u.aim)
+        ? Math.cos(u.aim)
+        : marchLength > 0.01
+            ? comp.hx / marchLength
+            : u.face >= 0 ? 1 : -1;
+    const dz = Number.isFinite(u.aim)
+        ? Math.sin(u.aim)
+        : marchLength > 0.01
+            ? comp.hy / marchLength
+            : 0;
     const fireAge = tick + alpha - u.firedAt;
-    const recoil = u.hp > 0 && !comp.limbered ? artilleryRecoil(fireAge) : 0;
+    // Drive recoil strictly from the real physical ArtillerySystem state (does NOT auto-glide forward without crew!)
+    const recoil = piece
+        ? (!comp.limbered ? piece.recoilDist * SCALE : 0)
+        : (u.hp > 0 && !comp.limbered ? artilleryRecoil(fireAge) : 0);
     const heading = Math.hypot(comp.hx, comp.hy) || 1;
-    const x = toX(T.MathUtils.lerp(u.px, u.x, alpha)) - comp.hy / heading * offset - dx * recoil;
-    const z = toZ(T.MathUtils.lerp(u.py, u.y, alpha)) + comp.hx / heading * offset - dz * recoil;
-    return { x, z, dx, dz, fireAge, recoil };
+    const datumX = toX(T.MathUtils.lerp(u.px, u.x, alpha)) - comp.hy / heading * offset;
+    const datumZ = toZ(T.MathUtils.lerp(u.py, u.y, alpha)) + comp.hx / heading * offset;
+    const x = datumX - dx * recoil;
+    const z = datumZ - dz * recoil;
+    return { x, z, datumX, datumZ, dx, dz, fireAge, recoil };
 }
 
 /** Expand only narrow gaps, keeping the battery's lateral centre fixed. */
-export function batteryOffsets(slots: {id: number; lateral: number}[], offsets: Map<number, number>) {
+export function batteryOffsets(slots: { id: number; lateral: number }[], offsets: Map<number, number>) {
     slots.sort((a, b) => a.lateral - b.lateral || a.id - b.id);
     let shift = 0, sum = 0;
     for (let i = 0; i < slots.length; i++) {
@@ -112,12 +132,15 @@ function gunGeometry(howitzer: boolean) {
     const pivot = radius + (howitzer ? 0.52 : 0.43);
     const elevation = howitzer ? HOWITZER_ELEVATION : FIELD_ELEVATION;
     const muzzle = howitzer ? HOWITZER_MUZZLE : FIELD_MUZZLE;
+    const breech = howitzer ? -0.69 : -0.96;
+    const reinforce = howitzer ? 0.35 : 0.28;
+    const ventZ = breech + 0.22;
+    const ventY = reinforce + 0.02;
     const carriage = geometryBatch();
     const barrel = geometryBatch(CAST_BRONZE);
 
     carriage.add(new T.BoxGeometry(halfTrack * 2.1, 0.19, 0.23), IRON, 0, radius, AXLE_FORWARD);
     for (const side of [-1, 1]) {
-        // Carriage cheek in the YZ plane, tapered toward the trail shoe.
         const cheek = new T.Shape()
             .moveTo(-2.06, 0.16).lineTo(-1.63, 0.24).lineTo(-0.78, 0.66)
             .lineTo(-0.40, pivot - 0.08).lineTo(0.32, pivot - 0.11)
@@ -150,8 +173,6 @@ function gunGeometry(howitzer: boolean) {
     carriage.add(new T.TorusGeometry(0.124, 0.016, 5, 10, Math.PI), IRON, bucketX, 0.60, -0.85);
 
     const bore = howitzer ? 0.211 : 0.122;
-    const breech = howitzer ? -0.69 : -0.96;
-    const reinforce = howitzer ? 0.35 : 0.28;
     const chase = howitzer ? 0.294 : 0.18;
     const lip = howitzer ? 0.335 : 0.245;
     const lathe = (profile: readonly [number, number][]) => new T.LatheGeometry(
@@ -172,8 +193,8 @@ function gunGeometry(howitzer: boolean) {
     }
     barrel.add(new T.CylinderGeometry(0.118, 0.118, howitzer ? 1.04 : 0.87, 12)
         .rotateZ(Math.PI / 2), 0xbfa369, 0, 0, 0.005, 1);
-    barrel.add(new T.CylinderGeometry(0.051, 0.057, 0.025, 8), 0x5f492e, 0, reinforce, breech + 0.22);
-    return { carriage: carriage.finish(), barrel: barrel.finish(), radius, halfTrack, pivot, elevation, muzzle };
+    barrel.add(new T.CylinderGeometry(0.051, 0.057, 0.025, 8), 0x5f492e, 0, reinforce, ventZ);
+    return { carriage: carriage.finish(), barrel: barrel.finish(), radius, halfTrack, pivot, elevation, muzzle, ventY, ventZ };
 }
 
 /** The unit-radius wheel rolls about local +X, while the carriage points along local +Z. */
@@ -226,7 +247,7 @@ function artilleryPigments() {
     const size = 64;
     const data = new Uint8Array(3 * size * size * 4);
     const noise = (x: number, y: number) => {
-        let h = Math.imul(x + 71, 73856093) ^ Math.imul(y + 113, 19349663);
+        const h = Math.imul(x + 71, 73856093) ^ Math.imul(y + 113, 19349663);
         return (Math.imul(h ^ h >>> 15, 0x85ebca6b) >>> 27) - 16;
     };
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -258,8 +279,6 @@ function celMaterial(roughness: number, metalness: number, pigments: T.DataArray
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', '#include <common>\nattribute float paintMask, surface; varying vec3 vPigment;')
             .replace('#include <color_vertex>', `
-                // Lathe UVs give a long tube and a narrow lip the same number
-                // of texels. Use axial distance for consistent bronze mottling.
                 vec2 paintUv = surface > 1.5 ? vec2(uv.x, position.z * 0.82 + uv.y * 0.18) : uv;
                 vPigment = vec3(paintUv, surface);
                 vColor = vec4(color.rgb, 1.0);
@@ -312,6 +331,17 @@ function flashGeometry() {
     return blast.finish();
 }
 
+function ventSparkGeometry() {
+    const s = geometryBatch();
+    s.add(new T.OctahedronGeometry(0.14).scale(1, 1.8, 1), 0xfff0b2, 0, 0.16, 0);
+    for (let i = 0; i < 5; i++) {
+        const a = i * Math.PI * 2 / 5;
+        s.add(rod(0.04, new T.Vector3(0, 0.04, 0), new T.Vector3(Math.cos(a) * 0.24, 0.34, Math.sin(a) * 0.24), 4, 0),
+            0xffa53d, 0, 0, 0);
+    }
+    return s.finish();
+}
+
 function smokeGeometry() {
     const smoke = geometryBatch();
     for (let i = 0; i < 10; i++) {
@@ -325,12 +355,16 @@ function smokeGeometry() {
 export class Artillery3dUpgraded {
     readonly offsets = new Map<number, number>();
     readonly muzzlePositions = new Map<number, T.Vector3>();
+    readonly muzzleDirections = new Map<number, T.Vector3>();
+    readonly ventPositions = new Map<number, T.Vector3>();
+    readonly trailPositions = new Map<number, T.Vector3>();
     private readonly batches: T.InstancedMesh[] = [];
     private readonly field;
     private readonly howitzer;
     private readonly wheels: T.InstancedMesh;
     private readonly caissons: T.InstancedMesh;
     private readonly sparks: T.InstancedMesh;
+    private readonly ventSparks: T.InstancedMesh;
     private readonly smoke: T.InstancedMesh;
     private readonly smokeOpacity = new T.InstancedBufferAttribute(new Float32Array(CAP), 1)
         .setUsage(T.DynamicDrawUsage);
@@ -338,6 +372,7 @@ export class Artillery3dUpgraded {
     private readonly part = new T.Object3D();
     private readonly groundNormal = new T.Vector3();
     private readonly muzzle = new T.Vector3();
+    private readonly breechTmp = new T.Vector3();
     private readonly matrix = new T.Matrix4();
     private readonly tint = new T.Color();
     private flashed = new WeakMap<Soldier, number>();
@@ -374,9 +409,11 @@ export class Artillery3dUpgraded {
         this.howitzer = cannon(true);
         this.caissons = batch(caissonGeometry(), wood, CAP, true);
         this.wheels = batch(wheelGeometry(), wood, CAP * 5);
-        this.sparks = batch(flashGeometry(), new T.MeshStandardMaterial({
-            vertexColors: true, emissive: 0xff9c3d, emissiveIntensity: 1.35, roughness: 1, toneMapped: false,
-        }), CAP, false);
+        const flashMat = new T.MeshStandardMaterial({
+            vertexColors: true, emissive: 0xff9c3d, emissiveIntensity: 1.45, roughness: 1, toneMapped: false,
+        });
+        this.sparks = batch(flashGeometry(), flashMat, CAP, false);
+        this.ventSparks = batch(ventSparkGeometry(), flashMat, CAP, false);
         const smoke = smokeGeometry();
         smoke.setAttribute('smokeOpacity', this.smokeOpacity);
         const smokeMaterial = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
@@ -396,6 +433,9 @@ export class Artillery3dUpgraded {
         this.flashed = new WeakMap();
         this.offsets.clear();
         this.muzzlePositions.clear();
+        this.muzzleDirections.clear();
+        this.ventPositions.clear();
+        this.trailPositions.clear();
         this.world = undefined;
         this.lastTick = -1;
     }
@@ -404,7 +444,6 @@ export class Artillery3dUpgraded {
         const root = this.root;
         const up = normalAt(x, z, this.groundNormal);
         root.position.set(x, terrainHeight(x, z) + 0.012, z);
-        // Keep the horizontal azimuth exact while pitching the forward axis along the slope.
         const forward = this.muzzle.set(dx, -(up.x * dx + up.z * dz) / up.y, dz).normalize();
         const right = this.part.position.crossVectors(up, forward).normalize();
         root.quaternion.setFromRotationMatrix(this.matrix.makeBasis(right, up, forward));
@@ -413,6 +452,7 @@ export class Artillery3dUpgraded {
     }
 
     private put(mesh: T.InstancedMesh, matrix: T.Matrix4, color?: number) {
+        if (mesh.count >= mesh.instanceMatrix.count) return;
         const index = mesh.count++;
         mesh.setMatrixAt(index, matrix);
         if (color !== undefined) mesh.setColorAt(index, this.tint.setHex(color));
@@ -435,7 +475,8 @@ export class Artillery3dUpgraded {
             if (c.kind !== 'field_cannon' || c.limbered || c.formation !== 'battery') continue;
             const length = Math.hypot(c.hx, c.hy) || 1;
             batteryOffsets(c.members.map(m => ({
-                id: m.id, lateral: SCALE / length * (-c.hy * T.MathUtils.lerp(m.px, m.x, alpha)
+                id: m.id,
+                lateral: SCALE / length * (-c.hy * T.MathUtils.lerp(m.px, m.x, alpha)
                     + c.hx * T.MathUtils.lerp(m.py, m.y, alpha)),
             })), this.offsets);
         }
@@ -446,10 +487,12 @@ export class Artillery3dUpgraded {
             if (u.kind !== 'field_cannon' || (u.hp <= 0 && w.tick - u.diedAt > ARTILLERY_WRECK_TICKS)) continue;
             const comp = w.companies[u.company];
             if (!comp) continue;
+            const piece = w.artillery.getPiece(u.id);
             const gun = comp.variant === 'howitzer' ? this.howitzer : this.field;
-            const pose = artilleryGroundPose(u, comp, w.tick, alpha, this.offsets.get(u.id));
-            const { x, z, dx, dz, fireAge, recoil } = pose;
+            const pose = artilleryGroundPose(u, comp, w.tick, alpha, this.offsets.get(u.id), w);
+            const { x, z, datumX, datumZ, dx, dz, fireAge } = pose;
             const dead = u.hp <= 0;
+            const abandoned = !dead && (u.crew <= 0 || u.captured);
             const faction = u.faction === 0 ? 0 : 1;
             const side = u.id % 2 === 0 ? 1 : -1;
             const paint = dead ? CHARRED : FACTION_PAINT[faction];
@@ -461,39 +504,72 @@ export class Artillery3dUpgraded {
             }
             this.put(gun.carriage, this.root.matrix, paint);
 
-            // Simulation stride accumulates actual movement, so skipped render frames do not lose wheel turns.
-            const stepX = u.x - u.px;
-            const stepZ = u.y - u.py;
-            const distance = SCALE * (u.stride - (1 - alpha) * Math.hypot(stepX, stepZ));
-            const roll = ((distance - recoil) / (MODEL_SCALE * gun.radius)) % (2 * Math.PI);
+            // True independent left & right wheel roll from ArtillerySystem (supports opposite-roll trail traverse!)
+            const leftRoll = piece ? (piece.leftWheelRoll % (2 * Math.PI)) : 0;
+            const rightRoll = piece ? (piece.rightWheelRoll % (2 * Math.PI)) : 0;
             for (const k of [-1, 1]) {
                 if (dead && k === side) continue;
-                this.wheel(k * gun.halfTrack, gun.radius, AXLE_FORWARD, gun.radius, roll, paint);
+                const wRoll = k < 0 ? leftRoll : rightRoll;
+                this.wheel(k * gun.halfTrack, gun.radius, AXLE_FORWARD, gun.radius, wRoll, paint);
             }
             if (dead) {
                 this.alignRoot(x, z, dx, dz);
-                this.wheel(side * (gun.halfTrack + 0.23), gun.radius * 0.80, AXLE_FORWARD - 0.26, gun.radius, roll, paint, side * 0.67);
+                this.wheel(side * (gun.halfTrack + 0.23), gun.radius * 0.80, AXLE_FORWARD - 0.26, gun.radius, rightRoll, paint, side * 0.67);
                 this.root.position.y -= 0.12;
                 this.root.rotateZ(side * 0.34);
                 this.root.updateMatrix();
             }
 
+            // Record exact 3D trail shoe world position for the 3D wooden trail handspike!
+            let trailPos = this.trailPositions.get(u.id);
+            if (!trailPos) this.trailPositions.set(u.id, trailPos = new T.Vector3());
+            trailPos.set(0, 0.24, -2.02).applyMatrix4(this.root.matrix);
+
             const part = this.part;
             const jump = fireAge >= 0 && fireAge < 14 && !dead && !comp.limbered
                 ? 0.11 * Math.sin(Math.PI * fireAge / 14) * Math.exp(-fireAge / 12)
                 : 0;
+            const elevAdjust = !dead && piece ? piece.elevationOffset : 0;
             part.position.set(0, gun.pivot, 0);
-            part.rotation.set(-(gun.elevation + jump), 0, 0);
+            part.rotation.set(-(gun.elevation + elevAdjust + jump), 0, 0);
             part.scale.setScalar(1);
             part.updateMatrix();
             const barrelMatrix = this.matrix.multiplyMatrices(this.root.matrix, part.matrix);
-            this.put(gun.barrel, barrelMatrix, dead ? CHARRED : FACTION_BRONZE[faction]);
+            this.put(gun.barrel, barrelMatrix, dead ? CHARRED : abandoned ? 0x9b8252 : FACTION_BRONZE[faction]);
 
-            if (dead || comp.limbered) continue;
+            if (dead) continue;
+
+            // Export exact 3D muzzle bore position, barrel forward direction, and breech vent position!
             let bore = this.muzzlePositions.get(u.id);
             if (!bore) this.muzzlePositions.set(u.id, bore = new T.Vector3());
             bore.set(0, 0, gun.muzzle).applyMatrix4(barrelMatrix);
-            if (fireAge >= 0 && fireAge < 20) {
+
+            let boreDir = this.muzzleDirections.get(u.id);
+            if (!boreDir) this.muzzleDirections.set(u.id, boreDir = new T.Vector3());
+            this.breechTmp.set(0, 0, gun.muzzle - 0.5).applyMatrix4(barrelMatrix);
+            boreDir.subVectors(bore, this.breechTmp).normalize();
+
+            let vent = this.ventPositions.get(u.id);
+            if (!vent) this.ventPositions.set(u.id, vent = new T.Vector3());
+            vent.set(0, gun.ventY, gun.ventZ).applyMatrix4(barrelMatrix);
+
+            // Breech vent ignition spark when linstock touches touchhole!
+            if (piece && !comp.limbered) {
+                const sparkAge = w.tick + alpha - piece.ventSparkTick;
+                if (sparkAge >= 0 && sparkAge < 6) {
+                    const s = 0.75 + Math.sin(Math.PI * sparkAge / 6) * 0.75;
+                    part.position.copy(vent);
+                    part.rotation.set(0, u.id + sparkAge * 0.6, 0);
+                    part.scale.setScalar(s);
+                    part.updateMatrix();
+                    this.put(this.ventSparks, part.matrix);
+                    if (sparkAge < 3.5) {
+                        flashes.push({ x: vent.x, y: vent.y + 0.15, z: vent.z, power: 1.15 * (1 - sparkAge / 3.5) });
+                    }
+                }
+            }
+
+            if (!comp.limbered && fireAge >= 0 && fireAge < 20) {
                 this.muzzle.copy(bore);
                 if (fireAge < 4.5) {
                     const power = 2.9 * Math.exp(-fireAge * 0.57);
@@ -501,7 +577,6 @@ export class Artillery3dUpgraded {
                     if (this.flashed.get(u) !== u.firedAt) {
                         const light = BattlefieldLight.active;
                         if (light) {
-                            // BattlefieldLight.flash adds the legacy 1.32-unit gun-height offset.
                             light.flash(this.muzzle.x, this.muzzle.y - 1.32, this.muzzle.z, true);
                         }
                         this.flashed.set(u, u.firedAt);
@@ -524,13 +599,15 @@ export class Artillery3dUpgraded {
                 }
             }
 
-            // Each live deployed piece owns a cart. Park it on the unrecoiled emplacement datum.
-            const cartX = x + dx * (recoil - CAISSON_SETBACK);
-            const cartZ = z + dz * (recoil - CAISSON_SETBACK);
+            // Caisson: parked behind unrecoiled emplacement when deployed, or hitched rolling behind trail when limbered!
+            const setback = comp.limbered ? LIMBER_SETBACK : CAISSON_SETBACK;
+            const cartX = (comp.limbered ? x : datumX) - dx * setback;
+            const cartZ = (comp.limbered ? z : datumZ) - dz * setback;
+            const cartRoll = comp.limbered ? (leftRoll + rightRoll) * 0.5 : 0;
             this.alignRoot(cartX, cartZ, dx, dz);
             this.put(this.caissons, this.root.matrix, paint);
-            this.wheel(-CART_TRACK, CART_RADIUS, 0, CART_RADIUS, 0, paint);
-            this.wheel(CART_TRACK, CART_RADIUS, 0, CART_RADIUS, 0, paint);
+            this.wheel(-CART_TRACK, CART_RADIUS, 0, CART_RADIUS, cartRoll, paint);
+            this.wheel(CART_TRACK, CART_RADIUS, 0, CART_RADIUS, cartRoll, paint);
             this.wheel(0, 0.95, 0.74, 0.54, 0, paint, Math.PI / 2);
         }
 

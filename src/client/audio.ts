@@ -3,7 +3,7 @@ import { MarchMusic, type BattlePhase, type MarchTrack, type MusicMode } from '.
 import { computeSpatialAcoustic, type AcousticCategory, type AudioListener } from './spatialAudio';
 
 type SoundEvent = {
-    type: SimEvent['type'] | 'bounce' | 'hoof' | 'tileImpact' | 'shell' | 'burst' | 'eldritchWave';
+    type: SimEvent['type'] | 'bounce' | 'hoof' | 'tileImpact' | 'shell' | 'burst' | 'eldritchWave' | 'dust';
     x: number;
     y: number;
     kind?: string;

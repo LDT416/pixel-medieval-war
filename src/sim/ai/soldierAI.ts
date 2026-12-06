@@ -2,11 +2,11 @@ import type { Company, Soldier } from '../arenaTypes';
 import type { SimWorld } from '../world';
 import { artillery as isArtillery, guard as isGuard, lineTroop as isLineTroop, mounted as isMounted } from '../units/abilities';
 import { companyHalfWidth } from '../battalion';
-import { RANGE } from '../scale';
+import { behindCrest } from '../maps';
 import { SOLDIER_AI } from './reflexConfig';
 import { requestBayonetFix } from './reflex';
 import { commandIntent } from '../commands';
-import { shoot } from '../combat';
+import { shoot, effectiveMusketRange, effectiveFireMode, FREE_AIM_TICKS } from '../combat';
 
 /** 计算士兵 u 在连队 c 中的理想槽位坐标（近似局部坐标系，不分配新数组）。 */
 export function isWithinCompanyFootprint(c: Company, ex: number, ey: number): boolean {
@@ -200,102 +200,218 @@ export function stepSoldierAI(w: SimWorld, u: Soldier, c: Company, slotX: number
         }
     }
 
-    // I2：自由开火模式下的个体选目标（仅在装填好且未移动/准备开火时查询 w.hash）
+    // I2：自由开火模式下的个体自主射界选目标与即时开火调度（Napoleon: Total War 模型）
+    const isFree = effectiveFireMode(c) === 'free';
     if (
-        c.fireMode === 'free' &&
+        isFree &&
+        w.autoFire &&
         !c.engaged &&
         u.ammo > 0 &&
         u.loadedAt <= w.tick &&
-        w.autoFire &&
-        commandIntent(c)?.fireMode !== 'holdFire' &&
+        u.fireAt <= w.tick &&
+        c.assaultStage !== 'rush' &&
         (isLineTroop(u) || isGuard(u))
     ) {
-        const picked = pickFreeFireTarget(w, u, c);
-        if (picked) {
-            u.freeAimId = picked.id;
-            u.shotTarget = picked.company;
-        } else {
-            u.freeAimId = -1;
+        const compSp2 = c.vx * c.vx + c.vy * c.vy;
+        const compGd2 = (c.gx - c.x) * (c.gx - c.x) + (c.gy - c.y) * (c.gy - c.y);
+        const canMoveFire = c.formation === 'skirmish'
+            ? compSp2 <= 90 * 90
+            : (c.formUntil <= w.tick && compSp2 < 14 * 14 && compGd2 <= 42 * 42);
+        const files = Math.max(1, c.files);
+        const ranks = Math.max(1, c.ranks);
+        const uRank = Math.floor(u.slot / files) % ranks;
+        const rankEligible =
+            c.formation === 'column' ? u.slot < files * 2 :
+            c.formation === 'line' ? (ranks < 4 || uRank < 3) :
+            true;
+        if (canMoveFire && rankEligible) {
+            const picked = pickFreeFireTarget(w, u, c);
+            if (picked) {
+                const aimLead = FREE_AIM_TICKS + (u.id % 3);
+                u.freeAimId = picked.id;
+                u.shotTarget = picked.company;
+                u.fireAt = w.tick + aimLead;
+                u.presentUntil = w.tick + 4;
+                u.moving = false;
+                u.vx = 0;
+                u.vy = 0;
+                // 横队多排自由开火时前排自动跪姿，防止后排被 laneBlocked 阻塞火线
+                if (c.formation === 'line' && ranks >= 2) {
+                    const kneelEnd = w.tick + aimLead + 24;
+                    if (uRank === 0) {
+                        u.kneelUntil = Math.max(u.kneelUntil, kneelEnd);
+                    } else {
+                        const frontFile = u.slot % files;
+                        for (let mi = 0; mi < c.members.length; mi++) {
+                            const m = c.members[mi];
+                            if (m.hp > 0 && !m.moving && m.slot % files === frontFile) {
+                                const mRank = Math.floor(m.slot / files) % ranks;
+                                if (mRank < Math.min(2, uRank)) {
+                                    m.kneelUntil = Math.max(m.kneelUntil, kneelEnd, m.loadedAt > w.tick ? m.loadedAt : 0);
+                                }
+                            }
+                        }
+                    }
+                }
+                u.pose = u.kneelUntil > w.tick ? 'kneelAim' : 'present';
+                if (c.firingSince < 0) { c.firingSince = w.tick; c.firstVolleyAt = w.tick; }
+                const tc = w.companies[picked.company];
+                if (tc) tc.underFire = Math.max(tc.underFire, w.tick + aimLead + 180);
+            } else {
+                u.freeAimId = -1;
+            }
         }
-    } else if (u.freeAimId !== undefined && u.freeAimId >= 0 && c.fireMode !== 'free') {
+    } else if (u.freeAimId !== undefined && u.freeAimId >= 0 && !isFree) {
         u.freeAimId = -1;
     }
 }
 
+interface FreeFireCache {
+    tick: number;
+    effRange: number;
+    candidates: Company[];
+}
+const freeFireCompCache = new WeakMap<Company, FreeFireCache>();
+
+/** 连级候选敌连缓存（每连每 tick 至多计算一次，O(1) 复用给全连所有士兵）。 */
+function getFreeFireCandidates(w: SimWorld, c: Company, effRange: number): Company[] {
+    let cache = freeFireCompCache.get(c);
+    if (cache && cache.tick === w.tick && cache.effRange === effRange) return cache.candidates;
+    if (!cache) {
+        cache = { tick: w.tick, effRange, candidates: [] };
+        freeFireCompCache.set(c, cache);
+    } else {
+        cache.tick = w.tick;
+        cache.effRange = effRange;
+        cache.candidates.length = 0;
+    }
+    const ownHalfW = companyHalfWidth(c);
+    const comps = w.companies;
+    const cx = c.x, cy = c.y;
+    for (let ci = 0; ci < comps.length; ci++) {
+        const oc = comps[ci];
+        if (oc.faction === c.faction || oc.alive <= 0 || oc.status === 'gone' || oc.line === 5) continue;
+        const maxR = effRange + ownHalfW + companyHalfWidth(oc) + 90;
+        const dx = oc.x - cx, dy = oc.y - cy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > maxR * maxR) continue;
+        if (!w.sight.canSee(w, c, oc)) continue;
+        if (d2 > 260 * 260 && behindCrest(oc.x, oc.y, oc.faction)) continue;
+        cache.candidates.push(oc);
+    }
+    return cache.candidates;
+}
+
 /**
- * I2 自由开火个体选目标（只用 w.hash）：
- * 扇区：横队 ±35°；方阵所在面朝外 ±60°；散兵 360°。
- * 优先级：1) 150px 内朝自己冲来的敌兵；2) 200px 内最近敌兵；3) 来复枪兵优先军官/炮手；4) 连目标。
+ * I2 自由开火个体射界选目标（O(1) 连级缓存剪枝 + 无 sqrt 点积扇区判定）：
+ * 射程：全额 effectiveMusketRange(c)（来复枪 1450 / 轻步兵 1200 / 线列 1000）。
+ * 扇区：横队/纵队 ±30° (cos >= 0.866)；方阵朝外法向 ±50° (cos >= 0.643)；散兵 360°。
+ * 优先级：1) 150px 内朝自己冲来的敌兵；2) 200px 内最近敌兵；3) 来复枪兵优先军官/炮手；4) 个人射界内最优敌兵。
  */
 export function pickFreeFireTarget(w: SimWorld, u: Soldier, c: Company): Soldier | null {
+    const effRange = effectiveMusketRange(c);
+    const candidates = getFreeFireCandidates(w, c, effRange);
+    if (!candidates.length) return null;
+
     const isSkirm = c.formation === 'skirmish';
     const isSquare = c.formation === 'square';
     let fx = c.hx, fy = c.hy;
     let minCos = SOLDIER_AI.freeLineCos;
     if (isSquare) {
-        const ox = u.x - c.x, oy = u.y - c.y, ol = Math.hypot(ox, oy);
-        if (ol > 1) { fx = ox / ol; fy = oy / ol; }
+        const ox = u.x - c.x, oy = u.y - c.y;
+        const ol2 = ox * ox + oy * oy;
+        if (ol2 > 1) {
+            const inv = 1 / Math.sqrt(ol2);
+            fx = ox * inv;
+            fy = oy * inv;
+        }
         minCos = SOLDIER_AI.freeSquareCos;
     }
+    const minCos2 = minCos * minCos;
+    const effRange2 = effRange * effRange;
+    const p1Max2 = SOLDIER_AI.priorityChargeDist * SOLDIER_AI.priorityChargeDist;
+    const p2Max2 = SOLDIER_AI.priorityCloseDist * SOLDIER_AI.priorityCloseDist;
+    const isRifle = c.variant === 'rifles';
+    const forcedId = c.forced;
 
-    const inSector = (o: Soldier, dx: number, dy: number, d: number) => {
-        if (isSkirm) return true;
-        return (dx * fx + dy * fy) / Math.max(1, d) >= minCos;
-    };
+    let prio1: Soldier | null = null, prio1D2 = p1Max2;
+    let prio2: Soldier | null = null, prio2D2 = p2Max2;
+    let prio3: Soldier | null = null, prio3D2 = effRange2;
+    let prio4: Soldier | null = null, prio4Score = Infinity;
 
-    // 快速剪枝：若本连周围 360px 内无任何敌连且非来复枪兵，200px 局部哈希必为空，直接 O(1) 返回
-    if (c.variant !== 'rifles') {
-        let anyClose = false;
-        for (const oc of w.companies) {
-            if (oc.faction === c.faction || oc.alive <= 0 || oc.status === 'gone' || oc.line === 5) continue;
-            const dx = oc.x - c.x, dy = oc.y - c.y;
-            if (dx * dx + dy * dy <= 360 * 360) { anyClose = true; break; }
+    const ux = u.x, uy = u.y;
+    for (let ci = 0; ci < candidates.length; ci++) {
+        const oc = candidates[ci];
+        const ocHalfW = companyHalfWidth(oc);
+        const cdx = oc.x - ux, cdy = oc.y - uy;
+        const maxR = effRange + ocHalfW + 60;
+        if (cdx * cdx + cdy * cdy > maxR * maxR) continue;
+        // 非散兵/非方阵时，若敌连整个包围圆都在己方背面则直接跳过
+        if (!isSkirm && !isSquare) {
+            const compAlong = cdx * fx + cdy * fy;
+            if (compAlong < -(ocHalfW + 45)) continue;
         }
-        if (!anyClose) return null;
-    }
 
-    let prio1: Soldier | null = null, prio1D: number = SOLDIER_AI.priorityChargeDist;
-    let prio2: Soldier | null = null, prio2D: number = SOLDIER_AI.priorityCloseDist;
-    let prio3: Soldier | null = null, prio3D: number = c.variant === 'rifles' ? RANGE.effective * 1.4 : RANGE.effective;
+        const ocClosing = oc.order === 'assault' || oc.order === 'charge' || oc.assaultStage === 'rush';
+        const isForced = oc.id === forcedId;
+        const routPen = oc.status === 'rout' ? 2.4 : 1.0;
+        const members = oc.members;
+        const mLen = members.length;
+        // O(1) 严格上限采样（≤16 名），保证 2400 人 tick p99 < 8ms
+        const stride = mLen > 20 ? Math.max(1, Math.floor(mLen / 16)) : 1;
+        const startOff = stride > 1 ? (u.id + w.tick) % stride : 0;
 
-    // 第一步：200px 局部空间哈希查询（快速覆盖优先级 1 和 2，极低成本）
-    w.hash.visit(u.x, u.y, SOLDIER_AI.priorityCloseDist, o => {
-        if (o.faction === u.faction || o.hp <= 0 || o.escaped || o.staff) return;
-        const dx = o.x - u.x, dy = o.y - u.y;
-        const d = Math.hypot(dx, dy);
-        if (d > SOLDIER_AI.priorityCloseDist || d < 2) return;
-        if (!inSector(o, dx, dy, d)) return;
-        const oc = w.companies[o.company];
-        if (!oc || oc.status === 'gone' || !w.sight.canSee(w, c, oc)) return;
-        const closing =
-            oc.order === 'assault' || oc.order === 'charge' || oc.assaultStage === 'rush' ||
-            (Math.hypot(o.vx, o.vy) > 40 && (o.vx * (-dx) + o.vy * (-dy)) / (Math.hypot(o.vx, o.vy) * d) > 0.5);
-        if (closing && d < prio1D) {
-            prio1D = d; prio1 = o;
-        }
-        if (d < prio2D) {
-            prio2D = d; prio2 = o;
-        }
-    });
-
-    if (prio1) return prio1;
-    if (prio2) return prio2;
-
-    // 优先级 3：来复枪兵优先瞄准可见射程内的敌军官或炮手
-    if (c.variant === 'rifles') {
-        for (const oc of w.companies) {
-            if (oc.faction === c.faction || oc.alive <= 0 || oc.status === 'gone' || oc.line === 5) continue;
-            const dComp = Math.hypot(oc.x - u.x, oc.y - u.y);
-            if (dComp > prio3D || !w.sight.canSee(w, c, oc)) continue;
-            for (const o of oc.members) {
-                if (o.hp <= 0 || (!o.officer && !isArtillery(o))) continue;
-                const dx = o.x - u.x, dy = o.y - u.y, d = Math.hypot(dx, dy);
-                if (d < prio3D && inSector(o, dx, dy, d)) { prio3D = d; prio3 = o; }
+        for (let mi = startOff; mi < mLen; mi += stride) {
+            const o = members[mi];
+            if (o.hp <= 0 || o.escaped || o.staff) continue;
+            const dx = o.x - ux, dy = o.y - uy;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < 4 || d2 > effRange2) continue;
+            if (!isSkirm) {
+                const dot = dx * fx + dy * fy;
+                if (dot <= 0 || dot * dot < minCos2 * d2) continue;
+            }
+            if (d2 < prio1D2) {
+                const v2 = o.vx * o.vx + o.vy * o.vy;
+                const fastClosing = ocClosing || (v2 > 1600 && (o.vx * (-dx) + o.vy * (-dy)) > 0 && ((o.vx * (-dx) + o.vy * (-dy)) ** 2) > 0.25 * v2 * d2);
+                if (fastClosing) {
+                    prio1D2 = d2;
+                    prio1 = o;
+                }
+            }
+            if (d2 < prio2D2) {
+                prio2D2 = d2;
+                prio2 = o;
+            }
+            if (isRifle && (o.officer || isArtillery(o)) && d2 < prio3D2) {
+                prio3D2 = d2;
+                prio3 = o;
+            }
+            let score = d2 * routPen;
+            if (isForced) score *= 0.55;
+            if (isRifle && isArtillery(oc)) score *= 0.60;
+            if (score < prio4Score) {
+                prio4Score = score;
+                prio4 = o;
             }
         }
-        if (prio3) return prio3;
+        // 来复枪兵在大编制抽样时补扫军官/炮手，确保高价值点杀不遗漏
+        if (isRifle && stride > 1) {
+            for (let mi = 0; mi < mLen; mi++) {
+                const o = members[mi];
+                if (o.hp <= 0 || o.escaped || (!o.officer && !isArtillery(o))) continue;
+                const dx = o.x - ux, dy = o.y - uy;
+                const d2 = dx * dx + dy * dy;
+                if (d2 < 4 || d2 >= prio3D2) continue;
+                if (!isSkirm) {
+                    const dot = dx * fx + dy * fy;
+                    if (dot <= 0 || dot * dot < minCos2 * d2) continue;
+                }
+                prio3D2 = d2;
+                prio3 = o;
+            }
+        }
     }
 
-    // 优先级 4：回退连目标（由 combat.ts:pickAim 处理）
-    return null;
+    return prio1 ?? prio2 ?? prio3 ?? prio4;
 }

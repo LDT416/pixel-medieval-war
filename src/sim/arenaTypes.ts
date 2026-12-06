@@ -30,7 +30,7 @@ export type Scale = typeof simulationScales[number];
 export const TICKS = 30;
 import type { Action, Motion } from './poses';
 export type { Action, Motion };
-/** 连队队形：线列火力最强，纵队行军快，方阵克骑兵但怕炮，散兵适合轻步兵掩护，菱形用于骑兵冲锋。 */
+/** 连队队形：线列火力最强（骑兵默认双排横队 en bataille），纵队行军快，方阵克骑兵但怕炮，散兵适合轻步兵掩护，楔形/菱形为骑兵可选突击阵。 */
 export type Formation = 'line'|'column'|'square'|'battery'|'wedge'|'staff'|'skirmish'|'diamond';
 export type BattalionFireMode = 'first'|'platoon'|'rank'|'free';
 export type AmmoMode = 'auto'|'round'|'scatter'|'shell';
@@ -110,6 +110,9 @@ export interface Soldier {
     airVz?: number;
     knockVx?: number;
     knockVy?: number;
+    knockSpin?: number;
+    knockBounce?: number;
+    knockStartedAt?: number;
     downUntil?: number;
     presentUntil?: number;
     lowerUntil?: number;
@@ -140,7 +143,7 @@ export interface Company {
     line: number;
     /** 所属营 id（-1 表示未编入营）与营内槽位；侧翼钩形转向角度与完成时间；最近伤亡记录。 */
     battalion: number; battalionSlot: number; refuseAngle: number; refuseUntil: number; recentLosses: number[];
-    /** 骑兵菱形冲锋状态机、战术任务、连续平滑速度、体力计数与追击/威慑状态。 */
+    /** 骑兵冲锋状态机、战术任务、连续平滑速度、体力计数与追击/威慑状态。 */
     chargePhase: ChargePhase; cavTask: CavalryTask; cavSpeed: number; impactSpeed: number;
     chargeCount: number; restUntil: number; rallyStartAt: number;
     pursueStartX: number; pursueStartY: number; pursueStartTick: number;
@@ -211,7 +214,7 @@ export interface TurningPoint {tick:number; kind:"decisive"|"swing"; delta:numbe
 export interface News { odds:number; tick: number; text: string; faction: Faction | -1; x: number; y: number; weight: number }
 export interface BattleEvent {
     endX?:number; endY?:number; struck?:boolean; battalion?:number; shotDist?:number; formation?:Formation;
-    type: 'fire'|'hit'|'death'|'impact'|'bounce'|'slash'|'drum'|'tileImpact'|'shell'|'burst'|'eldritchWave';
+    type: 'fire'|'hit'|'death'|'impact'|'bounce'|'slash'|'drum'|'tileImpact'|'shell'|'burst'|'eldritchWave'|'dust';
     x: number; y: number; dx: number; dy: number; faction: Faction; kind: Kind;
     explosive: boolean; unitId: number;
     /** R5-01 扩展窗口（可选）：伤害通道与命中介质表面（陆地/水面）。 */

@@ -4,6 +4,7 @@ import { BOARD_W, BOARD_D, sheet, type Atlas } from './campaignMap3dTerrain';
 
 type Rect = {x: number; y: number; width: number; height: number};
 type Ctx = CanvasRenderingContext2D;
+export type MapFactionOwner = 'france' | 'coalition';
 
 function path(ctx: Ctx, atlas: Atlas, points: number[][], closed: boolean) {
   points.forEach(([lon,lat],i) => {
@@ -35,18 +36,19 @@ function makeSheet(atlas: Atlas, size: number, detail: boolean) {
       rings.forEach(r=>path(ctx,atlas,r,true));
       ctx.clip('evenodd');
       ctx.fillStyle=ctx.strokeStyle=tint[f.properties.faction];
-      ctx.globalAlpha=detail ? .13 : .28;
+      // Keep Belgium detail layer crisp and muted so HOI4 frontline colors stand out vividly
+      ctx.globalAlpha=detail ? .07 : .28;
       ctx.fill('evenodd');
       ctx.lineJoin='round';
       for (const [width,opacity] of [[31,.06],[18,.085],[9,.12],[3,.16]]) {
-        ctx.globalAlpha=detail ? opacity*.48 : opacity;
+        ctx.globalAlpha=detail ? opacity*.32 : opacity;
         ctx.lineWidth=width*inkScale;
         ctx.stroke();
       }
       ctx.restore();
     }
   }
-  ctx.strokeStyle=detail ? 'rgba(76,58,42,.32)' : 'rgba(59,42,30,.67)';
+  ctx.strokeStyle=detail ? 'rgba(76,58,42,.24)' : 'rgba(59,42,30,.67)';
   ctx.lineWidth=1.5*inkScale;
   ctx.setLineDash([6,3,1.3,3].map(n=>n*inkScale));
   for (const f of borders.features) {
@@ -84,11 +86,11 @@ function makeSheet(atlas: Atlas, size: number, detail: boolean) {
     ctx.beginPath();
     path(ctx,atlas,road.points,false);
     ctx.lineJoin=ctx.lineCap='round';
-    ctx.lineWidth=detail?.65:1.25;
-    ctx.strokeStyle='#796A54';
+    ctx.lineWidth=detail?.70:1.25;
+    ctx.strokeStyle='#6E5D47';
     ctx.stroke();
-    ctx.lineWidth=detail?.29:.55;
-    ctx.strokeStyle='#E4D6B9';
+    ctx.lineWidth=detail?.32:.55;
+    ctx.strokeStyle='#E6D8BC';
     ctx.stroke();
   }
   return canvas;
@@ -108,37 +110,226 @@ export function canvasTexture(image: HTMLCanvasElement | HTMLImageElement, color
   return tex;
 }
 
-function paintProgress(canvas: HTMLCanvasElement,atlas: Atlas,progress: CampaignProgress,rect: Rect) {
-  const ctx=canvas.getContext('2d')!;
-  ctx.resetTransform();
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-  transform(ctx,rect);
-  const conquered=new Set(progress.conquered);
+export interface FrontlineSegment {
+  a: [number, number];
+  b: [number, number];
+  /** Unit normal pointing from coalition toward france in lon/lat space (approx) */
+  frSidePoint: [number, number];
+}
+
+/**
+ * Find all shared polygon boundary edges between French-held regions and Coalition-held regions.
+ * Used for both 2D map-surface frontline painting and 3D glowing frontline ribbons.
+ */
+export function computeFrontlineSegments(
+  atlas: Atlas,
+  owners: Record<string, MapFactionOwner>,
+): FrontlineSegment[] {
+  interface EdgeRec {
+    a: [number, number];
+    b: [number, number];
+    owner: MapFactionOwner;
+    centroid: [number, number];
+  }
+  const edges: EdgeRec[] = [];
   for (const n of atlas.chapter.nodes) {
-    if (!conquered.has(n.id)) continue;
+    const poly = atlas.chapter.regions[n.region]?.polygon;
+    if (!poly || poly.length < 3) continue;
+    const owner: MapFactionOwner = owners[n.id] === 'france' ? 'france' : 'coalition';
+    // Compute rough centroid of region
+    let cx = 0, cy = 0;
+    const uniqueCount = poly.length > 1 && poly[0][0] === poly[poly.length - 1][0] && poly[0][1] === poly[poly.length - 1][1]
+      ? poly.length - 1
+      : poly.length;
+    for (let i = 0; i < uniqueCount; i++) {
+      cx += poly[i][0];
+      cy += poly[i][1];
+    }
+    cx /= Math.max(1, uniqueCount);
+    cy /= Math.max(1, uniqueCount);
+
+    for (let i = 0; i < poly.length - 1; i++) {
+      const a = poly[i] as [number, number];
+      const b = poly[i + 1] as [number, number];
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-5) continue;
+      edges.push({a, b, owner, centroid: [cx, cy]});
+    }
+  }
+
+  const tol = 0.015;
+  const near = (p: [number, number], q: [number, number]) =>
+    Math.abs(p[0] - q[0]) < tol && Math.abs(p[1] - q[1]) < tol;
+
+  const segments: FrontlineSegment[] = [];
+  const used = new Set<string>();
+  for (let i = 0; i < edges.length; i++) {
+    const e1 = edges[i];
+    if (e1.owner !== 'france') continue;
+    for (let j = 0; j < edges.length; j++) {
+      const e2 = edges[j];
+      if (e2.owner !== 'coalition') continue;
+      const matchDirect = near(e1.a, e2.a) && near(e1.b, e2.b);
+      const matchRev = near(e1.a, e2.b) && near(e1.b, e2.a);
+      if (matchDirect || matchRev) {
+        const key = `${e1.a[0].toFixed(3)},${e1.a[1].toFixed(3)}-${e1.b[0].toFixed(3)},${e1.b[1].toFixed(3)}`;
+        if (!used.has(key)) {
+          used.add(key);
+          segments.push({a: e1.a, b: e1.b, frSidePoint: e1.centroid});
+        }
+        break;
+      }
+    }
+  }
+  return segments;
+}
+
+function paintFrontlineOverlay(
+  canvas: HTMLCanvasElement,
+  atlas: Atlas,
+  owners: Record<string, MapFactionOwner>,
+  battleProgress: Record<string, number>,
+  rect: Rect,
+) {
+  const ctx = canvas.getContext('2d')!;
+  ctx.resetTransform();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  transform(ctx, rect);
+
+  // 1. HOI4-style translucent watercolor territory fills for both France (blue) and Coalition (crimson)
+  for (const n of atlas.chapter.nodes) {
+    const reg = atlas.chapter.regions[n.region];
+    if (!reg) continue;
+    const isFr = owners[n.id] === 'france';
+    const battleProg = battleProgress[n.id];
+    const inBattle = typeof battleProg === 'number';
+
     ctx.save();
     ctx.beginPath();
-    path(ctx,atlas,atlas.chapter.regions[n.region].polygon,true);
-    ctx.filter='blur(4px)';
-    ctx.fillStyle='rgba(74,112,156,.36)';
-    ctx.fill();
-    ctx.filter='none';
-    ctx.lineWidth=.65;
-    ctx.strokeStyle='rgba(55,85,122,.22)';
+    path(ctx, atlas, reg.polygon, true);
+    ctx.clip();
+
+    // Base faction wash (vintage desaturated HOI4 map colors)
+    ctx.fillStyle = isFr ? 'rgba(38, 86, 146, 0.36)' : 'rgba(154, 48, 42, 0.30)';
+    ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+
+    // Inner border shading (classic HOI4 strong edge glow along territory boundary)
+    ctx.beginPath();
+    path(ctx, atlas, reg.polygon, true);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4.6;
+    ctx.strokeStyle = isFr ? 'rgba(32, 82, 148, 0.32)' : 'rgba(156, 42, 36, 0.28)';
+    ctx.stroke();
+
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = isFr ? 'rgba(30, 74, 130, 0.56)' : 'rgba(142, 38, 32, 0.48)';
+    ctx.stroke();
+
+    // Contested diagonal hatching when a live battle is raging in this region!
+    if (inBattle) {
+      const stripeColor = isFr ? 'rgba(176, 46, 38, 0.44)' : 'rgba(46, 108, 184, 0.48)';
+      ctx.strokeStyle = stripeColor;
+      ctx.lineWidth = 1.1;
+      const step = 3.2;
+      ctx.beginPath();
+      for (let d = -rect.height; d < rect.width + rect.height; d += step) {
+        ctx.moveTo(rect.x + d, rect.y);
+        ctx.lineTo(rect.x + d - rect.height, rect.y + rect.height);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 2. Strategic supply roads colored by control
+  for (const road of atlas.chapter.roads) {
+    const fromFr = owners[road.from] === 'france';
+    const toFr = owners[road.to] === 'france';
+    ctx.save();
+    ctx.beginPath();
+    path(ctx, atlas, road.points, false);
+    ctx.lineJoin = ctx.lineCap = 'round';
+    if (fromFr && toFr) {
+      ctx.lineWidth = 0.72;
+      ctx.strokeStyle = 'rgba(28, 66, 114, 0.85)';
+      ctx.stroke();
+      ctx.lineWidth = 0.34;
+      ctx.strokeStyle = '#DFC078';
+      ctx.stroke();
+    } else if (!fromFr && !toFr) {
+      ctx.lineWidth = 0.62;
+      ctx.strokeStyle = 'rgba(130, 42, 36, 0.65)';
+      ctx.stroke();
+      ctx.lineWidth = 0.26;
+      ctx.strokeStyle = 'rgba(228, 200, 174, 0.85)';
+      ctx.stroke();
+    } else {
+      // Cross-frontline road: dashed contested axis
+      ctx.lineWidth = 0.68;
+      ctx.strokeStyle = 'rgba(218, 178, 92, 0.92)';
+      ctx.setLineDash([1.6, 1.2]);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 3. HOI4 Dual-Tone Frontline Border between French and Coalition territories!
+  const segments = computeFrontlineSegments(atlas, owners);
+  for (const seg of segments) {
+    const pa = atlas.projection(seg.a)!;
+    const pb = atlas.projection(seg.b)!;
+    const pc = atlas.projection(seg.frSidePoint)!;
+    const dx = pb[0] - pa[0];
+    const dy = pb[1] - pa[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-4) continue;
+    // Normal pointing toward French territory
+    let nx = -dy / len;
+    let ny = dx / len;
+    const mx = (pa[0] + pb[0]) * 0.5;
+    const my = (pa[1] + pb[1]) * 0.5;
+    if ((pc[0] - mx) * nx + (pc[1] - my) * ny < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+
+    const offset = 1.15;
+    ctx.save();
+    ctx.lineCap = 'round';
+    // French side thick vivid Prussian-blue frontline band
+    ctx.beginPath();
+    ctx.moveTo(pa[0] + nx * offset, pa[1] + ny * offset);
+    ctx.lineTo(pb[0] + nx * offset, pb[1] + ny * offset);
+    ctx.lineWidth = 2.1;
+    ctx.strokeStyle = 'rgba(42, 114, 204, 0.92)';
+    ctx.stroke();
+
+    // Coalition side thick crimson frontline band
+    ctx.beginPath();
+    ctx.moveTo(pa[0] - nx * offset, pa[1] - ny * offset);
+    ctx.lineTo(pb[0] - nx * offset, pb[1] - ny * offset);
+    ctx.lineWidth = 2.1;
+    ctx.strokeStyle = 'rgba(186, 46, 40, 0.92)';
+    ctx.stroke();
+
+    // Crisp central brass/ink frontline seam
+    ctx.beginPath();
+    ctx.moveTo(pa[0], pa[1]);
+    ctx.lineTo(pb[0], pb[1]);
+    ctx.lineWidth = 0.85;
+    ctx.strokeStyle = '#F2DC9B';
+    ctx.setLineDash([2.2, 1.4]);
     ctx.stroke();
     ctx.restore();
   }
-  for (const road of atlas.chapter.roads) {
-    if (!conquered.has(road.from)) continue;
-    ctx.beginPath();
-    path(ctx,atlas,road.points,false);
-    ctx.lineWidth=.56;
-    ctx.strokeStyle='#72583C';
-    ctx.stroke();
-    ctx.lineWidth=.32;
-    ctx.strokeStyle='#C29F59';
-    ctx.stroke();
+}
+
+function progressToOwners(atlas: Atlas, progress: CampaignProgress): Record<string, MapFactionOwner> {
+  const conquered = new Set(progress.conquered);
+  const owners: Record<string, MapFactionOwner> = {};
+  for (const n of atlas.chapter.nodes) {
+    owners[n.id] = conquered.has(n.id) ? 'france' : 'coalition';
   }
+  return owners;
 }
 
 export function createMapSurface(atlas: Atlas, renderer: T.WebGLRenderer, progress: CampaignProgress) {
@@ -150,9 +341,9 @@ export function createMapSurface(atlas: Atlas, renderer: T.WebGLRenderer, progre
   const points=Object.values(atlas.chapter.regions).flatMap(r=>r.polygon.map(p=>atlas.projection(p)!));
   const x=Math.min(...points.map(p=>p[0]))-4, y=Math.min(...points.map(p=>p[1]))-4;
   const region={x,y,width:Math.max(...points.map(p=>p[0]))-x+4,height:Math.max(...points.map(p=>p[1]))-y+4};
-  const beforePixels=sheet(768,768),afterPixels=sheet(768,768);
+  const beforePixels=sheet(1024,1024),afterPixels=sheet(1024,1024);
   const before=canvasTexture(beforePixels), after=canvasTexture(afterPixels);
-  paintProgress(afterPixels,atlas,progress,region);
+  paintFrontlineOverlay(afterPixels,atlas,progressToOwners(atlas,progress),{},region);
   const uvRect=(r: Rect)=>new T.Vector4(r.x/spec.width,1-(r.y+r.height)/spec.height,r.width/spec.width,r.height/spec.height);
   const uniforms={ detailPaper:{value:detail},detailArea:{value:uvRect(spec.ch1Detail.rect)},regionArea:{value:uvRect(region)},
     oldInk:{value:before},newInk:{value:after},focusDistance:{value:172},inkTime:{value:1},inkCenter:{value:new T.Vector2()} };
@@ -213,24 +404,38 @@ export function createMapSurface(atlas: Atlas, renderer: T.WebGLRenderer, progre
   });
   const water=new T.Mesh(new T.PlaneGeometry(BOARD_W,BOARD_D),seaMaterial);
   water.rotation.x=-Math.PI/2;
+  let lastFrontlineSig = '';
+  const applyFrontline = (
+    owners: Record<string, MapFactionOwner>,
+    battleProgress: Record<string, number>,
+    changedNodeId?: string,
+    fraction = 0,
+  ) => {
+    const sig = Object.keys(owners).sort().map(k => `${k}:${owners[k]}:${battleProgress[k] !== undefined ? 1 : 0}`).join('|');
+    if (sig === lastFrontlineSig && !changedNodeId) return;
+    lastFrontlineSig = sig;
+    const ctx=beforePixels.getContext('2d')!;
+    ctx.resetTransform();ctx.clearRect(0,0,1024,1024);ctx.drawImage(afterPixels,0,0);
+    paintFrontlineOverlay(afterPixels,atlas,owners,battleProgress,region);
+    before.needsUpdate=after.needsUpdate=true;
+    const n=atlas.chapter.nodes.find(n=>n.id===changedNodeId);
+    if (n) {
+      const p=atlas.projection([n.lon,n.lat])!;
+      uniforms.inkCenter.value.set((p[0]-x)/region.width,1-(p[1]-y)/region.height);
+    }
+    uniforms.inkTime.value=n ? fraction : 1;
+  };
   return {ground,water,extraTextures:[detail,before,after],
     updateProgress(next: CampaignProgress,id?: string, fraction=0) {
-      const ctx=beforePixels.getContext('2d')!;
-      ctx.resetTransform();ctx.clearRect(0,0,768,768);ctx.drawImage(afterPixels,0,0);
-      paintProgress(afterPixels,atlas,next,region);
-      before.needsUpdate=after.needsUpdate=true;
-      const n=atlas.chapter.nodes.find(n=>n.id===id);
-      if (n) {
-        const p=atlas.projection([n.lon,n.lat])!;
-        uniforms.inkCenter.value.set((p[0]-x)/region.width,1-(p[1]-y)/region.height);
-      }
-      uniforms.inkTime.value=n ? fraction : 1;
+      applyFrontline(progressToOwners(atlas, next), {}, id, fraction);
+    },
+    updateLiveFrontline(owners: Record<string, MapFactionOwner>, battleProgress: Record<string, number>, changedNodeId?: string) {
+      applyFrontline(owners, battleProgress, changedNodeId, 0);
     },
     tick(seconds: number,dt: number,distance: number) {
       seaMaterial.uniforms.clock.value=seconds;
       uniforms.focusDistance.value=distance;
-      uniforms.inkTime.value=Math.min(1,uniforms.inkTime.value+dt/1.55);
+      uniforms.inkTime.value=Math.min(1,uniforms.inkTime.value+dt/1.15);
     },
   };
 }
-

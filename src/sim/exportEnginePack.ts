@@ -204,7 +204,7 @@ export function buildDeterministicReplayBenchmark(
       unitKind: 'company',
       units: [cavalry.id],
       kind: 'formation',
-      formation: 'diamond',
+      formation: 'line',
     });
     world.issue({
       tick: t0 + 30,

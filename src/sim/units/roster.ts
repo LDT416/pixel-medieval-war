@@ -7,8 +7,8 @@ interface VariantSpec {
     formationTime?:number;travelFatigue?:number;restRecovery?:number;setupTicks?:number;
 }
 export const variants={
-    voltigeur:{base:'line_infantry',name:['轻步兵连','轻步兵连'],pace:1.025,formationTime:.8},
-    rifles:{base:'line_infantry',name:['来复枪连','第95来复枪连'],pace:1,restRecovery:1.2},
+    voltigeur:{base:'line_infantry',name:['轻步兵连','轻步兵连'],pace:1.28,formationTime:.8},
+    rifles:{base:'line_infantry',name:['来复枪连','第95来复枪连'],pace:1.24,formationTime:.8,restRecovery:1.2},
     lancer:{base:'cuirassier',name:['波兰枪骑兵连','枪骑兵连'],pace:1,restRecovery:.85},
     hussar:{base:'cuirassier',name:['骠骑兵连','轻骑兵连'],pace:1.08,travelFatigue:.8},
     horse_battery:{base:'field_cannon',name:['骑炮兵连','皇家骑炮兵连'],pace:1.6,setupTicks:45},

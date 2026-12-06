@@ -303,15 +303,15 @@ function baselineEvaluateCavalryAI(w: SimWorld, f: Faction, own: Company[], seen
                 c.threatenTarget = bestTarget.id;
                 c.threatenUntil = 0;
                 c.flankWaypoint = null;
-                if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
+                if (c.formation !== 'line') setFormation(w, c, 'line');
             } else {
                 w.applyAiIntent(c, {order: 'charge', forced: bestTarget.id});
                 c.flankWaypoint = bestWaypoint;
                 c.threatenTarget = -1;
-                c.chargePhase = c.formation === 'diamond' && c.formUntil <= w.tick
+                c.chargePhase = c.formation === 'line' && c.formUntil <= w.tick
                     ? (dist(c, bestTarget) > 1200 ? 'walk' : dist(c, bestTarget) > 500 ? 'trot' : 'gallop')
                     : 'form';
-                if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
+                if (c.formation !== 'line') setFormation(w, c, 'line');
                 if (bestTask === 'counter') w.say(`${c.name}迎击敌骑，发起反冲锋！`, f, c.x, c.y, 2);
                 else if (bestTask === 'flank') w.say(`${c.name}迂回侧翼，向${bestTarget.name}发起冲锋！`, f, c.x, c.y, 2);
                 else if (bestTask === 'battery') w.say(`${c.name}直扑敌炮兵阵地！`, f, c.x, c.y, 2);

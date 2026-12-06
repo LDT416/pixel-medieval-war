@@ -13,10 +13,21 @@ export class SpatialHash {
         if(this.stride!==stride || this.rows!==rows){
             this.stride=stride;this.rows=rows;this.buckets=new Array(stride*rows);this.sides=new Uint8Array(stride*rows);
         }else{
-            for(const i of this.occupied){this.buckets[i]!.length=0;this.sides[i]=0;}
+            const occ=this.occupied, buckets=this.buckets, sides=this.sides;
+            for(let k=0,len=occ.length;k<len;k++){const idx=occ[k];buckets[idx]!.length=0;sides[idx]=0;}
         }
-        this.occupied.length=0;
-        for(const u of units)if(u.hp>0)this.insert(u);
+        const occ=this.occupied, buckets=this.buckets, sides=this.sides;
+        occ.length=0;
+        for(let k=0,len=units.length;k<len;k++){
+            const u=units[k];
+            if(u.hp<=0)continue;
+            const i=((u.y/SIZE)|0)*stride+((u.x/SIZE)|0);
+            let bin=buckets[i];
+            if(!bin){bin=[];buckets[i]=bin;}
+            if(!bin.length)occ.push(i);
+            bin.push(u);
+            sides[i]|=1<<u.faction;
+        }
     }
     insert(u:Unit){
         const i=Math.floor(u.y/SIZE)*this.stride+Math.floor(u.x/SIZE);

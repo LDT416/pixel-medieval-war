@@ -223,7 +223,7 @@ function planSide(w:DeploymentWorld,f:Faction,r:Rng,bridgeGuns:Map<number,Object
             sector=activeInfSectors.has(mainEffort)?mainEffort:feint;
         }
         const y=center(sector,l)+(i-(horses.length-1)/2)*140;
-        add(c,frontX(y)-face*(attacking?470:660),y,'horse','diamond');
+        add(c,frontX(y)-face*(attacking?470:660),y,'horse','line');
     });
     const staff=own.find(c=>c.line===5);
     if(staff){
@@ -360,7 +360,7 @@ export function exitDeployment(w:DeploymentWorld,c:Company,convertToLine=true){
     const route=active?.find(r=>r.c===c);
     if(route)route.finished=true;
     if(convertToLine && c.line!==5){
-        const targetForm=route?.d.formation ?? (isArtillery(c)?'battery':isMounted(c)?'diamond':'line');
+        const targetForm=route?.d.formation ?? (isArtillery(c)?'battery':'line');
         if(c.formation!==targetForm){
             c.formation=targetForm;
             c.files=Math.max(1,Math.ceil(c.members.length/Math.max(1,c.ranks)));

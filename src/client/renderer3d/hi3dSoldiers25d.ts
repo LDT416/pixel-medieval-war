@@ -69,7 +69,17 @@ interface SoldierAnimState {
     facingRad: number;
     lastWx: number;
     lastWz: number;
+    wasAirborne: boolean;
+    airStartAt: number;
+    landedAt: number;
+    lastRollSign: number;
 }
+
+type KnockSoldier = Soldier & {
+    knockSpin?: number;
+    knockBounce?: number;
+    knockStartedAt?: number;
+};
 
 interface PersistentCorpse {
     id: number;
@@ -460,6 +470,10 @@ export class Hi3dSoldiers25d {
                 facingRad: initialFacingRad,
                 lastWx: wx,
                 lastWz: wz,
+                wasAirborne: false,
+                airStartAt: -999,
+                landedAt: -999,
+                lastRollSign: u.face < 0 ? -1 : 1,
             };
             this.states.set(u, st);
         }
@@ -579,14 +593,45 @@ export class Hi3dSoldiers25d {
     ): { action: string; frame: number; st: SoldierAnimState } {
         const nowTick = tick + alpha;
         const hash = Math.imul(u.id ^ 0x45d9f3b, 0x119de1f3) >>> 0;
-        const isRouting = motion === 'flee' || c.status === 'rout';
+        const isKnocked = motion === 'knocked';
+        const isDown = motion === 'down';
+        const isGetup = motion === 'getup';
+        const isKnockState = isKnocked || isDown || isGetup;
+        const isRouting = !isKnockState && (motion === 'flee' || c.status === 'rout');
 
         // Determine desired logical clip + target cycle speed (cycles per tick)
         let want = isCav ? 'horse_idle' : 'stand_idle';
         let cycleRate = 0.032; // ~1 cycle per 31 ticks (~1s)
         let urgent = false;
 
-        if (isRouting) {
+        if (isKnocked) {
+            urgent = true;
+            if (this.hasExactClip(unitId, dir, 'knocked')) {
+                want = 'knocked';
+            } else if (isCav) {
+                want = 'knocked_cav';
+            } else {
+                want = 'knocked_air';
+            }
+        } else if (isDown) {
+            urgent = true;
+            if (this.hasExactClip(unitId, dir, 'down')) {
+                want = 'down';
+            } else if (isCav) {
+                want = 'down_cav';
+            } else {
+                want = 'down_prone';
+            }
+        } else if (isGetup) {
+            urgent = true;
+            if (this.hasExactClip(unitId, dir, 'getup')) {
+                want = 'getup';
+            } else if (isCav) {
+                want = 'getup_cav';
+            } else {
+                want = 'getup_rise';
+            }
+        } else if (isRouting) {
             urgent = true;
             if (this.hasExactClip(unitId, dir, 'flee_run')) {
                 want = 'flee_run';
@@ -709,7 +754,7 @@ export class Hi3dSoldiers25d {
             st.baseAction = want;
             st.enteredAt = nowTick;
 
-            if (isRouting) {
+            if (isRouting || isKnockState) {
                 st.transAction = null;
             } else if (!isCav && u.kind !== 'bannerman') {
                 // Queue skeletal transition clip when crossing distinct silhouette postures
@@ -753,8 +798,8 @@ export class Hi3dSoldiers25d {
             }
         }
 
-        // Play active skeletal transition bridge clip (yields immediately to gunfire or rout!)
-        if (st.transAction && !isRouting && !(want === 'aim_fire' && sinceFireNow >= 0 && sinceFireNow < FIRE_RECOIL_TICKS)) {
+        // Play active skeletal transition bridge clip (yields immediately to gunfire, knockback, or rout!)
+        if (st.transAction && !isRouting && !isKnockState && !(want === 'aim_fire' && sinceFireNow >= 0 && sinceFireNow < FIRE_RECOIL_TICKS)) {
             const tAge = nowTick - st.transStart;
             if (tAge >= 0 && tAge < st.transDur) {
                 const tc = this.lookupClip(unitId, dir, st.transAction);
@@ -768,6 +813,70 @@ export class Hi3dSoldiers25d {
         }
 
         const act = st.baseAction;
+        if (act === 'knocked_air') {
+            // Mid-air splayed limbs frame from die_back / die_spin_fwd, paired with real center-pivot rollZ somersault!
+            const airClipName = (u.id & 1) === 0 ? 'die_back' : 'die_spin_fwd';
+            const clip = this.lookupClip(unitId, dir, airClipName);
+            const nf = clip?.frames ?? 10;
+            const ku = u as KnockSoldier;
+            const elapsed = Math.max(0, nowTick - (ku.knockStartedAt ?? (st.airStartAt >= 0 ? st.airStartAt : st.enteredAt)));
+            const flail = Math.floor(elapsed * 0.35);
+            const frame = airClipName === 'die_back'
+                ? Math.min(nf - 1, 4 + (flail % 2))
+                : Math.min(nf - 1, 3 + (flail % 3));
+            return { action: airClipName, frame, st };
+        }
+        if (act === 'knocked_cav') {
+            const clip = this.lookupClip(unitId, dir, 'horse_fall_die');
+            const nf = clip?.frames ?? 10;
+            const elapsed = Math.max(0, nowTick - (st.airStartAt >= 0 ? st.airStartAt : st.enteredAt));
+            const frame = Math.min(nf - 1, 2 + (Math.floor(elapsed * 0.3) % 3));
+            return { action: 'horse_fall_die', frame, st };
+        }
+        if (act === 'down_prone') {
+            // Sprawled flat on ground using die_kneel_fwd / die_back final resting frames
+            const downClipName = this.hasExactClip(unitId, dir, 'die_kneel_fwd') ? 'die_kneel_fwd' : 'die_back';
+            const clip = this.lookupClip(unitId, dir, downClipName);
+            const nf = clip?.frames ?? 10;
+            const frame = Math.max(0, nf - 1);
+            return { action: downClipName, frame, st };
+        }
+        if (act === 'down_cav') {
+            const clip = this.lookupClip(unitId, dir, 'horse_fall_die');
+            const nf = clip?.frames ?? 10;
+            return { action: 'horse_fall_die', frame: Math.max(0, nf - 1), st };
+        }
+        if (act === 'getup_rise') {
+            // Play die_kneel_fwd in REVERSE (prone -> hands on dirt -> one-knee kneel -> upright!)
+            const riseClipName = this.hasExactClip(unitId, dir, 'die_kneel_fwd') ? 'die_kneel_fwd' : 'die_back';
+            const clip = this.lookupClip(unitId, dir, riseClipName);
+            const nf = clip?.frames ?? 10;
+            const rem = u.downUntil !== undefined ? Math.max(0, u.downUntil - nowTick) : 0;
+            const prog = Math.max(0, Math.min(1, (12 - rem) / 12));
+            const startF = Math.min(nf - 1, 8);
+            const frame = Math.max(0, Math.round(startF * (1 - prog)));
+            return { action: riseClipName, frame, st };
+        }
+        if (act === 'getup_cav') {
+            const clip = this.lookupClip(unitId, dir, 'horse_fall_die');
+            const nf = clip?.frames ?? 10;
+            const rem = u.downUntil !== undefined ? Math.max(0, u.downUntil - nowTick) : 0;
+            const prog = Math.max(0, Math.min(1, (12 - rem) / 12));
+            const startF = Math.min(nf - 1, 8);
+            return { action: 'horse_fall_die', frame: Math.max(0, Math.round(startF * (1 - prog))), st };
+        }
+        if (act === 'knocked' || act === 'down' || act === 'getup') {
+            const clip = this.lookupClip(unitId, dir, act);
+            const nf = clip?.frames ?? 4;
+            if (act === 'getup') {
+                const rem = u.downUntil !== undefined ? Math.max(0, u.downUntil - nowTick) : 0;
+                const prog = Math.max(0, Math.min(1, (12 - rem) / 12));
+                return { action: act, frame: Math.min(nf - 1, Math.floor(prog * nf)), st };
+            }
+            const age = Math.max(0, nowTick - st.enteredAt);
+            const frame = act === 'knocked' ? Math.floor(age * 0.45) % nf : Math.floor(age * 0.14) % nf;
+            return { action: act, frame, st };
+        }
         if (isCav && act === 'sabre_slash') {
             const clip = this.lookupClip(unitId, dir, 'sabre_slash');
             const nf = clip?.frames ?? 10;
@@ -881,6 +990,11 @@ export class Hi3dSoldiers25d {
         const rightZ = -sinCam;
         const camDownX = sinCam;
         const camDownZ = cosCam;
+        const sinTilt = Math.sin(BILLBOARD_TILT_X);
+        const cosTilt = Math.cos(BILLBOARD_TILT_X);
+        const upX = sinCam * sinTilt;
+        const upY = cosTilt;
+        const upZ = cosCam * sinTilt;
         const aw = this.atlas.width;
         const ah = this.atlas.height;
         const nowTick = tick + alpha;
@@ -896,16 +1010,21 @@ export class Hi3dSoldiers25d {
             const resolved = this.resolveUnitId(u, c);
             if (!resolved) continue;
 
-            // Dead soldiers / cavalry: lock into dedicated persistent corpse buffer (never expires, never crowds out live troops!)
-            if (u.hp <= 0) {
+            // Dead soldiers / cavalry: let freshly blasted flying corpses tumble through the air first,
+            // then lock into the dedicated persistent corpse buffer once they land (u.air <= 0.02)!
+            const isAirborne = (u.air ?? 0) > 0.02 || (u.airVz ?? 0) > 0.01;
+            const isAirborneCorpse = u.hp <= 0 && !u.escaped && u.diedAt >= 0 && !this.corpses.has(u.id) && isAirborne;
+            if (u.hp <= 0 && !isAirborneCorpse) {
                 if (u.escaped || u.diedAt < 0) continue;
                 if (!this.corpses.has(u.id)) {
                     const entryX = u.px + (u.x - u.px) * alpha;
                     if (entryX < 0 || entryX > WIDTH) continue;
                     const existingState = this.states.get(u);
+                    const landedFromAir = Boolean(existingState?.wasAirborne);
                     const freshState = existingState && nowTick - existingState.lastTick <= 1.5 ? existingState : undefined;
-                    const wx = freshState ? freshState.lastWx : toX(entryX);
-                    const wz = freshState ? freshState.lastWz : toZ(u.py + (u.y - u.py) * alpha);
+                    const wx = landedFromAir ? toX(entryX) : freshState ? freshState.lastWx : toX(entryX);
+                    const wz = landedFromAir ? toZ(u.py + (u.y - u.py) * alpha) : freshState ? freshState.lastWz : toZ(u.py + (u.y - u.py) * alpha);
+                    if (existingState) existingState.wasAirborne = false;
                     let fdx: number;
                     let fdz: number;
                     if (existingState) {
@@ -938,12 +1057,16 @@ export class Hi3dSoldiers25d {
                         : (['die_back', 'die_kneel_fwd', 'die_spin_fwd'] as const)[(u.id + (hash & 3)) % 3];
                     const officerBoost = u.general ? 1.18 : u.officer ? 1.07 : 1.0;
                     const sc = (resolved.isCav ? CAV_WORLD_PER_PX : INF_WORLD_PER_PX) * officerBoost;
+                    const baseFallDur = deathFallDurationTicks(action, resolved.isCav, hash);
+                    // Flying corpses already tumbled through the air: settle smoothly from near-flat instead of popping upright
+                    const fallDur = landedFromAir ? Math.max(4, Math.round((nowTick - u.diedAt) + 5)) : baseFallDur;
+                    const diedAt = landedFromAir ? Math.min(u.diedAt, nowTick - fallDur * 0.78) : u.diedAt;
                     const corpse: PersistentCorpse = {
                         id: u.id,
                         unitId: resolved.unitId,
                         action,
-                        diedAt: u.diedAt,
-                        fallDur: deathFallDurationTicks(action, resolved.isCav, hash),
+                        diedAt,
+                        fallDur,
                         wx,
                         wy: terrainHeight(wx, wz),
                         wz,
@@ -956,7 +1079,7 @@ export class Hi3dSoldiers25d {
                         dirIdx: existingState?.dirIdx ?? -1,
                         flip: existingState?.flip ?? u.face < 0,
                         seed: (hash % 1000) / 1000,
-                        initialAir: Math.max(0, u.air ?? 0),
+                        initialAir: landedFromAir ? 0 : Math.max(0, u.air ?? 0),
                         settled: false,
                     };
                     this.corpses.set(u.id, corpse);
@@ -972,6 +1095,8 @@ export class Hi3dSoldiers25d {
 
             const offset =
                 u.officer &&
+                !isAirborne &&
+                (u.downUntil === undefined || u.downUntil <= tick) &&
                 !c.engaged &&
                 c.status !== 'rout' &&
                 (c.formation === 'line' || c.formation === 'column');
@@ -1040,18 +1165,108 @@ export class Hi3dSoldiers25d {
 
             const officerBoost = u.general ? 1.18 : u.officer ? 1.07 : 1.0;
             const sc = (resolved.isCav ? CAV_WORLD_PER_PX : INF_WORLD_PER_PX) * officerBoost;
-            // Realistic physical knockback hop (capped at 2.6u so knocked soldiers never fly into close-up lens!)
-            const airLift = Math.min(2.6, Math.max(0, u.air ?? 0) * 0.68);
-            const wy = terrainHeight(wx, wz) + 0.02 + airLift;
+            const groundY = terrainHeight(wx, wz);
+
+            // Track airborne launch & exact touchdown moment for smooth spin and landing squash-bounce
+            if (isAirborne) {
+                if (!st.wasAirborne) {
+                    st.wasAirborne = true;
+                    st.airStartAt = nowTick;
+                }
+            } else if (st.wasAirborne) {
+                st.wasAirborne = false;
+                st.landedAt = nowTick;
+            }
+
+            // Realistic parabolic launch lift (noticeably airborne trajectory, safely below close-up lens)
+            const airLift = Math.min(3.8, Math.max(0, u.air ?? 0) * 1.15);
+            let wy = groundY + 0.02 + airLift;
+
+            let rollZ = 0;
+            let scaleXMul = 1.0;
+            let scaleYMul = 1.0;
+            let bounceHopY = 0;
+            let pivotCenter = false;
+            let groundClamp = false;
+
+            if (isAirborne || motion === 'knocked') {
+                // Mid-air ragdoll somersault around visual torso center + subtle flight velocity stretch
+                const ku = u as KnockSoldier;
+                const defaultSpin = (u.knockVx ?? 0) >= 0 ? 0.34 : -0.34;
+                const knockSpin = (ku.knockSpin ?? defaultSpin) * (resolved.isCav ? 0.55 : 1.0);
+                const startedAt = ku.knockStartedAt ?? (st.airStartAt >= 0 ? st.airStartAt : tick - 4);
+                const elapsed = Math.max(0, nowTick - startedAt);
+                rollZ = elapsed * knockSpin;
+                st.lastRollSign = Math.sign(knockSpin) || (flipX ? 1 : -1);
+                scaleXMul = 1.06;
+                scaleYMul = 0.94;
+                pivotCenter = true;
+            } else if (motion === 'down') {
+                // Grounded sprawl with brief 5-tick touchdown squash-bounce
+                const landRef = st.landedAt >= 0 ? st.landedAt : st.enteredAt;
+                const landAge = nowTick - landRef;
+                if (landAge >= 0 && landAge < 5) {
+                    const bT = landAge / 5;
+                    const squash = Math.sin(bT * Math.PI);
+                    scaleXMul = 1 + 0.16 * squash;
+                    scaleYMul = 1 - 0.22 * squash;
+                    bounceHopY = 0.16 * squash * (1 - bT * 0.4);
+                }
+                const clipIsFlat = w > h * 1.45;
+                if (clipIsFlat) {
+                    rollZ = landAge >= 0 && landAge < 5 ? st.lastRollSign * 0.14 * (1 - landAge / 5) : 0;
+                    pivotCenter = Math.abs(rollZ) > 0.005;
+                    groundClamp = true;
+                } else {
+                    rollZ = st.lastRollSign * 1.45;
+                    pivotCenter = true;
+                    wy = groundY + 0.06;
+                }
+            } else if (motion === 'getup') {
+                // Last 12 ticks of downUntil: roll onto one knee and push smoothly back up into ranks
+                const rem = u.downUntil !== undefined ? Math.max(0, u.downUntil - nowTick) : 0;
+                const prog = Math.max(0, Math.min(1, (12 - rem) / 12));
+                const easeUp = prog * prog * (3 - 2 * prog);
+                const usesReverseFall = action === 'die_kneel_fwd' || action === 'die_back' || action === 'horse_fall_die' || action === 'getup';
+                if (usesReverseFall) {
+                    rollZ = st.lastRollSign * 0.22 * (1 - easeUp);
+                    scaleXMul = 1.06 - 0.06 * easeUp;
+                    scaleYMul = 0.88 + 0.12 * easeUp;
+                    pivotCenter = Math.abs(rollZ) > 0.005;
+                    groundClamp = prog < 0.35;
+                } else {
+                    rollZ = st.lastRollSign * 1.35 * (1 - easeUp);
+                    scaleYMul = 0.68 + 0.32 * easeUp;
+                    pivotCenter = true;
+                }
+            }
 
             const dxPx = ox + w * 0.5 - ax;
             const dyBottomPx = ay - (oy + h);
             const signedDx = (flipX ? -dxPx : dxPx) * sc;
+            const scaleW = w * sc * scaleXMul;
+            const scaleH = h * sc * scaleYMul;
 
-            o.position.set(wx + rightX * signedDx, wy + dyBottomPx * sc, wz + rightZ * signedDx);
+            let posX = wx + rightX * signedDx;
+            let posY = wy + dyBottomPx * sc + bounceHopY;
+            let posZ = wz + rightZ * signedDx;
+            if (groundClamp) {
+                posY = Math.max(groundY + 0.04 + bounceHopY, posY);
+            }
+            if (pivotCenter && Math.abs(rollZ) > 1e-4) {
+                // Rotate cleanly around visual center (0, 0.5 * scaleH, 0) instead of boots!
+                const halfH = scaleH * 0.5;
+                const sR = Math.sin(rollZ);
+                const oneMinusC = 1 - Math.cos(rollZ);
+                posX += (sR * rightX + oneMinusC * upX) * halfH;
+                posY += oneMinusC * upY * halfH;
+                posZ += (sR * rightZ + oneMinusC * upZ) * halfH;
+            }
+
+            o.position.set(posX, posY, posZ);
             o.rotation.order = 'YXZ';
-            o.rotation.set(BILLBOARD_TILT_X, cameraYaw, 0);
-            o.scale.set(w * sc, h * sc, 1);
+            o.rotation.set(BILLBOARD_TILT_X, cameraYaw, rollZ);
+            o.scale.set(scaleW, scaleH, 1);
             o.updateMatrix();
             this.mesh.setMatrixAt(n, o.matrix);
 
@@ -1071,14 +1286,20 @@ export class Hi3dSoldiers25d {
                 resolved.tint[1] + hitFlash * 0.65,
                 resolved.tint[2] + hitFlash * 0.5,
             );
-            this.bloodAttr.setXY(n, 0, 0);
+            if (isAirborneCorpse) {
+                const seed = ((Math.imul(u.id ^ 0x45d9f3b, 0x119de1f3) >>> 0) % 1000) / 1000;
+                this.bloodAttr.setXY(n, 0.45, seed);
+            } else {
+                this.bloodAttr.setXY(n, 0, 0);
+            }
 
-            // Ground-contact AO ellipse anchored crisply under boots/hooves (prevents floating sprite look!)
+            // Altitude-responsive ground AO shadow anchored directly beneath (wx, wz)
             const aoW = resolved.isCav ? 4.3 : 2.25;
             const aoD = resolved.isCav ? 2.35 : 1.42;
-            o.position.set(wx, terrainHeight(wx, wz) + 0.08, wz);
+            const shadowFactor = airLift > 0.01 ? 1 / (1 + airLift * 0.42) : motion === 'down' ? 1.16 : 1.0;
+            o.position.set(wx, groundY + 0.08, wz);
             o.rotation.set(0, 0, 0);
-            o.scale.set(aoW * officerBoost, 1, aoD * officerBoost);
+            o.scale.set(aoW * officerBoost * shadowFactor, 1, aoD * officerBoost * shadowFactor);
             o.updateMatrix();
             this.aoMesh.setMatrixAt(n, o.matrix);
             n++;

@@ -78,6 +78,8 @@ export interface OverlayFireArc {
     maxRange: number;
     canisterRange: number;
     halfAngleRad: number;
+    frontWidth?: number;
+    formation?: string;
     style?: 'artillery' | 'musket';
     preview?: boolean;
     limbered?: boolean;
@@ -93,8 +95,8 @@ export interface TacticalOverlayState {
     fireArcs?: readonly OverlayFireArc[];
 }
 
-const MAX_FILL_VERTS = 18000;
-const MAX_LINE_VERTS = 48000;
+const MAX_FILL_VERTS = 24000;
+const MAX_LINE_VERTS = 64000;
 const MAX_DOT_INSTANCES = 4096;
 const MAX_SOLDIER_RINGS = 8192;
 const LIFT = 0.18;
@@ -830,60 +832,85 @@ export class TacticalOverlay3d {
         }
     }
 
-    private drawFireArc(arc: OverlayFireArc, zoomScale: number) {
-        const cx = toX(arc.x);
-        const cz = toZ(arc.y);
-        const maxR = arc.maxRange * SCALE;
-        const hasCanister = arc.canisterRange > 0;
-        const canR = hasCanister ? Math.min(maxR * 0.56, arc.canisterRange * SCALE) : 0;
-        const steps = 20;
-        const startA = arc.heading - arc.halfAngleRad;
-        const endA = arc.heading + arc.halfAngleRad;
-        const preview = !!arc.preview;
-        const limbered = !!arc.limbered;
-        const isMusket = arc.style === 'musket';
+    private drawFullFrontageSector(
+        cx: number,
+        cz: number,
+        heading: number,
+        halfFrontW: number,
+        maxR: number,
+        canR: number,
+        halfAngleRad: number,
+        opts: {
+            isMusket: boolean;
+            preview: boolean;
+            limbered: boolean;
+            steps: number;
+            zoomScale: number;
+            alphaScale?: number;
+            drawBaseLine?: boolean;
+        },
+    ) {
+        const { isMusket, preview, limbered, steps, zoomScale } = opts;
+        const alphaScale = opts.alphaScale ?? 1;
+        const hasCanister = canR > 0.05;
+        const startA = heading - halfAngleRad;
+        const endA = heading + halfAngleRad;
         const showArtilleryThreeBand = !isMusket && hasCanister && maxR > canR * 1.45;
         const shellR = showArtilleryThreeBand ? canR + (maxR - canR) * 0.45 : canR + (maxR - canR) * 0.5;
 
-        // 19 世纪铜版蚀刻色板：彻底替换冷白细线，统一使用复古暖金 / 羊皮纸金 / 赤铜琥珀 / 暗绯红
+        // Lateral (right) axis perpendicular to heading: (-sin H, cos H)
+        // Left flank L = C - perp * halfW aligns with startA = heading - halfAngleRad (outward flare, zero crossing)
+        // Right flank R = C + perp * halfW aligns with endA = heading + halfAngleRad
+        const perpX = -Math.sin(heading);
+        const perpZ = Math.cos(heading);
+        const lx = cx - perpX * halfFrontW;
+        const lz = cz - perpZ * halfFrontW;
+        const rx = cx + perpX * halfFrontW;
+        const rz = cz + perpZ * halfFrontW;
+
+        // 19 世纪铜版蚀刻色板：复古暖金 / 羊皮纸金 / 赤铜琥珀 / 暗绯红
         const outerR = isMusket ? (preview ? 0.90 : 0.84) : (preview ? 0.93 : 0.86);
         const outerG = isMusket ? (preview ? 0.78 : 0.72) : (preview ? 0.81 : 0.73);
         const outerB = isMusket ? (preview ? 0.48 : 0.44) : (preview ? 0.46 : 0.39);
-        const outerFillA = limbered ? 0.032 : isMusket ? (preview ? 0.115 : 0.068) : (preview ? 0.125 : 0.076);
-        const outerLineA = limbered ? 0.44 : isMusket ? (preview ? 0.88 : 0.66) : (preview ? 0.92 : 0.74);
+        const outerFillA = (limbered ? 0.032 : isMusket ? (preview ? 0.115 : 0.068) : (preview ? 0.125 : 0.076)) * alphaScale;
+        const outerLineA = (limbered ? 0.44 : isMusket ? (preview ? 0.88 : 0.66) : (preview ? 0.92 : 0.74)) * Math.min(1, alphaScale + 0.12);
 
         // 中段榴弹 / 破片有效区（炮兵三段弹种专属：复古赤铜琥珀）
         const shellRCol = preview ? 0.88 : 0.82;
         const shellGCol = preview ? 0.56 : 0.49;
         const shellBCol = preview ? 0.24 : 0.21;
-        const shellFillA = limbered ? 0.038 : preview ? 0.16 : 0.105;
-        const shellLineA = limbered ? 0.46 : preview ? 0.90 : 0.72;
+        const shellFillA = (limbered ? 0.038 : preview ? 0.16 : 0.105) * alphaScale;
+        const shellLineA = (limbered ? 0.46 : preview ? 0.90 : 0.72) * Math.min(1, alphaScale + 0.12);
 
         // 近距霰弹 / 贴脸齐射致命区（低饱和暗绯红 / 干血红）
         const canRCol = preview ? 0.84 : 0.76;
         const canGCol = preview ? 0.22 : 0.19;
         const canBCol = preview ? 0.17 : 0.15;
-        const canFillA = limbered ? 0.045 : isMusket ? (preview ? 0.18 : 0.11) : (preview ? 0.22 : 0.145);
-        const canLineA = limbered ? 0.48 : isMusket ? (preview ? 0.90 : 0.72) : (preview ? 0.95 : 0.80);
+        const canFillA = (limbered ? 0.045 : isMusket ? (preview ? 0.17 : 0.105) : (preview ? 0.22 : 0.145)) * alphaScale;
+        const canLineA = (limbered ? 0.48 : isMusket ? (preview ? 0.90 : 0.72) : (preview ? 0.95 : 0.80)) * Math.min(1, alphaScale + 0.12);
 
         const lineW = (preview ? 0.155 : 0.115) * zoomScale;
-        const inkBackA = limbered ? 0.22 : preview ? 0.50 : 0.36;
+        const inkBackA = (limbered ? 0.22 : preview ? 0.50 : 0.36) * Math.min(1, alphaScale + 0.1);
 
-        // 侧边铜版蚀刻射线（深褐暗底托衬 + 复古暖金主线）
-        for (const ang of [startA, endA]) {
-            const ex = cx + Math.cos(ang) * maxR;
-            const ez = cz + Math.sin(ang) * maxR;
+        // 侧翼铜版蚀刻边界射线：左翼自 L 沿 startA 展开，右翼自 R 沿 endA 展开
+        const flankRays: ReadonlyArray<[number, number, number]> = [
+            [lx, lz, startA],
+            [rx, rz, endA],
+        ];
+        for (const [sx, sz, ang] of flankRays) {
+            const ex = sx + Math.cos(ang) * maxR;
+            const ez = sz + Math.sin(ang) * maxR;
             if (limbered) {
-                this.addDashedRibbon(cx, cz, ex, ez, lineW, 1.8, 1.3, outerR, outerG, outerB, outerLineA, 0.014);
+                this.addDashedRibbon(sx, sz, ex, ez, lineW, 1.8, 1.3, outerR, outerG, outerB, outerLineA, 0.014);
             } else {
                 this.addGroundRibbon(
-                    this.lines, cx, cz, ex, ez, lineW * 1.85,
+                    this.lines, sx, sz, ex, ez, lineW * 1.85,
                     0.16, 0.11, 0.06, inkBackA * 0.75,
                     0.16, 0.11, 0.06, inkBackA * 0.35,
                     0.008, 3.0,
                 );
                 this.addGroundRibbon(
-                    this.lines, cx, cz, ex, ez, lineW,
+                    this.lines, sx, sz, ex, ez, lineW,
                     outerR, outerG, outerB, outerLineA * 0.92,
                     outerR, outerG, outerB, outerLineA * 0.62,
                     0.015, 3.0,
@@ -891,34 +918,69 @@ export class TacticalOverlay3d {
             }
         }
 
-        const ringPts = (rad: number) => {
-            const pts: Array<{ x: number; y: number; z: number; a: number }> = [];
-            for (let i = 0; i <= steps; i++) {
-                const a = startA + ((endA - startA) * i) / steps;
-                const wx = cx + Math.cos(a) * rad;
-                const wz = cz + Math.sin(a) * rad;
-                pts.push({ x: wx, y: this.sampleY(wx, wz, 0.01), z: wz, a });
+        // 正面展开基线（连接左翼 L 与右翼 R，清晰锚定全宽射界底边）
+        if (opts.drawBaseLine !== false && halfFrontW > 0.22) {
+            if (limbered) {
+                this.addDashedRibbon(lx, lz, rx, rz, lineW * 0.82, 1.2, 0.9, outerR, outerG, outerB, outerLineA * 0.75, 0.014);
+            } else {
+                this.addGroundRibbon(
+                    this.lines, lx, lz, rx, rz, lineW * 1.55,
+                    0.16, 0.11, 0.06, inkBackA * 0.62,
+                    0.16, 0.11, 0.06, inkBackA * 0.62,
+                    0.009, 2.5,
+                );
+                this.addGroundRibbon(
+                    this.lines, lx, lz, rx, rz, lineW * 0.85,
+                    outerR, outerG, outerB, outerLineA * 0.82,
+                    outerR, outerG, outerB, outerLineA * 0.82,
+                    0.016, 2.5,
+                );
             }
-            return pts;
-        };
+        }
 
-        const cy = this.sampleY(cx, cz, 0.01);
-        const canPts = hasCanister ? ringPts(canR) : null;
-        const midPts = ringPts(shellR);
-        const maxPts = ringPts(maxR);
+        // 全正面圆角梯形扇区采样：P(t, r) = lerp(L, R, t) + ray(lerp(startA, endA, t)) * r
+        // 从左翼射线平滑过渡至右翼射线，无折角且全程严格保持真实射程 r
+        const basePts: Array<{ x: number; y: number; z: number; a: number }> = [];
+        const canPts: Array<{ x: number; y: number; z: number; a: number }> | null = hasCanister ? [] : null;
+        const midPts: Array<{ x: number; y: number; z: number; a: number }> = [];
+        const maxPts: Array<{ x: number; y: number; z: number; a: number }> = [];
+
+        for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const bx = lx + (rx - lx) * t;
+            const bz = lz + (rz - lz) * t;
+            const a = startA + (endA - startA) * t;
+            const ca = Math.cos(a);
+            const sa = Math.sin(a);
+
+            basePts.push({ x: bx, y: this.sampleY(bx, bz, 0.01), z: bz, a });
+            if (canPts) {
+                const kx = bx + ca * canR;
+                const kz = bz + sa * canR;
+                canPts.push({ x: kx, y: this.sampleY(kx, kz, 0.01), z: kz, a });
+            }
+            const mx = bx + ca * shellR;
+            const mz = bz + sa * shellR;
+            midPts.push({ x: mx, y: this.sampleY(mx, mz, 0.01), z: mz, a });
+            const ox = bx + ca * maxR;
+            const oz = bz + sa * maxR;
+            maxPts.push({ x: ox, y: this.sampleY(ox, oz, 0.01), z: oz, a });
+        }
 
         for (let i = 0; i < steps; i++) {
+            const b0 = basePts[i], b1 = basePts[i + 1];
             const m0 = midPts[i], m1 = midPts[i + 1];
             const o0 = maxPts[i], o1 = maxPts[i + 1];
 
             if (canPts) {
                 const c0 = canPts[i], c1 = canPts[i + 1];
 
-                // 1) 近距暗绯红霰弹 / 贴脸致命区
-                this.fills.pushTri(
-                    cx, cy, cz, canRCol, canGCol, canBCol, canFillA * 1.15,
-                    c0.x, c0.y, c0.z, canRCol, canGCol, canBCol, canFillA * 0.72,
+                // 1) 近距暗绯红霰弹 / 贴脸齐射致命带（全正面展开）
+                this.fills.pushQuad(
+                    b0.x, b0.y, b0.z, canRCol, canGCol, canBCol, canFillA * 1.12,
+                    b1.x, b1.y, b1.z, canRCol, canGCol, canBCol, canFillA * 1.12,
                     c1.x, c1.y, c1.z, canRCol, canGCol, canBCol, canFillA * 0.72,
+                    c0.x, c0.y, c0.z, canRCol, canGCol, canBCol, canFillA * 0.72,
                 );
 
                 // 2) 中段：炮兵为赤铜琥珀榴弹有效区，步兵为暖金中段衰减带
@@ -928,21 +990,21 @@ export class TacticalOverlay3d {
                 const midFillA = showArtilleryThreeBand ? shellFillA : outerFillA;
 
                 this.fills.pushQuad(
-                    c0.x, c0.y, c0.z, midFillR, midFillG, midFillB, midFillA * 1.08,
-                    c1.x, c1.y, c1.z, midFillR, midFillG, midFillB, midFillA * 1.08,
-                    m1.x, m1.y, m1.z, midFillR, midFillG, midFillB, midFillA * 0.85,
-                    m0.x, m0.y, m0.z, midFillR, midFillG, midFillB, midFillA * 0.85,
+                    c0.x, c0.y, c0.z, midFillR, midFillG, midFillB, midFillA * 1.06,
+                    c1.x, c1.y, c1.z, midFillR, midFillG, midFillB, midFillA * 1.06,
+                    m1.x, m1.y, m1.z, midFillR, midFillG, midFillB, midFillA * 0.84,
+                    m0.x, m0.y, m0.z, midFillR, midFillG, midFillB, midFillA * 0.84,
                 );
 
                 // 3) 远段：复古暖金实心弹 / 远距齐射射界
                 this.fills.pushQuad(
-                    m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA * 0.96,
-                    m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA * 0.96,
-                    o1.x, o1.y, o1.z, outerR, outerG, outerB, outerFillA * 0.42,
-                    o0.x, o0.y, o0.z, outerR, outerG, outerB, outerFillA * 0.42,
+                    m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA * 0.94,
+                    m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA * 0.94,
+                    o1.x, o1.y, o1.z, outerR, outerG, outerB, outerFillA * 0.40,
+                    o0.x, o0.y, o0.z, outerR, outerG, outerB, outerFillA * 0.40,
                 );
 
-                // 近距霰弹区暗绯弧线（带深褐蚀刻底边）
+                // 近距霰弹 / 贴脸致命区暗绯弧线（带深褐蚀刻底边）
                 this.addGroundRibbon(
                     this.lines, c0.x, c0.z, c1.x, c1.z, lineW * 1.75,
                     0.18, 0.05, 0.04, inkBackA * 0.8,
@@ -956,7 +1018,7 @@ export class TacticalOverlay3d {
                     0.019, 2.0,
                 );
 
-                // 炮兵三段中距榴弹分界弧（虚实相间蚀刻弧）
+                // 炮兵三段中距榴弹分界弧
                 if (showArtilleryThreeBand && (!limbered || i % 2 === 0)) {
                     this.addGroundRibbon(
                         this.lines, m0.x, m0.z, m1.x, m1.z, lineW * 0.88,
@@ -966,17 +1028,18 @@ export class TacticalOverlay3d {
                     );
                 }
             } else {
-                // 无霰弹区时绘制单段复古暖金扇区
-                this.fills.pushTri(
-                    cx, cy, cz, outerR, outerG, outerB, outerFillA * 1.05,
-                    m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA * 0.88,
-                    m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA * 0.88,
+                // 无近距致命带时绘制复古暖金全正面扇区
+                this.fills.pushQuad(
+                    b0.x, b0.y, b0.z, outerR, outerG, outerB, outerFillA * 1.04,
+                    b1.x, b1.y, b1.z, outerR, outerG, outerB, outerFillA * 1.04,
+                    m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA * 0.86,
+                    m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA * 0.86,
                 );
                 this.fills.pushQuad(
-                    m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA * 0.88,
-                    m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA * 0.88,
-                    o1.x, o1.y, o1.z, outerR, outerG, outerB, outerFillA * 0.40,
-                    o0.x, o0.y, o0.z, outerR, outerG, outerB, outerFillA * 0.40,
+                    m0.x, m0.y, m0.z, outerR, outerG, outerB, outerFillA * 0.86,
+                    m1.x, m1.y, m1.z, outerR, outerG, outerB, outerFillA * 0.86,
+                    o1.x, o1.y, o1.z, outerR, outerG, outerB, outerFillA * 0.38,
+                    o0.x, o0.y, o0.z, outerR, outerG, outerB, outerFillA * 0.38,
                 );
             }
 
@@ -1017,6 +1080,143 @@ export class TacticalOverlay3d {
                 }
             }
         }
+    }
+
+    /** Draw subtle 360° skirmisher range envelope ring (antique parchment/brass dashed perimeter + soft edge wash). */
+    private drawSkirmishRing360(
+        cx: number,
+        cz: number,
+        maxR: number,
+        canR: number,
+        preview: boolean,
+        zoomScale: number,
+    ) {
+        const segs = 36;
+        const innerWashR = maxR * 0.78;
+        const ringR = preview ? 0.90 : 0.84;
+        const ringG = preview ? 0.78 : 0.72;
+        const ringB = preview ? 0.48 : 0.44;
+        const washInnerA = preview ? 0.012 : 0.008;
+        const washOuterA = preview ? 0.056 : 0.036;
+        const lineA = preview ? 0.72 : 0.50;
+        const inkA = preview ? 0.36 : 0.24;
+        const lineW = (preview ? 0.125 : 0.095) * zoomScale;
+
+        const outPts: Array<{ x: number; y: number; z: number }> = [];
+        const inPts: Array<{ x: number; y: number; z: number }> = [];
+        const canPts: Array<{ x: number; y: number; z: number }> | null = canR > 0.05 ? [] : null;
+        for (let i = 0; i <= segs; i++) {
+            const a = (i / segs) * Math.PI * 2;
+            const ca = Math.cos(a);
+            const sa = Math.sin(a);
+            const ox = cx + ca * maxR;
+            const oz = cz + sa * maxR;
+            outPts.push({ x: ox, y: this.sampleY(ox, oz, 0.006), z: oz });
+            const ix = cx + ca * innerWashR;
+            const iz = cz + sa * innerWashR;
+            inPts.push({ x: ix, y: this.sampleY(ix, iz, 0.006), z: iz });
+            if (canPts) {
+                const kx = cx + ca * canR;
+                const kz = cz + sa * canR;
+                canPts.push({ x: kx, y: this.sampleY(kx, kz, 0.006), z: kz });
+            }
+        }
+
+        for (let i = 0; i < segs; i++) {
+            const o0 = outPts[i], o1 = outPts[i + 1];
+            const n0 = inPts[i], n1 = inPts[i + 1];
+            this.fills.pushQuad(
+                n0.x, n0.y, n0.z, ringR, ringG, ringB, washInnerA,
+                n1.x, n1.y, n1.z, ringR, ringG, ringB, washInnerA,
+                o1.x, o1.y, o1.z, ringR, ringG, ringB, washOuterA,
+                o0.x, o0.y, o0.z, ringR, ringG, ringB, washOuterA,
+            );
+            // Dashed antique-brass 360° perimeter ring (2 segments on, 1 gap)
+            if (i % 3 !== 2) {
+                this.addGroundRibbon(
+                    this.lines, o0.x, o0.z, o1.x, o1.z, lineW * 1.65,
+                    0.16, 0.11, 0.06, inkA,
+                    0.16, 0.11, 0.06, inkA,
+                    0.009, 2.5,
+                );
+                this.addGroundRibbon(
+                    this.lines, o0.x, o0.z, o1.x, o1.z, lineW,
+                    ringR, ringG, ringB, lineA,
+                    ringR, ringG, ringB, lineA,
+                    0.015, 2.5,
+                );
+            }
+            if (canPts && i % 2 === 0) {
+                const c0 = canPts[i], c1 = canPts[i + 1];
+                this.addGroundRibbon(
+                    this.lines, c0.x, c0.z, c1.x, c1.z, lineW * 0.72,
+                    0.78, 0.22, 0.17, lineA * 0.56,
+                    0.78, 0.22, 0.17, lineA * 0.56,
+                    0.014, 2.5,
+                );
+            }
+        }
+    }
+
+    private drawFireArc(arc: OverlayFireArc, zoomScale: number) {
+        const cx = toX(arc.x);
+        const cz = toZ(arc.y);
+        const maxR = arc.maxRange * SCALE;
+        const hasCanister = arc.canisterRange > 0;
+        const canR = hasCanister ? Math.min(maxR * 0.56, arc.canisterRange * SCALE) : 0;
+        const preview = !!arc.preview;
+        const limbered = !!arc.limbered;
+        const isMusket = arc.style === 'musket';
+
+        // 1) Hollow infantry square: 4 outward-facing full-frontage sectors from the 4 sides of the square
+        if (arc.formation === 'square') {
+            const sideHalfW = Math.max(0.85, (arc.frontWidth ?? 64) * SCALE * 0.5);
+            const faceHalfAngle = 0.55;
+            for (let k = 0; k < 4; k++) {
+                const faceHeading = arc.heading + k * (Math.PI * 0.5);
+                const fcx = cx + Math.cos(faceHeading) * sideHalfW;
+                const fcz = cz + Math.sin(faceHeading) * sideHalfW;
+                this.drawFullFrontageSector(fcx, fcz, faceHeading, sideHalfW, maxR, canR, faceHalfAngle, {
+                    isMusket,
+                    preview,
+                    limbered,
+                    steps: 12,
+                    zoomScale,
+                    alphaScale: 0.78,
+                    drawBaseLine: true,
+                });
+            }
+            return;
+        }
+
+        // 2) Skirmish formation: subtle 360° skirmisher range ring + highlighted wide forward full-frontage sector
+        if (arc.formation === 'skirmish') {
+            this.drawSkirmishRing360(cx, cz, maxR, canR, preview, zoomScale);
+            const halfFrontW = Math.max(0.6, (arc.frontWidth ?? 120) * SCALE * 0.5);
+            const wideHalfAngle = Math.max(arc.halfAngleRad, 0.58);
+            this.drawFullFrontageSector(cx, cz, arc.heading, halfFrontW, maxR, canR, wideHalfAngle, {
+                isMusket,
+                preview,
+                limbered,
+                steps: 20,
+                zoomScale,
+                alphaScale: 1.05,
+                drawBaseLine: true,
+            });
+            return;
+        }
+
+        // 3) Default (line / column / battery): Napoleon: Total War full-frontage wide firing fan
+        const halfFrontW = Math.max(0, (arc.frontWidth ?? 0) * SCALE * 0.5);
+        this.drawFullFrontageSector(cx, cz, arc.heading, halfFrontW, maxR, canR, arc.halfAngleRad, {
+            isMusket,
+            preview,
+            limbered,
+            steps: 22,
+            zoomScale,
+            alphaScale: 1.0,
+            drawBaseLine: true,
+        });
     }
 
     update(state: TacticalOverlayState, clockMs: number, cameraZoom = 180) {

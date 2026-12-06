@@ -361,7 +361,7 @@ export class CavalryCoordinator {
             const span = AI_TIMING.threatenMaxTicks - AI_TIMING.threatenMinTicks;
             c.threatenUntil = w.tick + AI_TIMING.threatenMinTicks + (c.id * 37) % Math.max(1, span);
             c.flankWaypoint = null;
-            if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
+            if (c.formation !== 'line') setFormation(w, c, 'line');
         } else {
             w.applyAiIntent(c, {order: 'charge', forced: targetComp.id});
             c.flankWaypoint = waypoint;
@@ -372,10 +372,10 @@ export class CavalryCoordinator {
                 c.pursueStartTick = w.tick;
             }
             const d = dist(c, targetComp);
-            c.chargePhase = c.formation === 'diamond' && c.formUntil <= w.tick
+            c.chargePhase = c.formation === 'line' && c.formUntil <= w.tick
                 ? (d > 1200 ? 'walk' : d > 500 ? 'trot' : 'gallop')
                 : 'form';
-            if (c.formation !== 'diamond') setFormation(w, c, 'diamond');
+            if (c.formation !== 'line') setFormation(w, c, 'line');
             if (task === 'counter') w.say(`${c.name}迎击敌骑，发起反冲锋！`, f, c.x, c.y, 2);
             else if (task === 'flank') w.say(`${c.name}迂回侧翼，直扑敌营暴露端头！`, f, c.x, c.y, 2);
             else if (task === 'battery') w.say(`${c.name}突袭无掩护敌炮阵！`, f, c.x, c.y, 2);

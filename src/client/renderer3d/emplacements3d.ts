@@ -148,7 +148,13 @@ export class Emplacements3d {
         const guns = this.artillery3d;
         this._lastFlashes = guns.update(w, alpha);
         this.deadcellsArtillery.update(w, alpha, cameraYaw, opacity, {
-            crewOnly: true, extraFlashes: this._lastFlashes, offsets: guns.offsets, muzzles: guns.muzzlePositions,
+            crewOnly: true,
+            extraFlashes: this._lastFlashes,
+            offsets: guns.offsets,
+            muzzles: guns.muzzlePositions,
+            muzzleDirs: guns.muzzleDirections,
+            vents: guns.ventPositions,
+            trails: guns.trailPositions,
         });
         const list = w.earthworks.list;
         if (list.length === this.count && w.tick >= this.built && w.tick - this.built < 15) return;

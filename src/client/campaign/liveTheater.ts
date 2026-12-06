@@ -19,14 +19,18 @@ export interface ArmyUnit {
   name: string;
   shortName: string;
   commander: string;
+  commanderTitle: string;
   commanderId: string;
+  portrait: string;
   faction: TheaterFaction;
   subFaction: TheaterSubFaction;
   isPlayer: boolean;
+  aiControlled: boolean;
   role: ArmyRole;
   men: number;
   maxMen: number;
   morale: number;
+  unitMix: { infantry: number; cavalry: number; artillery: number };
   commanderBonus: number;
   speedKmh: number;
   nodeId: string;
@@ -204,6 +208,7 @@ export function sampleRoadPolyline(
 }
 
 export function formatTheaterClock(elapsedHours: number): {
+  month: number;
   day: number;
   hour: number;
   minute: number;
@@ -213,13 +218,23 @@ export function formatTheaterClock(elapsedHours: number): {
 } {
   const totalMinutes = Math.max(0, Math.floor(elapsedHours * 60));
   const totalHoursFromDay15 = 6 + Math.floor(totalMinutes / 60);
-  const day = 15 + Math.floor(totalHoursFromDay15 / 24);
+  const daysElapsed = Math.floor(totalHoursFromDay15 / 24);
   const hour = totalHoursFromDay15 % 24;
   const minute = totalMinutes % 60;
+  // Proper 1815 calendar rollover starting from June 15 (June=30, July=31, Aug=31, Sep=30...)
+  const monthLengths = [30, 31, 31, 30, 31, 30, 31];
+  let monthIdx = 0;
+  let day = 15 + daysElapsed;
+  while (monthIdx < monthLengths.length - 1 && day > monthLengths[monthIdx]) {
+    day -= monthLengths[monthIdx];
+    monthIdx++;
+  }
+  const month = 6 + monthIdx;
   const pad = (n: number) => (n < 10 ? '0' + n : '' + n);
-  const dateLabel = `1815年6月${day}日`;
+  const dateLabel = `1815年${month}月${day}日`;
   const timeLabel = `${pad(hour)}:${pad(minute)}`;
   return {
+    month,
     day,
     hour,
     minute,
@@ -312,12 +327,16 @@ export class LiveTheaterEngine {
       name: string;
       shortName: string;
       commander: string;
+      commanderTitle: string;
       commanderId: string;
+      portrait: string;
       faction: TheaterFaction;
       subFaction: TheaterSubFaction;
       isPlayer: boolean;
+      aiControlled: boolean;
       role: ArmyRole;
       men: number;
+      unitMix: { infantry: number; cavalry: number; artillery: number };
       nodeId: string;
       commanderBonus: number;
       speedKmh: number;
@@ -346,15 +365,19 @@ export class LiveTheaterEngine {
     this.armies = [
       mkArmy({
         id: 'fr_imperial',
-        name: '帝国北方军团主力',
+        name: '帝国北方主力军团',
         shortName: '瓦卢瓦主力',
         commander: '克洛蒂尔德 · 德 · 瓦卢瓦',
+        commanderTitle: '帝国北方军团总司令',
         commanderId: 'commander_fr_01',
+        portrait: 'campaign/art/portraits/commander_fr_01.webp',
         faction: 'france',
         subFaction: 'france',
         isPlayer: true,
+        aiControlled: false,
         role: 'player',
         men: 2400,
+        unitMix: { infantry: 0.62, cavalry: 0.24, artillery: 0.14 },
         nodeId: 'charleroi',
         commanderBonus: 1.13,
         speedKmh: 7.2,
@@ -365,12 +388,16 @@ export class LiveTheaterEngine {
         name: '左翼突击军团',
         shortName: '内伊左翼',
         commander: '米歇尔 · 内伊元帅',
+        commanderTitle: '左翼骑步突击元帅',
         commanderId: 'commander_fr_01',
+        portrait: 'art/portraits_icon/portrait_officer_fr.png',
         faction: 'france',
         subFaction: 'france',
         isPlayer: false,
+        aiControlled: true,
         role: 'west_wing',
         men: 1650,
+        unitMix: { infantry: 0.56, cavalry: 0.34, artillery: 0.10 },
         nodeId: 'charleroi',
         commanderBonus: 1.08,
         speedKmh: 6.8,
@@ -381,12 +408,16 @@ export class LiveTheaterEngine {
         name: '右翼近卫军团',
         shortName: '圣西尔右翼',
         commander: '埃莱娜 · 德 · 圣西尔',
+        commanderTitle: '老近卫掷弹元帅',
         commanderId: 'commander_fr_02',
+        portrait: 'campaign/art/portraits/commander_fr_02.webp',
         faction: 'france',
         subFaction: 'france',
         isPlayer: false,
+        aiControlled: true,
         role: 'east_wing',
         men: 1750,
+        unitMix: { infantry: 0.66, cavalry: 0.18, artillery: 0.16 },
         nodeId: 'gilly',
         commanderBonus: 1.1,
         speedKmh: 6.6,
@@ -397,12 +428,16 @@ export class LiveTheaterEngine {
         name: '英荷主力军团',
         shortName: '韦尔斯利主力',
         commander: '格蕾丝 · 韦尔斯利',
+        commanderTitle: '反法同盟前线总司令',
         commanderId: 'officer_gb_01',
+        portrait: 'campaign/art/portraits/commander_gb_01.webp',
         faction: 'coalition',
         subFaction: 'britain',
         isPlayer: false,
+        aiControlled: true,
         role: 'wellington',
         men: 2250,
+        unitMix: { infantry: 0.68, cavalry: 0.20, artillery: 0.12 },
         nodeId: 'mont-saint-jean',
         commanderBonus: 1.11,
         speedKmh: 6.4,
@@ -413,12 +448,16 @@ export class LiveTheaterEngine {
         name: '普鲁士下莱茵军团',
         shortName: '布吕歇尔普军',
         commander: '布吕歇尔元帅',
+        commanderTitle: '普鲁士下莱茵元帅',
         commanderId: 'officer_gb_02',
+        portrait: 'campaign/art/portraits/commander_pr_01.webp',
         faction: 'coalition',
         subFaction: 'prussia',
         isPlayer: false,
+        aiControlled: true,
         role: 'blucher',
         men: 2050,
+        unitMix: { infantry: 0.64, cavalry: 0.24, artillery: 0.12 },
         nodeId: 'namur',
         commanderBonus: 1.09,
         speedKmh: 6.7,
@@ -429,12 +468,16 @@ export class LiveTheaterEngine {
         name: '联军机动前锋',
         shortName: '霍华德前锋',
         commander: '维多利亚 · 霍华德',
+        commanderTitle: '皇家近卫先锋司令',
         commanderId: 'officer_gb_02',
+        portrait: 'campaign/art/portraits/commander_gb_02.webp',
         faction: 'coalition',
         subFaction: 'britain',
         isPlayer: false,
+        aiControlled: true,
         role: 'vanguard',
         men: 1450,
+        unitMix: { infantry: 0.58, cavalry: 0.32, artillery: 0.10 },
         nodeId: 'quatre-bras',
         commanderBonus: 1.05,
         speedKmh: 7.4,
@@ -657,33 +700,134 @@ export class LiveTheaterEngine {
     return this.startLeg(army, army.nodeId, route[0]);
   }
 
-  orderPlayerArmy(targetNodeId: string): { ok: boolean; reason?: string } {
-    const player = this.getPlayerArmy();
+  orderArmy(armyId: string, targetNodeId: string): { ok: boolean; reason?: string; etaHours?: number } {
+    const army = this.getArmy(armyId);
+    if (!army) return { ok: false, reason: '未找到指定部队' };
+    if (army.faction !== 'france') return { ok: false, reason: '无法直接指挥敌方军团' };
     if (!this.nodeById.has(targetNodeId)) {
       return { ok: false, reason: '目标城镇不存在' };
     }
-    if (player.state === 'fighting') {
-      return { ok: false, reason: '帝国主力正在前线激战，请点击战区气泡亲临指挥或待战局分晓' };
+    if (army.state === 'fighting') {
+      return { ok: false, reason: `${army.shortName}正在前线激战，点击战区气泡可亲临指挥` };
     }
-    if (player.state === 'retreating') {
-      return { ok: false, reason: '帝国主力正在整队后撤重整，抵达安全据点后即可重新出击' };
+    if (army.state === 'retreating') {
+      return { ok: false, reason: `${army.shortName}正在后撤重整，抵达安全据点后即可重新出击` };
     }
-    if (player.state === 'idle' && player.nodeId === targetNodeId) {
-      return { ok: false, reason: `帝国主力已驻防${this.getNodeName(targetNodeId)}` };
+    if (army.state === 'idle' && army.nodeId === targetNodeId) {
+      return { ok: false, reason: `${army.shortName}已驻防${this.getNodeName(targetNodeId)}` };
     }
-    const ok = this.dispatchArmyTo(player, targetNodeId, 'marching');
+    const preview = this.previewRoute(armyId, targetNodeId);
+    const ok = this.dispatchArmyTo(army, targetNodeId, 'marching');
     if (ok) {
+      // Take manual command once the player issues a direct order
+      army.aiControlled = false;
+      army.aiCooldownHours = 999;
       const destName = this.getNodeName(targetNodeId);
+      const verb = this.owners[targetNodeId] === 'france' ? '增援' : '进攻';
       this.pushTelegraph(
         targetNodeId,
         'march',
-        `军令下达：${player.shortName}（${Math.round(player.men)}人）沿官道开赴${destName}！`,
+        `军令下达：${army.shortName}（${Math.round(army.men)}人）沿官道${verb}${destName}！`,
       );
-      if (this.speed === 0 && this.outcome === 'ongoing') {
-        this.speed = 1;
+      // Allow HOI4-style pause planning: keep paused if paused, march immediately if running!
+    }
+    return { ok, etaHours: preview?.etaHours };
+  }
+
+  orderPlayerArmy(targetNodeId: string): { ok: boolean; reason?: string; etaHours?: number } {
+    return this.orderArmy(this.getPlayerArmy().id, targetNodeId);
+  }
+
+  setArmyAiControlled(armyId: string, enabled: boolean): void {
+    const army = this.getArmy(armyId);
+    if (!army || army.faction !== 'france' || army.isPlayer) return;
+    army.aiControlled = enabled;
+    army.aiCooldownHours = enabled ? 0.35 : 999;
+  }
+
+  haltArmy(armyId: string): { ok: boolean; reason?: string } {
+    const army = this.getArmy(armyId);
+    if (!army || army.faction !== 'france') return { ok: false, reason: '无法下达停止命令' };
+    if (army.state === 'fighting') return { ok: false, reason: '正在激战中无法原地停军' };
+    if (army.state === 'retreating') return { ok: false, reason: '正在撤退重整中' };
+    if (army.state === 'idle') return { ok: false, reason: `${army.shortName}已在原地待命` };
+    if (army.legTo) {
+      // Stop at the nearest endpoint along the current road leg
+      const targetStop = army.legProgress < 0.4 && army.legFrom ? army.legFrom : army.legTo;
+      army.aiControlled = false;
+      this.dispatchArmyTo(army, targetStop, 'marching');
+      return { ok: true, reason: `${army.shortName}将在${this.getNodeName(targetStop)}停止并原地驻防` };
+    }
+    army.state = 'idle';
+    army.route = [];
+    army.targetNodeId = null;
+    return { ok: true };
+  }
+
+  previewRoute(
+    armyId: string,
+    targetNodeId: string,
+  ): { points: [number, number][]; etaHours: number; targetOwner: TheaterFaction; willAttack: boolean } | null {
+    const army = this.getArmy(armyId);
+    if (!army || !this.nodeById.has(targetNodeId)) return null;
+    if (army.state === 'fighting' || army.state === 'retreating') return null;
+
+    const points: [number, number][] = [[army.lon, army.lat]];
+    let totalHours = 0;
+
+    let startNode = army.nodeId;
+    if (army.state === 'marching' && army.legFrom && army.legTo) {
+      if (targetNodeId === army.legTo) {
+        const segCount = Math.max(1, army.legPoints.length - 1);
+        const startIdx = Math.min(segCount, Math.max(1, Math.ceil(army.legProgress * segCount)));
+        for (let i = startIdx; i < army.legPoints.length; i++) points.push(army.legPoints[i]);
+        totalHours = Math.max(0.2, (1 - army.legProgress) * army.legDurationHours);
+        const targetOwner = this.owners[targetNodeId] ?? 'coalition';
+        const enemyAtTarget = this.armies.some(a => a.faction !== army.faction && a.nodeId === targetNodeId && a.state !== 'retreating');
+        return { points, etaHours: totalHours, targetOwner, willAttack: targetOwner !== army.faction || enemyAtTarget };
+      }
+      if (targetNodeId === army.legFrom) {
+        const rev = this.getRoadEdge(army.legTo, army.legFrom);
+        if (rev) {
+          const segCount = Math.max(1, rev.points.length - 1);
+          const startIdx = Math.min(segCount, Math.max(1, Math.ceil((1 - army.legProgress) * segCount)));
+          for (let i = startIdx; i < rev.points.length; i++) points.push(rev.points[i]);
+          totalHours = Math.max(0.2, army.legProgress * army.legDurationHours);
+          const targetOwner = this.owners[targetNodeId] ?? 'coalition';
+          const enemyAtTarget = this.armies.some(a => a.faction !== army.faction && a.nodeId === targetNodeId && a.state !== 'retreating');
+          return { points, etaHours: totalHours, targetOwner, willAttack: targetOwner !== army.faction || enemyAtTarget };
+        }
+      }
+      startNode = army.legTo;
+      const segCount = Math.max(1, army.legPoints.length - 1);
+      const startIdx = Math.min(segCount, Math.max(1, Math.ceil(army.legProgress * segCount)));
+      for (let i = startIdx; i < army.legPoints.length; i++) points.push(army.legPoints[i]);
+      totalHours += Math.max(0.2, (1 - army.legProgress) * army.legDurationHours);
+    }
+
+    if (startNode !== targetNodeId) {
+      const route = this.findShortestRoute(startNode, targetNodeId);
+      if (!route.length) return null;
+      let prev = startNode;
+      for (const next of route) {
+        const edge = this.getRoadEdge(prev, next);
+        if (edge) {
+          for (let k = 1; k < edge.points.length; k++) points.push(edge.points[k]);
+          totalHours += clamp(edge.distanceKm / army.speedKmh, 1.15, 4.0);
+        }
+        prev = next;
       }
     }
-    return { ok };
+
+    if (points.length < 2) return null;
+    const targetOwner = this.owners[targetNodeId] ?? 'coalition';
+    const enemyAtTarget = this.armies.some(a => a.faction !== army.faction && a.nodeId === targetNodeId && a.state !== 'retreating');
+    return {
+      points,
+      etaHours: totalHours,
+      targetOwner,
+      willAttack: targetOwner !== army.faction || enemyAtTarget,
+    };
   }
 
   tick(realDtSeconds: number): void {
@@ -709,7 +853,7 @@ export class LiveTheaterEngine {
           army.men = Math.min(army.maxMen, army.men + 45 * dh);
           army.morale = Math.min(96, army.morale + 4.5 * dh);
         }
-        if (!army.isPlayer) {
+        if (army.aiControlled) {
           army.aiCooldownHours -= dh;
           if (army.aiCooldownHours <= 0) {
             this.evaluateArmyAI(army);
@@ -1425,7 +1569,7 @@ export class LiveTheaterEngine {
     const entry: TheaterTelegraph = {
       id: this.nextTelegraphId++,
       hour: this.elapsedHours,
-      timeLabel: `6/${clock.day} ${clock.timeLabel}`,
+      timeLabel: `${clock.month}/${clock.day} ${clock.timeLabel}`,
       nodeId,
       kind,
       text,

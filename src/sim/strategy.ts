@@ -3,7 +3,7 @@ import type { Soldier, Company, Formation } from './arenaTypes';
 import {commandIntent,deployOrderedFront} from './commands';
 import type { SimWorld } from './world';
 import { WIDTH, HEIGHT, movementAt, behindCrest, inWoods, inRect, layout } from './maps';
-import { MUSKET, CANISTER, gunRange, dist, shake, effectiveMoraleCap, emit, volley, skirmishFire, shoot, strike, gunFire, angleDiffRad, BASE_RELOAD_CYCLE } from './combat';
+import { MUSKET, CANISTER, gunRange, dist, shake, effectiveMoraleCap, emit, volley, skirmishFire, shoot, strike, gunFire, angleDiffRad, BASE_RELOAD_CYCLE, effectiveMusketRange, edgeDistanceToTarget, effectiveFireMode } from './combat';
 import { diamondSlotOffset, stepCavalryCompany, cavalrySpeedMult, applyHorseTrample } from './cavalry';
 import { stepCompanyReflexes } from './ai/reflex';
 import { stepSoldierAI, updateCompanyIntruders } from './ai/soldierAI';
@@ -18,7 +18,36 @@ import {parkingAtHome} from './objectivePassage';
 const SPACING: Record<Formation, [number, number]> = {
     line: [13, 15], column: [13, 14], square: [13, 13], battery: [62, 0], wedge: [25, 32], staff: [22, 18], skirmish: [34, 34], diamond: [22, 26]
 };
+const haltedToFire = new WeakSet<Company>();
+
+/** 骑兵锋矢/楔形阵（1, 2, 3, 4... 递增尖刺排布，横向 25px，纵深 32px，确保零重叠）。 */
+function wedgeSlotOffset(n: number, i: number): [number, number] {
+    const cap = Math.max(1, n);
+    let rem = i, row = 0, used = 0;
+    while (used < cap) {
+        let cnt = row + 1;
+        const leftAfter = cap - (used + cnt);
+        if (leftAfter === 1 && row >= 2) cnt += 1;
+        else if (used + cnt > cap) cnt = cap - used;
+        if (rem < cnt) {
+            return [(rem - (cnt - 1) * 0.5) * 25, row * 32];
+        }
+        rem -= cnt;
+        used += cnt;
+        row++;
+    }
+    return [0, row * 32];
+}
 export function filesFor(c: Company, n: number) {
+    if (isMounted(c)) {
+        switch (c.formation) {
+            case 'line': return Math.max(1, Math.ceil(n / 2));
+            case 'column': return Math.min(n, Math.max(4, Math.min(6, Math.ceil(Math.sqrt(n * 0.6)))));
+            case 'wedge': return Math.max(1, Math.ceil(n / 2));
+            case 'diamond': return Math.max(1, Math.min(7, Math.ceil(n / 3)));
+            default: return Math.max(1, Math.ceil(n / 2));
+        }
+    }
     switch (c.formation) {
         case 'line': return Math.max(1, Math.ceil(n / c.ranks));
         case 'column': return n >= 48 ? Math.min(n, Math.max(8, Math.round(Math.sqrt(n * 0.72)))) : Math.min(n, 9);
@@ -61,6 +90,15 @@ function squareOutwardAngle(c: Company, slot: number, base = Math.atan2(c.hy, c.
 /** 连内第 i 个士兵相对连中心的（横向, 纵深）偏移。 */
 function slotOffset(c: Company, i: number): [number, number] {
     if (c.formation === 'diamond') {const [lat,dep]=diamondSlotOffset(c.capacity,i);return [c.frontage?lat*c.frontage/(22*Math.max(1,c.files-1)):lat,dep];}
+    if (isMounted(c)) {
+        if (c.formation === 'wedge') return wedgeSlotOffset(c.capacity, i);
+        if (c.formation === 'line' || c.formation === 'column') {
+            const sp = 24, dp = c.formation === 'line' ? 32 : 30;
+            const files = Math.max(1, c.files), rank = Math.floor(i / files), file = i % files;
+            const spacing = c.frontage ? Math.max(sp, c.frontage / Math.max(1, files - 1)) : sp;
+            return [(file - (files - 1) / 2) * spacing, rank * dp];
+        }
+    }
     const [sp, dp] = SPACING[c.formation];
     if (c.formation === 'square') {
         if (c.capacity < 4) return [(i - (c.capacity - 1) / 2) * sp, 0];
@@ -133,6 +171,7 @@ function courtyard(c:Company,slot:number){
 }
 /** 按当前队形把全连士兵直接摆到位（开局与援军入场时使用）。 */
 export function formUp(c: Company, parkingAllowed = true) {
+    if (isMounted(c) && c.formation === 'line') c.ranks = 2;
     c.files = filesFor(c, c.members.length);
     c.capacity=c.members.length;
     const parking=parkingAllowed ? parkingAtHome(c) : undefined;
@@ -145,13 +184,20 @@ export function formUp(c: Company, parkingAllowed = true) {
         u.px=u.x; u.py=u.y;
     });
 }
-function moveToward(w: SimWorld, u: Soldier, tx: number, ty: number, speed: number) {
+function moveToward(w: SimWorld, u: Soldier, tx: number, ty: number, speed: number, nearWoods = true, woodMult?: number) {
     const dx = tx - u.x, dy = ty - u.y, d2 = dx * dx + dy * dy;
     const minD = u.moving ? 1 : 3;
     if (d2 < minD * minD) { u.vx = u.vy = 0; u.moving = false; return false; }
     const d = Math.sqrt(d2);
     let sp = speed;
-    if (inWoods(u.x, u.y)) sp *= isMounted(u) ? .45 : .75;
+    if (nearWoods && inWoods(u.x, u.y)) {
+        if (woodMult !== undefined) sp *= woodMult;
+        else {
+            const comp = w.companies[u.company];
+            const isLight = comp && (comp.variant === 'voltigeur' || comp.variant === 'rifles');
+            sp *= isMounted(u) ? .45 : isLight ? .95 : .75;
+        }
+    }
     if (w.weather === 'rain') sp *= .88;
     const step = Math.min(d, sp / 30);
     u.vx = dx / d * step * 30; u.vy = dy / d * step * 30;
@@ -191,6 +237,9 @@ interface CompanyTickCache {
     compVelBack: boolean;
     k1Active: boolean;
     holdFire: boolean;
+    nearWoods: boolean;
+    woodMult: number;
+    enemyNearMelee: boolean;
 }
 const advanceWorldCaches = new WeakMap<SimWorld, AdvanceWorldCache>();
 let _activeWorld: SimWorld | null = null;
@@ -248,6 +297,7 @@ export function prepareAdvanceTick(w: SimWorld) {
                 intent: undefined, parking: undefined, inBatLine: false, batClosing: false,
                 charging: false, horseGaitBase: 0, isSkirm: false, moveMult: 1,
                 compRemDist: 0, compGoalBack: false, compVelBack: false, k1Active: false, holdFire: false,
+                nearWoods: false, woodMult: 0.75, enemyNearMelee: false,
             };
         }
         if (c.entering || c.status === 'gone' || c.alive <= 0) continue;
@@ -291,9 +341,38 @@ export function prepareAdvanceTick(w: SimWorld) {
         entry.compVelBack = (c.vx * c.hx + c.vy * c.hy) < -8 && goalDist > 14;
         entry.k1Active = c.reflexPending?.kind === 'k1_active';
         entry.holdFire = intent?.fireMode === 'holdFire';
+        entry.woodMult = isMounted(c) ? 0.45 : (c.variant === 'voltigeur' || c.variant === 'rifles') ? 0.95 : 0.75;
+        let nearWoods = false;
+        const woods = layout.woods;
+        if (woods.length) {
+            const pad = companyHalfWidth(c) + 180;
+            for (let wi = 0; wi < woods.length; wi++) {
+                const g = woods[wi];
+                const rr = g.r + pad;
+                const wdx = c.x - g.x, wdy = c.y - g.y;
+                if (wdx * wdx + wdy * wdy <= rr * rr) { nearWoods = true; break; }
+            }
+        }
+        entry.nearWoods = nearWoods;
+        let enemyNearMelee = c.engaged || c.assaultStage === 'melee';
+        if (!enemyNearMelee && !isArtillery(c) && c.line !== 5) {
+            const myRad = companyHalfWidth(c) + 180;
+            for (let oi = 0; oi < comps.length; oi++) {
+                const o = comps[oi];
+                if (o.faction === c.faction || o.alive <= 0 || o.status === 'gone') continue;
+                const rr = myRad + companyHalfWidth(o);
+                const edx = o.x - c.x, edy = o.y - c.y;
+                if (edx * edx + edy * edy <= rr * rr) { enemyNearMelee = true; break; }
+            }
+        }
+        entry.enemyNearMelee = enemyNearMelee;
     }
 }
 function smoothAim(u: Soldier, targetAng: number, maxTurn: number, immediateFace = false) {
+    if (u.aim === targetAng) {
+        const wantFace = (targetAng > -1.42 && targetAng < 1.42) ? 1 : (targetAng < -1.72 || targetAng > 1.72) ? -1 : 0;
+        if (wantFace === u.face || wantFace === 0) { u.turnFrames = 0; return; }
+    }
     const delta = angleDiffRad(u.aim, targetAng);
     const step = Math.max(-maxTurn, Math.min(maxTurn, delta));
     let next = u.aim + step;
@@ -425,32 +504,52 @@ function meleeStep(w: SimWorld, u: Soldier, c: Company, slotX: number, slotY: nu
     return true;
 }
 
+/** 撞飞滞空抛物线与落地弹跳物理（支持存活与阵亡飞兵共用，供 world.ts 与 advance() 调用）。 */
+export function stepAirbornePhysics(w: SimWorld, u: Soldier): boolean {
+    if ((u.air ?? 0) <= 0.005 && (u.airVz ?? 0) <= 0) return false;
+    u.fireAt = -1;
+    u.foe = -1;
+    const kvx = u.knockVx ?? 0, kvy = u.knockVy ?? 0;
+    u.x = Math.max(8, Math.min(WIDTH - 8, u.x + kvx / 30));
+    u.y = Math.max(8, Math.min(HEIGHT - 8, u.y + kvy / 30));
+    u.vx = kvx; u.vy = kvy;
+    u.knockVx = kvx * 0.92;
+    u.knockVy = kvy * 0.92;
+    const curVz = u.airVz ?? 0;
+    const nextAir = (u.air ?? 0) + curVz;
+    u.airVz = curVz - 0.030;
+    const uExt = u as Soldier & { knockSpin?: number; knockBounce?: number; knockStartedAt?: number };
+    if (nextAir <= 0) {
+        if ((uExt.knockBounce ?? 0) === 0 && Math.abs(curVz) > 0.12) {
+            u.air = 0.02;
+            u.airVz = Math.abs(curVz) * 0.36;
+            u.knockVx = (u.knockVx ?? 0) * 0.52;
+            u.knockVy = (u.knockVy ?? 0) * 0.52;
+            if (uExt.knockSpin !== undefined) uExt.knockSpin *= 0.45;
+            uExt.knockBounce = 1;
+            emit(w, 'dust', u, 0, 0, false, u.x, u.y);
+        } else {
+            u.air = 0; u.airVz = 0;
+            u.knockVx = 0; u.knockVy = 0;
+            uExt.knockSpin = 0;
+            u.vx = 0; u.vy = 0;
+            if (u.hp > 0) {
+                u.downUntil = Math.max(u.downUntil ?? 0, w.tick + 34);
+            }
+        }
+    } else {
+        u.air = nextAir;
+    }
+    u.moving = false;
+    return true;
+}
+
 export function advance(w: SimWorld, u: Soldier) {
     const c = w.companies[u.company];
     if (c.entering) return;
     if (u.cooldown > 0) u.cooldown--;
     // 撞飞滞空抛物线与倒地起身状态机（联动 3D knocked / down / getup 表现与破阵效果）
-    if ((u.air ?? 0) > 0.005 || (u.airVz ?? 0) > 0) {
-        u.fireAt = -1; u.foe = -1;
-        const kvx = u.knockVx ?? 0, kvy = u.knockVy ?? 0;
-        u.x = Math.max(8, Math.min(WIDTH - 8, u.x + kvx / 30));
-        u.y = Math.max(8, Math.min(HEIGHT - 8, u.y + kvy / 30));
-        u.vx = kvx; u.vy = kvy;
-        u.knockVx = kvx * 0.90;
-        u.knockVy = kvy * 0.90;
-        const nextAir = (u.air ?? 0) + (u.airVz ?? 0);
-        u.airVz = (u.airVz ?? 0) - 0.036;
-        if (nextAir <= 0) {
-            u.air = 0; u.airVz = 0;
-            u.knockVx = 0; u.knockVy = 0;
-            u.vx = 0; u.vy = 0;
-            if ((u.downUntil ?? 0) <= w.tick) u.downUntil = w.tick + 24;
-        } else {
-            u.air = nextAir;
-        }
-        u.moving = false;
-        return;
-    }
+    if (((u.air ?? 0) > 0.005 || (u.airVz ?? 0) > 0) && stepAirbornePhysics(w, u)) return;
     if (u.downUntil !== undefined && u.downUntil > w.tick) {
         u.fireAt = -1; u.foe = -1;
         u.vx = 0; u.vy = 0; u.moving = false;
@@ -478,7 +577,7 @@ export function advance(w: SimWorld, u: Soldier) {
         if (w.profile) w.profile.soldierAI = (w.profile.soldierAI ?? 0) + (performance.now() - sAiStart);
     }
 
-    if ((c.engaged || c.assaultStage === 'melee' || u.foe >= 0 || (u.intruderFoe !== undefined && u.intruderFoe >= 0) || (w.tick + u.id) % 6 === 0) && meleeStep(w, u, c, tx, ty, cc.intent?.movement)) return;
+    if ((c.engaged || c.assaultStage === 'melee' || u.foe >= 0 || (u.intruderFoe !== undefined && u.intruderFoe >= 0) || (cc.enemyNearMelee && (w.tick + u.id) % 6 === 0)) && meleeStep(w, u, c, tx, ty, cc.intent?.movement)) return;
 
     // I5 掉队归队：离自己槽位超过 120px 且不在白刃中的士兵跑步归队，途中不开火
     const sdx = tx - u.x, sdy = ty - u.y;
@@ -499,12 +598,15 @@ export function advance(w: SimWorld, u: Soldier) {
     const companyHalted = cc.halted;
     const uid = u.id;
 
-    // 真实“先举枪瞄准再齐射”机制：已在阵位内且接到指挥员举枪口令（u.fireAt > w.tick）的步兵原地定步端枪瞄准；
-    // 若连队停稳，放宽 crowd 挤偏容忍至 48px，避免被轻微推挤的静止连反复取消齐射导致被动挨打。
+    // 真实“先举枪瞄准再齐射”机制：已在阵位内且接到举枪口令（u.fireAt > w.tick）的步兵原地定步端枪瞄准；
+    // 连队距离目标 <= 42px 或仅在原地小幅转向时绝不取消 u.fireAt，避免反复中断射击！
     if (u.fireAt > w.tick && isFoot) {
-        const companyMovingAway = compGoalDist > (k1Active ? 75 : 34);
-        const aimHalted = !companyMovingAway && compSpeed < (k1Active ? 35 : 8);
-        const slotCap = k1Active ? 55 : aimHalted ? 48 : 20;
+        const isSkirmFree = c.formation === 'skirmish';
+        const companyMovingAway = isSkirmFree
+            ? (compSpeed > 90 && compGoalDist > 90)
+            : (compGoalDist > (k1Active ? 75 : 42));
+        const aimHalted = !companyMovingAway && compSpeed < (k1Active ? 35 : isSkirmFree ? 90 : 14);
+        const slotCap = k1Active ? 55 : isSkirmFree ? 64 : aimHalted ? 54 : 36;
         const outOfSlot = slotDist2 > slotCap * slotCap;
         if (companyMovingAway || outOfSlot || (c.assaultStage === 'rush' && !aimHalted) || cc.holdFire) {
             u.fireAt = -1;
@@ -513,9 +615,10 @@ export function advance(w: SimWorld, u: Soldier) {
             u.vx = 0;
             u.vy = 0;
             wc.backTicks[uid] = 0; wc.backDist[uid] = 0; wc.turningAround[uid] = 0;
+            const aimUnit = u.freeAimId !== undefined && u.freeAimId >= 0 ? w.units[u.freeAimId] : undefined;
             const aimTarget = w.companies[u.shotTarget];
-            const aimDx = aimTarget ? aimTarget.x - u.x : c.hx;
-            const aimDy = aimTarget ? aimTarget.y - u.y : c.hy;
+            const aimDx = (aimUnit && aimUnit.hp > 0) ? aimUnit.x - u.x : (aimTarget ? aimTarget.x - u.x : c.hx);
+            const aimDy = (aimUnit && aimUnit.hp > 0) ? aimUnit.y - u.y : (aimTarget ? aimTarget.y - u.y : c.hy);
             smoothAim(u, Math.atan2(aimDy, aimDx), 0.30);
             if (u.kneelUntil > w.tick) {
                 u.pose = 'kneelAim';
@@ -557,8 +660,12 @@ export function advance(w: SimWorld, u: Soldier) {
     }
 
     const charging = cc.charging;
-    const gait = isMounted(u) && c.line !== 5 ? cc.horseGaitBase : c.assaultStage === 'rush' ? PACE.footRush : cc.isSkirm ? PACE.footRush * 1.12 : cc.batClosing ? u.speed * 1.25 : u.speed;
-    const moved = moveToward(w, u, tx, ty, gait * cc.moveMult);
+    let gait = isMounted(u) && c.line !== 5 ? cc.horseGaitBase : c.assaultStage === 'rush' ? PACE.footRush : cc.isSkirm ? PACE.footRush * 1.12 : cc.batClosing ? u.speed * 1.25 : u.speed;
+    if (isArtillery(u)) {
+        // 真实人力推炮速度：取决于当前实际存活推炮的炮手人数，0 人则火炮寸步难行！
+        gait *= w.artillery.moveSpeedFactor(u.id);
+    }
+    const moved = gait > 0.01 ? moveToward(w, u, tx, ty, gait * cc.moveMult, cc.nearWoods, cc.woodMult) : false;
     if (moved) {
         u.marchUntil = w.tick + 12;
         if (isFoot && u.kneelUntil > w.tick) u.kneelUntil = 0;
@@ -694,6 +801,7 @@ export function setFormation(w: SimWorld, c: Company, f: Formation) {
     if(c.formation==='square')c.leftSquare=w.tick;
     if(f==='square')c.formedSquareAt=w.tick;
     c.formation = f;
+    if (isMounted(c) && f === 'line') c.ranks = 2;
     c.formUntil = w.tick + formationTicks(c,f,c.status==='shaken');
     c.files = filesFor(c, c.members.length);
     // 全变阵（横队 <-> 纵队 <-> 方阵 <-> 散兵）统一采用贪心最近槽位匹配，杜绝大交叉拧成麻花
@@ -858,7 +966,8 @@ export function updateCompany(w: SimWorld, c: Company) {
             c.status = 'shaken'; c.rallied++;c.rallies++; c.order = isMounted(c) ? 'rally' : 'hold';
             let mx = 0, my = 0; for (const u of c.members) { mx += u.x; my += u.y; }
             c.x = c.homeX = mx / c.members.length; c.y = c.homeY = my / c.members.length;
-            c.hx = c.faction ? -1 : 1; c.hy = 0; if(isMounted(c)){c.chargePhase='idle';c.cavTask='none';} if(c.formation!=='square')setFormation(w,c,isMounted(c)?'diamond':'line');
+            const rallyCavForm: Formation = unitTypes[c.kind].formation.allowed.includes('line') ? 'line' : 'diamond';
+            c.hx = c.faction ? -1 : 1; c.hy = 0; if(isMounted(c)){c.chargePhase='idle';c.cavTask='none';} if(c.formation!=='square')setFormation(w,c,isMounted(c)?rallyCavForm:'line');
             if (c.peak >= 10) w.say(`${c.name}在${g.alive ? g.title + g.name + '的' : '军官的'}喝令下重整旗鼓`, c.faction, c.x, c.y, 1);
         }
         return;
@@ -1022,11 +1131,57 @@ export function updateCompany(w: SimWorld, c: Company) {
     }
     let gx = c.homeX, gy = c.homeY;
     const contact=(isMounted(c)?75:55)+(t?.formation==='square'?40:0);
-    const range = isArtillery(c) ? gunRange(w) * .8 : MUSKET * .78;
+    const effMusket = effectiveMusketRange(c);
+    const range = isArtillery(c) ? gunRange(w) * .8 : effMusket * 0.94;
     const cavStep = stepCavalryCompany(w, c, t, d);
     const inBatLine = c.battalion >= 0 && c.battalionSlot >= 0 && !w.logistics.isCommitted(c);
     const fixedGoal = intent?.movement === 'move' || intent?.movement === 'hold' || intent?.movement === 'retreat';
-    if (fixedGoal || (isArtillery(c) && !c.limbered)) {
+    const isStandaloneSkirm = (c.variant === 'voltigeur' || c.variant === 'rifles') && c.formation === 'skirmish' &&
+        (c.battalion < 0 || !w.battalions[c.battalion] || activeCompanies(w, w.battalions[c.battalion]).length === 0);
+    // 独立轻步兵/来复枪散兵自动风筝骚扰：敌步兵迫近至 0.60× 射程或敌骑兵迫近至 420px 时自动后拉至 0.80× 射程边退边打
+    let kiteGoal: { x: number; y: number } | null = null;
+    if (
+        isStandaloneSkirm &&
+        !c.engaged &&
+        c.order !== 'assault' &&
+        c.order !== 'charge' &&
+        intent?.movement !== 'charge' &&
+        intent?.movement !== 'retreat' &&
+        intent?.fireMode !== 'holdFire' &&
+        !(intent?.movement === 'move' && Math.hypot(c.homeX - c.x, c.homeY - c.y) > 45)
+    ) {
+        const infKiteDist = effMusket * 0.60;
+        const cavKiteDist = 420;
+        let threat: Company | null = null, threatD = Infinity;
+        for (const o of w.companies) {
+            if (o.faction === c.faction || o.alive <= 0 || o.status === 'gone' || o.status === 'rout' || o.line === 5) continue;
+            if (!w.sight.canSee(w, c, o)) continue;
+            const od = dist(c, o);
+            if (isMounted(o)) {
+                if (od <= cavKiteDist && od < threatD) { threatD = od; threat = o; }
+            } else if (isLineTroop(o) || isGuard(o)) {
+                const liveThreat = o.order === 'advance' || o.order === 'assault' || o.order === 'charge' ||
+                    (o.vx * o.vx + o.vy * o.vy > 100) || c.underFire > w.tick ||
+                    (o.ammo > 0 && od <= effectiveMusketRange(o));
+                if (liveThreat && od <= infKiteDist && od < threatD) { threatD = od; threat = o; }
+            }
+        }
+        if (threat) {
+            const awayX = c.x - threat.x, awayY = c.y - threat.y;
+            const awayLen = Math.max(1, Math.hypot(awayX, awayY));
+            const desiredDist = isMounted(threat) ? Math.max(540, effMusket * 0.80) : effMusket * 0.80;
+            kiteGoal = {
+                x: Math.max(140, Math.min(WIDTH - 140, threat.x + (awayX / awayLen) * desiredDist)),
+                y: Math.max(140, Math.min(HEIGHT - 140, threat.y + (awayY / awayLen) * desiredDist)),
+            };
+        }
+    }
+    if (c.order !== 'advance' || !approachTarget) haltedToFire.delete(c);
+    if (kiteGoal) {
+        haltedToFire.delete(c);
+        gx = kiteGoal.x; gy = kiteGoal.y;
+        c.homeX = gx; c.homeY = gy;
+    } else if (fixedGoal || (isArtillery(c) && !c.limbered)) {
         gx = fixedGoal ? c.homeX : c.x; gy = fixedGoal ? c.homeY : c.y;
     } else if (reflex.evadeGoal) {
         gx = reflex.evadeGoal.x; gy = reflex.evadeGoal.y;
@@ -1035,9 +1190,25 @@ export function updateCompany(w: SimWorld, c: Company) {
     } else if (inBatLine && c.order !== 'assault' && c.order !== 'rally') {
         gx = c.homeX; gy = c.homeY;
     } else if (approachTarget && c.order === 'advance') {
-        if (approachDist > range) { const k = (approachDist - range) / approachDist; gx = c.x + (approachTarget.x - c.x) * k; gy = c.y + (approachTarget.y - c.y) * k; }
-        else { gx = c.x; gy = c.y; }
-
+        if (isArtillery(c)) {
+            if (approachDist > range) { const k = (approachDist - range) / approachDist; gx = c.x + (approachTarget.x - c.x) * k; gy = c.y + (approachTarget.y - c.y) * k; }
+            else { gx = c.x; gy = c.y; }
+        } else {
+            // 步兵推进/进攻停步迟滞：边缘距离 <= 0.94× 射程立刻急刹开火，直到目标超过 1.06× 射程才恢复前出
+            const edgeD = edgeDistanceToTarget(c, approachTarget);
+            const stopThresh = haltedToFire.has(c) ? effMusket * 1.06 : effMusket * 0.94;
+            if (edgeD <= stopThresh) {
+                haltedToFire.add(c);
+                gx = c.x; gy = c.y;
+                c.homeX = c.x; c.homeY = c.y;
+            } else {
+                haltedToFire.delete(c);
+                const moveDist = Math.max(0, edgeD - effMusket * 0.88);
+                const k = moveDist / Math.max(1, approachDist);
+                gx = c.x + (approachTarget.x - c.x) * k;
+                gy = c.y + (approachTarget.y - c.y) * k;
+            }
+        }
     } else if (t && c.order === 'assault') {
         if (c.assaultStage === 'approach' && d <= 135) {
             gx = c.x; gy = c.y;
@@ -1091,12 +1262,19 @@ export function updateCompany(w: SimWorld, c: Company) {
     lag = Math.sqrt((mx - c.x - sx / c.members.length) ** 2 + (my - c.y - sy / c.members.length) ** 2);
     const batClosingSp = inBatLine && !!w.battalions[c.battalion]?.closing;
     const isSkirm = c.formation === 'skirmish' && c.battalion >= 0;
-    let speed = cavStep && !reflex.evadeGoal ? cavStep.speed : reflex.evadeGoal ? PACE.horseTrot * cavalrySpeedMult(c) : c.assaultStage === 'rush' ? PACE.footRush : isSkirm ? PACE.footRush * 1.12 : batClosingSp ? c.speed * 1.25 : c.yieldState?.active ? c.speed * 1.25 : c.speed;
+    const isLightSkirm = (c.variant === 'voltigeur' || c.variant === 'rifles') && c.formation === 'skirmish';
+    let speed = cavStep && !reflex.evadeGoal ? cavStep.speed : reflex.evadeGoal ? PACE.horseTrot * cavalrySpeedMult(c) : c.assaultStage === 'rush' ? PACE.footRush : isSkirm ? Math.max(c.speed * 1.15, PACE.footRush * 1.12) : isLightSkirm ? c.speed * 1.15 : batClosingSp ? c.speed * 1.25 : c.yieldState?.active ? c.speed * 1.25 : c.speed;
     if(intent?.run && fixedGoal)speed*=1.35;
     if(c.formation==='square')speed*=.55;
-    speed*=movementAt(c.x,c.y)*(1-PACE.maxFatiguePenalty*c.fatigue);
+    const moveMultTerrain = (c.variant === 'voltigeur' || c.variant === 'rifles') && wooded ? Math.max(0.95, movementAt(c.x, c.y)) : movementAt(c.x, c.y);
+    speed*=moveMultTerrain*(1-PACE.maxFatiguePenalty*c.fatigue);
     const turnSpeed = speed;
     if(c.limbered && w.tick<c.deployUntil)speed=0;
+    if (isArtillery(c)) {
+        let crewMultSum = 0, liveGuns = 0;
+        for (const g of c.members) if (g.hp > 0) { crewMultSum += w.artillery.moveSpeedFactor(g.id); liveGuns++; }
+        speed *= liveGuns > 0 ? crewMultSum / liveGuns : 0;
+    }
     if (c.formUntil > w.tick && c.formation !== 'column' && !cavStep) speed *= .3;
     const gd = Math.hypot(gx - c.x, gy - c.y);
     const maxLagAllowed = (isSkirm || (player && fixedGoal)) ? 260 : 95;
@@ -1108,7 +1286,7 @@ export function updateCompany(w: SimWorld, c: Company) {
     // 朝向：营内连统一遵循营朝向；玩家显式拖拽朝向优先；骑兵朝移动方向或目标方向；其他连转向目标。
     const face = c.faction ? -1 : 1;
     let ax = t ? t.x - c.x : face, ay = t ? t.y - c.y : 0;
-    let turnRate = 0.1;
+    let turnRate = (intent?.movement === 'attack' && !inBatLine) ? 0.24 : 0.1;
     if (reflex.overrideFacing !== undefined && !(player && fixedGoal) && (!inBatLine || c.order === 'assault' || c.order === 'rally')) {
         ax = Math.cos(reflex.overrideFacing); ay = Math.sin(reflex.overrideFacing);
         if (reflex.emergencyOverride) turnRate = 0.28;
@@ -1128,6 +1306,15 @@ export function updateCompany(w: SimWorld, c: Company) {
     const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
     const cur = Math.atan2(c.hy, c.hx), want = Math.atan2(ay, ax);
     let delta = want - cur; while (delta > Math.PI) delta -= 2 * Math.PI; while (delta < -Math.PI) delta += 2 * Math.PI;
+    // 独立步兵连接到进攻命令而目标在正后方时原地向后转（About-Face），不绕大圈
+    if (!inBatLine && !isMounted(c) && !isArtillery(c) && intent?.movement === 'attack' && Math.abs(delta) > 2.0) {
+        c.hx = -c.hx; c.hy = -c.hy;
+        reassignNearestSlots(c);
+        const newCur = Math.atan2(c.hy, c.hx);
+        delta = want - newCur; while (delta > Math.PI) delta -= 2 * Math.PI; while (delta < -Math.PI) delta += 2 * Math.PI;
+        const turn = newCur + Math.max(-turnRate, Math.min(turnRate, delta));
+        c.hx = Math.cos(turn); c.hy = Math.sin(turn);
+    } else {
     // 90° 真车轮转（Wheel）纪律：大横队按外翼线速度约束角速度，内翼小步踏转、外翼大步画弧，杜绝 J 形长尾巴
     if (!isMounted(c) && !isArtillery(c) && c.formation !== 'square' && c.formation !== 'column') {
         const halfW = companyHalfWidth(c);
@@ -1140,6 +1327,7 @@ export function updateCompany(w: SimWorld, c: Company) {
     const stationaryDeadzone = firingStationary ? 0.38 : (c.vx === 0 && c.vy === 0 && gd <= 4 && !reflex.overrideFacing && intent?.facing === undefined) ? 0.05 : 0;
     const turn = Math.abs(delta) < stationaryDeadzone ? cur : cur + Math.max(-turnRate, Math.min(turnRate, delta));
     c.hx = Math.cos(turn); c.hy = Math.sin(turn);
+    }
     if(c.order!=='charge' && c.order!=='assault')c.chargeOpponent=-1;
     if (!t && !isArtillery(c)) return;
     // ---- 接敌 ----
@@ -1188,12 +1376,14 @@ export function updateCompany(w: SimWorld, c: Company) {
             const pool = directedPlayer && t ? [t] : (aiForcedTarget && !hasCloseCanisterThreat ? [aiForcedTarget] : (activeEnemies.length ? activeEnemies : visibleEnemies));
             for (const gun of c.members) {
                 if (gun.hp <= 0 || gun.crew <= 0 || gun.captured || gun.moving || gun.ammo <= 0) continue;
-                // 完成正在进行的撬炮尾/挂车转向
+                // 完成正在进行的撬炮尾/挂车转向（ArtillerySystem 已在期间平滑旋转 gun.aim 与反向滚轮）
                 if (gun.reaimKind !== 'none') {
                     if (w.tick < gun.reaimUntil) continue;
                     gun.aim = gun.reaimTargetAim;
                     gun.reaimKind = 'none';
                 }
+                const pieceState = w.artillery.getPiece(gun.id);
+                if (pieceState && pieceState.recoilDist > 1.2) continue;
                 if (gun.cooldown > 0) continue;
                 const inRange = pool.filter(o => dist(gun, o) < gRange);
                 if (!inRange.length) continue;
@@ -1232,14 +1422,14 @@ export function updateCompany(w: SimWorld, c: Company) {
                     gun.shotsOnTarget = 0; gun.rangeError = 0; gun.aimTarget = -1;
                     gun.reaimTargetAim = wantAim;
                     if (absDiff <= MAX_TRAVERSE) {
-                        // G3：撬动炮尾重新瞄准，耗时 60～90 tick
-                        gun.reaimKind = 'traverse';
-                        gun.reaimUntil = w.tick + w.rng.int(60, 90);
+                        // G3：撬动炮尾平滑转向，耗时 60～90 tick（由独立炮手撬尾推轮平滑完成）
+                        const dur = w.rng.int(60, 90);
+                        w.artillery.beginReaim(w, gun, wantAim, 'traverse', dur);
                         w.artilleryStats.reaims++;
                     } else {
                         // G4：偏出 ±30°，挂车转向再展开，耗时 >= 150 tick
-                        gun.reaimKind = 'limber';
-                        gun.reaimUntil = w.tick + (c.variant === 'horse_battery' ? 150 : w.rng.int(155, 185));
+                        const dur = c.variant === 'horse_battery' ? 150 : w.rng.int(155, 185);
+                        w.artillery.beginReaim(w, gun, wantAim, 'limber', dur);
                         w.artilleryStats.limberTurns++;
                     }
                 }
@@ -1248,13 +1438,18 @@ export function updateCompany(w: SimWorld, c: Company) {
     } else if (c.formation === 'skirmish' && (player || c.battalion < 0 || !w.battalions[c.battalion] || activeCompanies(w, w.battalions[c.battalion]).length === 0) && w.tick >= c.reloadAt) {
         skirmishFire(w, c);
     } else if (t && !reflex.holdForCloseVolley && !isMounted(c) && c.formation !== 'skirmish') {
-        const bat = inBatLine && c.battalion >= 0 ? w.battalions[c.battalion] : undefined;
-        const batNormalReloading = !!(bat && bat.lastFiredTick !== undefined && w.tick - bat.lastFiredTick < BASE_RELOAD_CYCLE + 60);
-        const effectiveSelfDefense = reflex.selfDefenseFire && !batNormalReloading;
-        if ((!inBatLine || c.formation === 'square' || Math.abs(c.refuseAngle) > 0.1 || c.reflexPending?.kind === 'k1_active' || effectiveSelfDefense) && (c.assaultStage !== 'rush' || (Math.hypot(c.vx, c.vy) < 12 && (c.reflexPending?.kind === 'k1_active' || effectiveSelfDefense))) && c.assaultStage!=='melee' && !c.engaged && d < MUSKET && w.tick >= c.reloadAt && c.order !== 'charge') {
-            // K1 侧后转向中的独立连/端连：待朝向基本转正（夹角 <= 63°）再开火
-            const fireDot = reflex.overrideFacing !== undefined ? ((t.x - c.x) * c.hx + (t.y - c.y) * c.hy) / Math.max(1, d) : 1;
-            if (fireDot >= 0.45) volley(w, c, t);
+        // 自由开火模式交由 stepSoldierAI 按个体射界独立调度；仅纪律齐射/排射/列射模式由连级 volley 统一发令
+        if (effectiveFireMode(c) !== 'free') {
+            const bat = inBatLine && c.battalion >= 0 ? w.battalions[c.battalion] : undefined;
+            const batNormalReloading = !!(bat && bat.lastFiredTick !== undefined && w.tick - bat.lastFiredTick < BASE_RELOAD_CYCLE + 60);
+            const effectiveSelfDefense = reflex.selfDefenseFire && !batNormalReloading;
+            const edgeD = edgeDistanceToTarget(c, t);
+            if ((!inBatLine || c.formation === 'square' || Math.abs(c.refuseAngle) > 0.1 || c.reflexPending?.kind === 'k1_active' || effectiveSelfDefense) && (c.assaultStage !== 'rush' || (Math.hypot(c.vx, c.vy) < 12 && (c.reflexPending?.kind === 'k1_active' || effectiveSelfDefense))) && c.assaultStage!=='melee' && !c.engaged && edgeD <= effMusket && w.tick >= c.reloadAt && c.order !== 'charge') {
+                // 面敌校验：方阵四面可射，横队/纵队需大致面敌（dot >= 0.55，K1 侧后反击放宽至 0.45）
+                const fireDot = c.formation === 'square' ? 1 : ((t.x - c.x) * c.hx + (t.y - c.y) * c.hy) / Math.max(1, d);
+                const minDot = reflex.overrideFacing !== undefined ? 0.45 : 0.55;
+                if (fireDot >= minDot) volley(w, c, t);
+            }
         }
     }
 }

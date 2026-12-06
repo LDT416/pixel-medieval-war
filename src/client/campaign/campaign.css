@@ -3417,3 +3417,911 @@
     display: none;
   }
 }
+
+/* ==========================================================================
+   HOI4 × Mount&Blade 极简实时大战略地图界面（2026 重做版）
+   干净通透 · 精美将领大头像 · 实时动态战线 · 一眼看懂
+   ========================================================================== */
+
+/* 3D 实时模式下把 2D 切换小钮移至顶栏下方右侧，彻底避免压住顶栏按钮 */
+.campaign-screen.mode-3d:not(.menu-overlay-active) .campaign-map-switch {
+  top: 62px;
+  right: 16px;
+  padding: 4px 9px;
+  font-size: 11px;
+  opacity: 0.86;
+}
+.campaign-screen.mode-3d:not(.menu-overlay-active) .campaign-map-switch:hover {
+  opacity: 1;
+}
+
+/* ── 1. 顶部唯一清爽通栏（战线态势条 + 时钟流速 + 快捷操作） ── */
+.hoi-topbar {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  right: 14px;
+  z-index: 20;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 44px;
+  padding: 0 14px;
+  background: rgba(26, 21, 17, 0.92);
+  border: 1px solid #9D814D;
+  box-shadow:
+    0 6px 20px rgba(14, 10, 7, 0.52),
+    inset 0 1px 0 rgba(236, 206, 134, 0.22);
+  color: #EAE0CA;
+  backdrop-filter: blur(6px);
+}
+.hoi-topbar[hidden] {
+  display: none;
+}
+
+.hoi-top-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.hoi-theater-badge {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #E8CA80;
+  white-space: nowrap;
+}
+
+.hoi-front-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(182, 149, 87, 0.35);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hoi-front-meter .fr { color: #82B5EC; }
+.hoi-front-meter .co { color: #E58178; }
+
+.hoi-front-track {
+  position: relative;
+  width: 112px;
+  height: 9px;
+  background: linear-gradient(90deg, #982E28 0%, #B83D35 100%);
+  border: 1px solid #B69557;
+  overflow: hidden;
+}
+.hoi-front-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #215188 0%, #3E7BC4 100%);
+  border-right: 2px solid #F2DC9B;
+  transition: width 0.4s ease;
+}
+
+.hoi-top-center {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hoi-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  color: #EFE5CE;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hoi-clock .lt-clock-short { display: none; }
+
+.hoi-topbar .lt-speed-group {
+  border-color: rgba(182, 149, 87, 0.55);
+  background: rgba(18, 14, 11, 0.6);
+}
+.hoi-topbar .lt-speed-btn {
+  color: #DDD0B4;
+  min-width: 28px;
+  height: 24px;
+}
+.hoi-topbar .lt-speed-btn + .lt-speed-btn {
+  border-left-color: rgba(182, 149, 87, 0.32);
+}
+.hoi-topbar .lt-speed-btn:hover {
+  background: rgba(182, 149, 87, 0.24);
+  color: #F6ECD6;
+}
+.hoi-topbar .lt-speed-btn.active {
+  background: #C49D52;
+  color: #1A1410;
+}
+
+.hoi-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hoi-top-btn {
+  height: 28px;
+  padding: 0 10px;
+  background: rgba(235, 224, 198, 0.1);
+  border: 1px solid rgba(182, 149, 87, 0.52);
+  color: #EADEC4;
+  font-family: var(--font-display);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.hoi-top-btn:hover {
+  background: rgba(196, 157, 82, 0.28);
+  border-color: #E2C074;
+  color: #F7EEDB;
+}
+.hoi-top-btn.primary {
+  background: #6D1D19;
+  border-color: #C29F59;
+  color: #F4EAD3;
+}
+.hoi-top-btn.primary:hover {
+  background: #872620;
+}
+
+/* ── 2. 轻量顶部军令提示条（仅在触发事件时浮现 2.5s） ── */
+.hoi-toast {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 19;
+  pointer-events: none;
+  padding: 6px 14px;
+  background: rgba(26, 21, 17, 0.92);
+  border: 1px solid #D4B064;
+  color: #F3E8CE;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  box-shadow: 0 6px 18px rgba(12, 9, 7, 0.45);
+  white-space: nowrap;
+  max-width: calc(100vw - 36px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hoi-toast[hidden] { display: none; }
+
+/* ── 3. 左侧「点谁看谁」部队/城镇精美头像详情卡 ── */
+.hoi-inspector {
+  position: absolute;
+  left: 14px;
+  top: 68px;
+  z-index: 18;
+  pointer-events: auto;
+  width: 280px;
+  max-width: calc(100vw - 28px);
+}
+.hoi-inspector[hidden] { display: none; }
+
+.hoi-insp-card {
+  background: rgba(27, 22, 18, 0.94);
+  border: 1.5px solid #9F834F;
+  border-top: 4px solid #356DB0;
+  box-shadow:
+    0 12px 32px rgba(10, 8, 6, 0.62),
+    inset 0 0 0 1px rgba(235, 214, 166, 0.14);
+  color: #EBE1CB;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  backdrop-filter: blur(6px);
+}
+.hoi-insp-card.faction-coalition,
+.hoi-insp-card.owner-coalition {
+  border-top-color: #B43730;
+}
+.hoi-insp-card.sub-prussia {
+  border-top-color: #6B7787;
+}
+
+.hoi-insp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  position: relative;
+}
+
+.hoi-insp-portrait {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border: 1.5px solid #C8A55C;
+  background: #161310;
+  overflow: hidden;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.hoi-insp-portrait.town-thumb {
+  width: 72px;
+  height: 58px;
+}
+.hoi-insp-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+
+.hoi-insp-title {
+  flex: 1;
+  min-width: 0;
+  padding-right: 18px;
+}
+.hoi-insp-faction {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: #C7A866;
+  margin-bottom: 2px;
+}
+.hoi-insp-card.faction-coalition .hoi-insp-faction,
+.hoi-insp-card.owner-coalition .hoi-insp-faction {
+  color: #E28279;
+}
+.hoi-insp-title h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  line-height: 1.25;
+  color: #F4EAD4;
+}
+.hoi-insp-title p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: #B8AB93;
+  line-height: 1.3;
+}
+
+.hoi-insp-close {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(182, 149, 87, 0.45);
+  background: rgba(255, 245, 224, 0.06);
+  color: #D2C3A5;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.hoi-insp-close:hover {
+  background: rgba(180, 56, 48, 0.45);
+  color: #F6ECD8;
+}
+
+.hoi-insp-status {
+  padding: 6px 9px;
+  background: rgba(235, 224, 198, 0.08);
+  border-left: 3px solid #3C7AC4;
+  font-size: 12px;
+  color: #E8DEC8;
+  line-height: 1.35;
+}
+.hoi-insp-status.state-fighting {
+  border-left-color: #DC543D;
+  background: rgba(186, 54, 42, 0.22);
+  color: #F8DFC8;
+}
+.hoi-insp-status.state-retreating {
+  border-left-color: #C49B4B;
+}
+
+.hoi-insp-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hoi-stat-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #C4B79E;
+  font-variant-numeric: tabular-nums;
+}
+.hoi-stat-row strong {
+  color: #F2E8D2;
+  font-weight: 600;
+}
+.hoi-bar-track {
+  height: 6px;
+  background: rgba(255, 248, 234, 0.12);
+  border: 1px solid rgba(182, 149, 87, 0.3);
+  overflow: hidden;
+  margin-bottom: 3px;
+}
+.hoi-bar-track .fill-men {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #2B62A2 0%, #5294DF 100%);
+}
+.hoi-insp-card.faction-coalition .hoi-bar-track .fill-men {
+  background: linear-gradient(90deg, #982D26 0%, #D94F45 100%);
+}
+.hoi-bar-track .fill-morale {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #A9823C 0%, #E8C56E 100%);
+}
+
+.hoi-unit-mix {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.hoi-unit-mix > div {
+  padding: 5px 4px;
+  text-align: center;
+  background: rgba(235, 224, 198, 0.06);
+  border: 1px solid rgba(182, 149, 87, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hoi-unit-mix span {
+  font-size: 10px;
+  color: #B4A58B;
+}
+.hoi-unit-mix b {
+  font-size: 12.5px;
+  color: #EFE5CE;
+  font-variant-numeric: tabular-nums;
+}
+
+.hoi-order-tip {
+  padding: 6px 8px;
+  background: rgba(200, 162, 82, 0.16);
+  border: 1px dashed rgba(226, 192, 114, 0.65);
+  color: #F3DEA4;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.hoi-insp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hoi-btn-battle,
+.hoi-btn-attack,
+.hoi-btn-march {
+  flex: 1 1 100%;
+  padding: 8px 10px;
+  border: 1px solid #DFB968;
+  color: #F8EFE0;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.hoi-btn-battle {
+  background: linear-gradient(180deg, #982820 0%, #6D1B16 100%);
+  box-shadow: 0 4px 12px rgba(152, 40, 32, 0.45);
+}
+.hoi-btn-battle:hover { background: #AE3027; }
+.hoi-btn-attack {
+  background: linear-gradient(180deg, #8B2922 0%, #651C17 100%);
+}
+.hoi-btn-attack:hover { background: #A5322A; }
+.hoi-btn-march {
+  background: linear-gradient(180deg, #27588E 0%, #1C4069 100%);
+}
+.hoi-btn-march:hover { background: #316BA8; }
+
+.hoi-btn-sec {
+  flex: 1 1 0;
+  padding: 6px 8px;
+  background: rgba(235, 224, 198, 0.1);
+  border: 1px solid rgba(182, 149, 87, 0.45);
+  color: #E8DEC7;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hoi-btn-sec:hover {
+  background: rgba(196, 157, 82, 0.25);
+  border-color: #E2C074;
+}
+.hoi-btn-sec.is-on {
+  border-color: #6DA2DF;
+  background: rgba(46, 98, 160, 0.28);
+  color: #CFE4FB;
+}
+
+.hoi-section-label {
+  display: block;
+  font-size: 10.5px;
+  color: #B4A58B;
+  margin-bottom: 5px;
+}
+.hoi-mini-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.hoi-mini-unit {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  background: rgba(235, 224, 198, 0.08);
+  border: 1px solid rgba(182, 149, 87, 0.35);
+  border-left: 3px solid #3C7AC4;
+  color: #EFE5CE;
+  text-align: left;
+  cursor: pointer;
+}
+.hoi-mini-unit.faction-coalition { border-left-color: #C44038; }
+.hoi-mini-unit:hover { background: rgba(196, 157, 82, 0.22); }
+.hoi-mini-unit img {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  object-position: top center;
+  border: 1px solid #B69557;
+}
+.hoi-mini-unit span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.hoi-mini-unit b { font-size: 12px; }
+.hoi-mini-unit small { font-size: 10.5px; color: #B8AB93; }
+.hoi-mini-empty {
+  font-size: 11.5px;
+  color: #B0A289;
+  padding: 6px 8px;
+  background: rgba(235, 224, 198, 0.05);
+  border: 1px dashed rgba(182, 149, 87, 0.25);
+}
+
+/* ── 4. 底部居中 HOI4 我方将领头像栏 ── */
+.hoi-bottom-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 20;
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+}
+.hoi-bottom-dock[hidden] { display: none; }
+
+.hoi-army-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.hoi-general-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px 6px 6px;
+  min-width: 176px;
+  background: rgba(26, 21, 17, 0.92);
+  border: 1.5px solid #7C6743;
+  border-top: 3px solid #356DB0;
+  box-shadow: 0 6px 18px rgba(10, 7, 5, 0.56);
+  color: #EFE4CE;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  backdrop-filter: blur(6px);
+}
+.hoi-general-card:hover {
+  transform: translateY(-2px);
+  border-color: #C9A65E;
+}
+.hoi-general-card.is-selected {
+  transform: translateY(-5px);
+  border-color: #F0CE76;
+  border-top-color: #F0CE76;
+  background: rgba(34, 28, 22, 0.97);
+  box-shadow:
+    0 10px 24px rgba(10, 7, 5, 0.68),
+    0 0 0 2px rgba(240, 206, 118, 0.36);
+}
+.hoi-general-card.state-fighting {
+  border-top-color: #E05442;
+}
+
+.hoi-gen-portrait {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border: 1px solid #C29F59;
+  background: #14110E;
+  overflow: hidden;
+}
+.hoi-gen-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+.dock-badge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  text-align: center;
+  font-size: 9px;
+  line-height: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.dock-badge.main { background: rgba(196, 148, 48, 0.92); color: #1A140F; }
+.dock-badge.ai { background: rgba(38, 86, 146, 0.9); color: #EBF4FF; }
+.dock-badge.manual { background: rgba(132, 42, 34, 0.9); color: #FBEAE6; }
+
+.hoi-gen-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.hoi-gen-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: #F5ECD8;
+  white-space: nowrap;
+}
+.hoi-gen-men {
+  font-size: 11px;
+  color: #C9BA9E;
+  font-variant-numeric: tabular-nums;
+}
+.hoi-gen-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 248, 232, 0.14);
+  overflow: hidden;
+}
+.hoi-gen-bar i {
+  display: block;
+  height: 100%;
+  background: #4E8ED6;
+}
+.hoi-gen-loc {
+  font-size: 10.5px;
+  color: #DFC37E;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hoi-telegraph-chip {
+  height: 42px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(26, 21, 17, 0.9);
+  border: 1.5px solid #8A7146;
+  color: #EAE0C8;
+  font-family: var(--font-display);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(10, 7, 5, 0.48);
+  white-space: nowrap;
+}
+.hoi-telegraph-chip:hover,
+.hoi-telegraph-chip.active {
+  border-color: #E8C572;
+  background: rgba(42, 33, 25, 0.96);
+}
+.hoi-telegraph-chip b {
+  padding: 0 5px;
+  background: #A9342C;
+  color: #F8EEDD;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 可折叠电报抽屉（紧贴底部按钮上方弹出） */
+.hoi-telegraph-drawer {
+  position: absolute;
+  right: 16px;
+  bottom: 76px;
+  z-index: 19;
+  pointer-events: auto;
+  width: 310px;
+  max-width: calc(100vw - 32px);
+  background: rgba(239, 228, 204, 0.96);
+  border: 1.5px solid var(--ink);
+  box-shadow: 0 10px 26px rgba(18, 12, 8, 0.52);
+  color: var(--ink);
+}
+.hoi-telegraph-drawer[hidden] { display: none; }
+
+/* ── 5. 地图极简城镇药丸（零蜘蛛网引线、严格重置旧 campaign-node 尺寸、永不被军队牌遮挡） ── */
+.mode-3d .campaign-overlay-layer {
+  z-index: 5;
+}
+.mode-3d .campaign-node.hoi-town-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 6px !important;
+  background: rgba(24, 19, 15, 0.88) !important;
+  border: 1px solid rgba(196, 165, 102, 0.72) !important;
+  border-radius: 2px;
+  color: #F1E7D2 !important;
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(10, 7, 5, 0.48);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.mode-3d .campaign-node.hoi-town-pill::before,
+.mode-3d .campaign-node.hoi-town-pill::after {
+  display: none !important;
+}
+.mode-3d .campaign-node.hoi-town-pill[data-owner="france"] {
+  border-color: rgba(114, 168, 228, 0.88) !important;
+}
+.mode-3d .campaign-node.hoi-town-pill[data-owner="coalition"] {
+  border-color: rgba(216, 102, 92, 0.88) !important;
+}
+.mode-3d .campaign-node.hoi-town-pill:hover,
+.mode-3d .campaign-node.hoi-town-pill.is-inspected {
+  z-index: 12;
+  background: rgba(42, 33, 24, 0.98) !important;
+  border-color: #F4D582 !important;
+}
+.hoi-town-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #D2473E;
+  box-shadow: 0 0 0 1px rgba(255, 244, 220, 0.45);
+}
+.mode-3d .hoi-town-pill[data-owner="france"] .hoi-town-dot {
+  background: #4B92DF;
+}
+
+/* ── 6. 地图悬停快捷行军提示小胶囊 ── */
+.hoi-hover-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 16;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  background: rgba(24, 19, 15, 0.94);
+  border: 1px solid #DFBC6E;
+  box-shadow: 0 6px 18px rgba(10, 7, 5, 0.56);
+  color: #F2E8D2;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.hoi-hover-pill[hidden] { display: none; }
+.hoi-hover-pill .hp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #D2473E;
+}
+.hoi-hover-pill .hp-dot.owner-france { background: #4B92DF; }
+.hoi-hover-pill .hp-act {
+  color: #EED082;
+  padding-left: 6px;
+  border-left: 1px solid rgba(182, 149, 87, 0.35);
+}
+.hoi-hover-pill .hp-act.is-attack {
+  color: #F49676;
+}
+
+/* ── 7. 地图上的紧凑头像兵牌（HOI4 Counter + 将领小头像） ── */
+.live-army-tag {
+  gap: 6px;
+  padding: 3px 7px 3px 3px;
+  background: rgba(24, 20, 16, 0.92);
+  border: 1.5px solid #8E7448;
+  border-left: 4px solid #3C7AC4;
+  color: #F2E8D3;
+  box-shadow: 0 4px 14px rgba(10, 7, 5, 0.58);
+}
+.live-army-tag.faction-france { border-left-color: #3D82D2; }
+.live-army-tag.faction-coalition { border-left-color: #C94238; }
+.live-army-tag.sub-prussia { border-left-color: #7D899A; }
+.live-army-tag.is-player {
+  background: rgba(28, 24, 18, 0.95);
+  border-color: #C8A252;
+  border-left-color: #4890E2;
+}
+.live-army-tag.is-selected {
+  border-color: #F4D47A !important;
+  box-shadow: 0 0 0 2px rgba(244, 212, 122, 0.48), 0 6px 18px rgba(10, 7, 5, 0.65);
+  z-index: 8;
+}
+.live-army-tag:hover {
+  background: rgba(40, 32, 24, 0.97);
+  border-color: #ECC972;
+}
+
+.hoi-tag-avatar {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: 1px solid rgba(214, 182, 114, 0.72);
+  background: #14110E;
+  overflow: hidden;
+}
+.hoi-tag-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+.hoi-star-pin {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-style: normal;
+  font-size: 8px;
+  line-height: 9px;
+  padding: 0 2px;
+  background: #D8AD4E;
+  color: #1A130D;
+}
+
+.hoi-tag-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 62px;
+}
+.hoi-tag-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  line-height: 1.05;
+}
+.hoi-tag-top b {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  color: #F5EBD6;
+}
+.hoi-tag-top em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #E2C57E;
+  font-variant-numeric: tabular-nums;
+}
+.hoi-tag-bar {
+  display: block;
+  width: 100%;
+  height: 3.5px;
+  background: rgba(255, 248, 232, 0.16);
+  overflow: hidden;
+}
+.hoi-tag-bar i {
+  display: block;
+  height: 100%;
+  background: #4C90DF;
+}
+.live-army-tag.faction-coalition .hoi-tag-bar i { background: #D54B40; }
+.live-army-tag.sub-prussia .hoi-tag-bar i { background: #8B97A8; }
+
+.hoi-tag-sub {
+  font-size: 9.5px;
+  line-height: 1.05;
+  color: #C9BA9C;
+}
+.hoi-tag-sub.state-marching { color: #8AC0F7; }
+.hoi-tag-sub.state-retreating { color: #E2B86A; }
+
+/* 介入令弹窗里的部队头像对齐 */
+.lt-modal-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lt-mu-avatar {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  object-fit: cover;
+  object-position: top center;
+  border: 1px solid #9B804E;
+}
+.lt-mu-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── 8. 移动端 / 窄屏干净适配 ── */
+@media (max-width: 900px) {
+  .hoi-topbar {
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    height: 40px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .hoi-theater-badge { display: none; }
+  .hoi-front-meter { padding-left: 0; border-left: 0; font-size: 11px; gap: 5px; }
+  .hoi-front-track { width: 52px; }
+  .hoi-clock .lt-clock-full { display: none; }
+  .hoi-clock .lt-clock-short { display: inline; font-size: 11.5px; }
+  .hoi-top-btn { padding: 0 7px; font-size: 11px; height: 26px; }
+  #cm-focus-ch1, #cm-view-eu { display: none; }
+
+  .hoi-inspector {
+    left: 8px;
+    top: 52px;
+    width: 244px;
+  }
+  .hoi-insp-card { padding: 9px; gap: 7px; }
+  .hoi-insp-portrait { width: 48px; height: 48px; }
+
+  .hoi-bottom-dock {
+    bottom: 8px;
+    gap: 6px;
+  }
+  .hoi-general-card {
+    min-width: 112px;
+    padding: 4px 6px 4px 4px;
+    gap: 6px;
+  }
+  .hoi-gen-portrait { width: 36px; height: 36px; }
+  .hoi-gen-name { font-size: 11px; }
+  .hoi-gen-loc { display: none; }
+  .hoi-telegraph-chip { height: 36px; padding: 0 8px; font-size: 11px; }
+}
+

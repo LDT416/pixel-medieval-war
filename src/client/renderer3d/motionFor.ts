@@ -78,10 +78,11 @@ function getTrack(u: Soldier, tick: number, initial: Motion): MotionTrack {
 
 /** 计算当前 tick 下士兵语义上应当处于的原始动作（尚未经过图集回退）。 */
 export function desiredMotion(u: Soldier, c: Company, tick: number): Motion {
+    // 滞空抛物线最高优先级（同时覆盖存活被撞飞士兵与刚被炮弹炸飞的滞空阵亡士兵）
+    if ((u.air ?? 0) > 0.02 || (u.airVz ?? 0) > 0.01) return 'knocked';
     if (u.hp <= 0) return deathVariantFor(u.id);
-    if ((u.air ?? 0) > 0.04) return 'knocked';
     if (u.downUntil !== undefined && u.downUntil > tick) {
-        return u.downUntil - tick <= 8 ? 'getup' : 'down';
+        return u.downUntil - tick <= 12 ? 'getup' : 'down';
     }
     if (c.status === 'rout') return 'flee';
 
@@ -170,8 +171,19 @@ export function motionFor(
         }
 
         const isFoot = u.kind === 'line_infantry' || u.kind === 'guard_grenadier';
-        if (u.hp <= 0 || raw === 'flee' || raw === 'fire' || raw === 'kneelFire' || raw === 'thrust' || raw === 'parry' || raw === 'recoil' || raw === 'knocked') {
-            // 高优先级战斗/死亡动作立即响应，不延迟
+        if (
+            u.hp <= 0 ||
+            raw === 'flee' ||
+            raw === 'fire' ||
+            raw === 'kneelFire' ||
+            raw === 'thrust' ||
+            raw === 'parry' ||
+            raw === 'recoil' ||
+            raw === 'knocked' ||
+            raw === 'down' ||
+            raw === 'getup'
+        ) {
+            // 高优先级战斗/撞飞/倒地/起身/死亡动作立即响应，不延迟
             tr.bridge = null;
         } else if (loadPostureShift || ((prev === 'fire' || prev === 'kneelFire') && (raw === 'load' || raw === 'kneelLoad'))) {
             // 开火后坐 -> 放枪倒药装弹，或装弹中途起身/跪姿切换：无缝续播不插硬桥
@@ -259,7 +271,20 @@ export function motionFor(
     } else if (motion === 'kneel') {
         const age = Math.max(0, tick - tr.enteredAt);
         fr = Math.min(count - 1, Math.floor(age / 2));
-    } else if (motion === 'recoil' || motion === 'parry' || motion === 'command' || motion === 'knocked' || motion === 'getup' || motion === 'rear') {
+    } else if (motion === 'knocked') {
+        const age = Math.max(0, tick - tr.enteredAt);
+        fr = Math.floor(age / 2) % count;
+    } else if (motion === 'down') {
+        const age = Math.max(0, tick - tr.enteredAt);
+        fr = Math.floor(age / 8) % count;
+    } else if (motion === 'getup') {
+        const rem = u.downUntil !== undefined ? Math.max(0, u.downUntil - tick) : 0;
+        const prog =
+            u.downUntil !== undefined
+                ? Math.max(0, Math.min(1, (12 - rem) / 12))
+                : Math.min(1, Math.max(0, tick - tr.enteredAt) / 12);
+        fr = Math.min(count - 1, Math.floor(prog * count));
+    } else if (motion === 'recoil' || motion === 'parry' || motion === 'command' || motion === 'rear') {
         const age = Math.max(0, tick - tr.enteredAt);
         const stepDiv = motion === 'recoil' ? 2 : motion === 'command' ? 3 : 2;
         fr = Math.min(count - 1, Math.floor(age / stepDiv));
@@ -296,7 +321,12 @@ export function motionFor(
     }
 
     const air = Math.max(0, u.air ?? 0);
-    const tilt = air > 0.01 ? Math.sign((u.knockVx ?? 0) || -u.face) * Math.min(0.65, air * 0.45) : 0;
+    const ku = u as Soldier & { knockSpin?: number; knockStartedAt?: number };
+    const isAirborne = air > 0.02 || (u.airVz ?? 0) > 0.01;
+    const tilt = isAirborne
+        ? Math.max(0, tick - (ku.knockStartedAt ?? tr.enteredAt)) *
+          (ku.knockSpin ?? ((u.knockVx ?? 0) >= 0 ? 0.34 : -0.34))
+        : 0;
 
     const name = hdTransition(tr.prevStable, raw);
     const clip = name && clips?.[name];

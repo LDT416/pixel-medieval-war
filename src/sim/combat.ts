@@ -8,12 +8,42 @@ import { WIDTH, HEIGHT, behindCrest } from './maps';
 import { cavalryImpactMult } from './cavalry';
 import { BAYONET } from './ai/reflexConfig';
 import { recordCompanyHit, notifyArtilleryLanding } from './ai/reflex';
-import { pickFreeFireTarget } from './ai/soldierAI';
+import { DEFAULT_CREW_PER_GUN } from './artillery';
 
 import {RANGE} from './scale';
 export const MUSKET=RANGE.effective,CANISTER=RANGE.scatter;
 export const gunRange = (w: SimWorld) => w.weather === 'fog' ? 1350 : RANGE.round;
 export const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** 兵种有效火枪射程：来复枪 ×1.45，轻步兵 ×1.20，线列/近卫 1.0×。 */
+export function effectiveMusketRange(c: Pick<Company, 'variant'>): number {
+    if (c.variant === 'rifles') return Math.round(RANGE.effective * 1.45);
+    if (c.variant === 'voltigeur') return Math.round(RANGE.effective * 1.20);
+    return RANGE.effective;
+}
+function halfWidthApprox(c: Company): number {
+    const effFiles = Math.max(1, c.files - 2 * c.margin);
+    if (c.frontage && (c.formation === 'line' || c.formation === 'column' || c.formation === 'battery')) {
+        const denom = Math.max(1, c.files - 1);
+        return Math.max(12, c.frontage * 0.5 * Math.max(1, effFiles - 1) / denom);
+    }
+    return Math.max(12, (effFiles - 1) * 13 * 0.5);
+}
+/** 连队前缘/翼端到目标连最近边缘的有效射击距离（宽正面大横队进入射界即可停步开火）。 */
+export function edgeDistanceToTarget(c: Company, t: Company): number {
+    const centerDist = Math.hypot(t.x - c.x, t.y - c.y);
+    return Math.max(0, centerDist - (halfWidthApprox(c) + halfWidthApprox(t)) * 0.45);
+}
+/** 统一解析当前连队的生效开火模式：优先尊重玩家显式命令，否则散兵默认自由开火，线列保持齐射/排射/列射。 */
+export function effectiveFireMode(c: Company): 'free' | 'holdFire' | 'volley' | 'platoon' | 'rank' {
+    const fm = commandIntent(c)?.fireMode;
+    if (fm === 'holdFire') return 'holdFire';
+    if (fm === 'free') return 'free';
+    if (fm === 'volley' || fm === 'platoon' || fm === 'rank') return fm;
+    if (c.fireMode === 'free' || c.formation === 'skirmish') return 'free';
+    if (c.fireMode === 'platoon' || c.fireMode === 'rank') return c.fireMode;
+    return 'volley';
+}
 
 export function emit(w: SimWorld, type: BattleEvent['type'], u: Soldier, dx: number, dy: number, explosive: boolean, x = u.x, y = u.y) {
     const e:BattleEvent={type,x,y,dx,dy,explosive,unitId:u.id,kind:u.kind,faction:u.faction};
@@ -54,22 +84,7 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
     if (explosive && (!by || by.faction !== u.faction)) {
         w.companies[u.company].artilleryThreatAt = w.tick;
     }
-    // H2：火力或突袭命中炮位时，70% 打死一名炮手（crew - 1），30% 打在炮身上扣血
-    if (isArtillery(u) && u.crew > 0) {
-        if (w.rng.next() < 0.7) {
-            u.crew = Math.max(0, u.crew - 1);
-            u.hitAt = w.tick;
-            const hit = emit(w, 'hit', u, dx, dy, explosive);
-            if (channel) hit.damageChannel = channel;
-            const c = w.companies[u.company];
-            shake(c, 4.2);
-            if (u.crew === 0) {
-                w.artilleryStats.silencedGuns++;
-                w.say(`${c.name}一门火炮的炮组全部阵亡，陷入哑火`, c.faction, u.x, u.y, 1);
-            }
-            return false;
-        }
-    }
+    // 物理火炮实体与独立炮兵个体彻底解耦：此处只扣除火炮本体结构耐久，炮手独立受弹道与白刃判定
 
     u.hp = Math.max(0, u.hp - amount); u.hitAt = w.tick;
     const hit = emit(w, 'hit', u, dx, dy, explosive);
@@ -78,6 +93,9 @@ export function damage(w: SimWorld, u: Soldier, amount: number, dx: number, dy: 
     u.diedAt=w.tick;u.moving = false; u.vx = 0; u.vy = 0;
     w.alive[u.faction]--; w.dead[u.faction]++;
     emit(w, 'death', u, dx, dy, explosive);
+    if (isArtillery(u)) {
+        w.artillery.onCannonWrecked(w, u, dx, dy, by);
+    }
     const c = w.companies[u.company];
     c.ammo-=u.ammo;c.alive--;c.losses++;c.recentLosses.push(w.tick);if(!c.alive){c.order='hold';c.forced=-1;}
     const lost = 1 - c.alive / Math.max(1, c.peak);
@@ -142,12 +160,12 @@ export function skirmishFire(w: SimWorld, c: Company) {
     const intent = commandIntent(c);
     if (!w.autoFire || intent?.fireMode === 'holdFire' || c.ammo <= 0 || c.status === 'rout' || c.formation !== 'skirmish') return;
     const isRifle = c.variant === 'rifles';
-    const effRange = isRifle ? RANGE.effective * 1.5 : RANGE.effective;
+    const effRange = effectiveMusketRange(c);
     // 选最近且可见的敌连；来复枪兵优先炮兵和军官在场的连
     let best: Company | null = null, bestScore = Infinity;
     for (const o of w.companies) {
         if (o.faction === c.faction || o.alive <= 0 || o.status === 'gone' || o.line === 5) continue;
-        const d = dist(c, o);
+        const d = edgeDistanceToTarget(c, o);
         if (d > effRange || !w.sight.canSee(w, c, o)) continue;
         if (d > 260 && behindCrest(o.x, o.y, o.faction)) continue;
         if (o.id === c.forced && intent?.movement === 'attack') { best = o; break; }
@@ -158,6 +176,7 @@ export function skirmishFire(w: SimWorld, c: Company) {
     }
     if (!best) { c.reloadAt = w.tick + 12; return; }
     if (intent?.fireMode && intent.fireMode !== 'free') { volley(w,c,best); return; }
+    // 自由开火由 stepSoldierAI 按个体扇区即时调度；此处仅兜底尚未排期的空闲散兵
     const ready = c.members.filter(u => u.hp > 0 && u.ammo > 0 && !u.moving && u.loadedAt <= w.tick && u.fireAt <= w.tick);
     if (!ready.length) { c.reloadAt = w.tick + 6; return; }
     c.fireMode = 'free'; c.target = best.id;
@@ -178,8 +197,8 @@ export function skirmishFire(w: SimWorld, c: Company) {
 export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency=false){
     const fireOrder=commandIntent(c)?.fireMode;
     if(!w.autoFire || (!forceEmergency && fireOrder==='holdFire') || c.ammo<=0 || c.status==='rout')return;
-    // 近卫掷弹兵沉着射击：首轮齐射前 > 600px 不开火（非近距冲锋齐射，且未被敌火力命中）
-    if(isGuard(c) && !close && c.firingSince<0 && dist(c,t)>600 && c.hitLog.length<3)return;
+    // 近卫掷弹兵沉着射击：首轮齐射前 > 600px 不开火（非近距冲锋齐射、非玩家主动进攻、且未被敌火力命中）
+    if(isGuard(c) && !close && c.firingSince<0 && dist(c,t)>600 && c.hitLog.length<3 && commandIntent(c)?.movement!=='attack')return;
     // 射击纪律：目标连内部确实混入我方白刃/冲阵士兵时才整连停火，避免营内相邻横队连因间距近而误判禁射。
     const dTarget = dist(c, t);
     const reach = close ? Math.min(Math.max(24, t.ranks * 16 + 10), Math.max(18, dTarget - 36)) : Math.min(Math.max(28, t.ranks * 18 + 12), Math.max(20, dTarget - 36));
@@ -198,7 +217,7 @@ export function volley(w:SimWorld,c:Company,t:Company,close=false,forceEmergency
     let group=c.nextGroup%groups;
     let wantedReady=false,firstGroup=-1,multipleReady=false;
     const targetDistance=Math.hypot(dx,dy);
-    const companyHalted = Math.hypot(c.vx, c.vy) < 5 && Math.hypot(c.gx - c.x, c.gy - c.y) <= 20;
+    const companyHalted = Math.hypot(c.vx, c.vy) < 12 && Math.hypot(c.gx - c.x, c.gy - c.y) <= 42;
     for(const u of c.members){
         if(u.hp<=0 || u.ammo<=0 || (!close && (!companyHalted || Math.hypot(u.vx, u.vy) >= 8) && u.moving) || u.loadedAt>w.tick || u.fireAt>w.tick ||
             (c.formation==='column' && u.slot>=c.files*2))continue;
@@ -283,10 +302,10 @@ function spreadOf(w:SimWorld,c:Company,t:Company){
     const ownSmoke=c.battalion>=0?Math.max(c.smoke,w.battalions[c.battalion]?.smoke??0):c.smoke;
     const enemySmoke=t.battalion>=0?Math.max(t.smoke,w.battalions[t.battalion]?.smoke??0):t.smoke;
     const guardFirst=isGuard(c) && c.fireMode==='first';
-    const rifleMult=c.variant==='rifles'?.6:1;
+    const variantSpreadMult=c.variant==='rifles'?.58:c.variant==='voltigeur'?.78:1;
     return (1+.8*ownSmoke+.35*enemySmoke)*(1+.4*c.fatigue)*(c.status==='shaken'?1.5:1)
         *(guardFirst?.75:c.fireMode==='first'?.82:c.fireMode==='free'?1.25:1)
-        *(isGuard(c)?.85:1)*rifleMult*(w.weather==='rain'?1.12:1);
+        *(isGuard(c)?.85:1)*variantSpreadMult*(w.weather==='rain'?1.12:1);
 }
 export function shoot(w:SimWorld,u:Soldier,c:Company,forceEmergency=false){
     // I2 / I1：自由开火（由 soldierAI 分帧轮询写入 u.freeAimId）或混入处理时优先瞄准士兵个体挑出的目标单兵
@@ -298,7 +317,7 @@ export function shoot(w:SimWorld,u:Soldier,c:Company,forceEmergency=false){
         if (chosen && chosen.hp > 0 && !chosen.escaped && chosen.faction !== u.faction) {
             const chosenComp = w.companies[chosen.company];
             const dChosen = Math.hypot(chosen.x - u.x, chosen.y - u.y);
-            if (chosenComp && dChosen <= (c.variant === 'rifles' ? RANGE.effective * 1.4 : RANGE.effective)) {
+            if (chosenComp && dChosen <= effectiveMusketRange(c) + 40) {
                 aim = chosen;
                 t = chosenComp;
                 u.shotTarget = chosen.company;
@@ -329,13 +348,24 @@ export function shoot(w:SimWorld,u:Soldier,c:Company,forceEmergency=false){
         u.kneelUntil=Math.max(u.kneelUntil,u.loadedAt);
     }
     c.smoke=Math.min(1,c.smoke+.04);
-    const dx=aim.x-u.x,dy=aim.y-u.y,d=Math.max(1,Math.hypot(dx,dy));
+    // 瞄准炮兵连时直接瞄准炮组内存活的真实独立炮手坐标（弹道射线会同时真实判定炮手与炮架）
+    let aimX = aim.x, aimY = aim.y;
+    if (isArtillery(aim)) {
+        const aliveCrew = w.artillery.getCrew(aim.id).filter(m => m.alive && !m.escaped);
+        if (aliveCrew.length > 0) {
+            const pick = aliveCrew[w.rng.int(0, aliveCrew.length - 1)];
+            aimX = pick.x;
+            aimY = pick.y;
+        }
+    }
+    const dx=aimX-u.x,dy=aimY-u.y,d=Math.max(1,Math.hypot(dx,dy));
     u.firedAt=w.tick;u.pose=kneeling?'kneelFire':'fire';
     if(w.weather==='rain' && w.rng.next()<.3)return;
     const fire=emit(w,'fire',u,dx/d,dy/d,false);
     if(c.battalion>=0)fire.battalion=c.battalion;
     fire.shotDist=d; fire.formation=c.formation;
-    const shot=w.ballistics.musket(w,u,c,aim,spread);
+    const aimPoint = (aimX === aim.x && aimY === aim.y) ? aim : { ...aim, x: aimX, y: aimY };
+    const shot=w.ballistics.musket(w,u,c,aimPoint,spread);
     fire.endX=shot.x;fire.endY=shot.y;fire.struck=shot.struck;
     w.events.push({type:'tileImpact',kind:u.kind,unitId:u.id,faction:u.faction,x:shot.x,y:shot.y,dx:0,dy:0,explosive:false,struck:shot.struck});
 }
@@ -382,7 +412,26 @@ export function strike(w: SimWorld, u: Soldier, foe: Soldier) {
         c.lastMelee = w.tick; c.contactId = fc.id;
         fc.lastMelee = w.tick; fc.contactId = c.id;
     }
-    const killed = damage(w, foe, dmg, dx / d, dy / d, false, c, true);
+    let killed = false;
+    if (isArtillery(foe)) {
+        // 冲入炮阵的白刃攻击直接砍杀离自己最近的独立炮手，而非拿刺刀/马刀去砍橡木车轮！
+        const crewList = w.artillery.getCrew(foe.id);
+        let targetCrew = null;
+        let bestD = 72;
+        for (const m of crewList) {
+            if (!m.alive || m.escaped) continue;
+            const md = Math.hypot(m.x - u.x, m.y - u.y);
+            if (md < bestD) { bestD = md; targetCrew = m; }
+        }
+        if (targetCrew) {
+            const cdx = targetCrew.x - u.x, cdy = targetCrew.y - u.y, cd = Math.max(1, Math.hypot(cdx, cdy));
+            killed = w.artillery.damageCrewman(w, targetCrew, dmg, cdx / cd, cdy / cd, false, c, true);
+        } else {
+            killed = damage(w, foe, Math.round(dmg * 0.25), dx / d, dy / d, false, c, true);
+        }
+    } else {
+        killed = damage(w, foe, dmg, dx / d, dy / d, false, c, true);
+    }
     if (grandCharge && fc.status !== 'gone') shake(fc, 0.55);
     if (u.intruderFoe === foe.id && fc.alive <= 6) shake(fc, 14);
     if (killed) w.ballistics.meleeKills++;
@@ -424,8 +473,10 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
     if (diff > MAX_GUN_ARC + 1e-5) {
         throw new Error(`Artillery fired outside ±8° arc: ${(diff * 180 / Math.PI).toFixed(2)}°`);
     }
-    const crewScale = 6 / Math.max(1, g.crew);
-    if (g.crew < 6) w.artilleryStats.slowedReloads++;
+    const piece = w.artillery.getPiece(g.id);
+    const nominalCrew = piece?.initialCrewCount ?? DEFAULT_CREW_PER_GUN;
+    const crewScale = nominalCrew / Math.max(1, g.crew);
+    if (g.crew < nominalCrew) w.artilleryStats.slowedReloads++;
     const risk=w.generals[c.faction]?.trait==='aggressive'?.15:w.generals[c.faction]?.trait==='cautious'?0:.05;
     const d = dist(g, t);
     const ammoMode: AmmoMode = commandIntent(c)?.ammoMode ?? c.ammoMode ?? 'auto';
@@ -442,6 +493,7 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
         for(let s=30;s<d+40;s+=30)w.hash.visit(g.x+dx*s,g.y+dy*s,18+s*.13,u=>{if(u.faction===g.faction&&u.company!==g.company)friends++;});
         if(friends>risk*10){w.ballistics.discipline.heldFire++;g.cooldown=20;return false;}
         g.pose='recoil';g.firedAt=w.tick;emit(w,'fire',g,dx,dy,true);
+        w.artillery.onCannonFired(w, g, c, 'cartridge_canister');
         w.ballistics.canister(w,g,c,t.x,t.y);
         const cd=Math.round(w.rng.int(180,220)*crewScale*cdMult);
         g.cooldown=cd;g.cooldownMax=cd;
@@ -473,6 +525,7 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
         w.hash.visit(hAx, hAy, 150, u => { if (u.faction === g.faction && u.company !== g.company) nearFriend++; });
         if (nearFriend > 0) { w.ballistics.discipline.heldFire++; g.cooldown = 25; return false; }
         g.pose = 'recoil'; g.firedAt = w.tick; g.rangeError *= w.weather === 'fog' ? .7 : .55; g.shotsOnTarget++;
+        w.artillery.onCannonFired(w, g, c, 'cartridge_shell');
         w.ballistics.countShell();
         w.rounds.push({
             x: g.x, y: g.y, tx: hAx, ty: hAy, dx: hDx, dy: hDy, age: 0, duration: Math.max(12, Math.ceil(hDd / 45)),
@@ -491,6 +544,7 @@ export function gunFire(w: SimWorld, g: Soldier, c: Company, t: Company) {
     // 射击纪律：低空段或弹跳走廊经过己方部队，就不开这一炮，交给炮兵连换目标。
     if(endangersFriends(w,g,ax,ay,roll,dx,dy,risk)){w.ballistics.discipline.heldFire++;g.cooldown=25;return false;}
     g.pose='recoil';g.firedAt=w.tick;g.rangeError*=w.weather==='fog'?.7:.55;g.shotsOnTarget++;
+    w.artillery.onCannonFired(w, g, c, 'cartridge_ball');
     if (behindCrest(ax, ay, t.faction) && w.tick-([...w.news].reverse().find(n=>n.text.includes('炮弹砸在山脊'))?.tick??-1000)>900)
         w.say('炮弹砸在山脊上，没能弹过去',g.faction,ax,ay,1);
     w.ballistics.countRound();

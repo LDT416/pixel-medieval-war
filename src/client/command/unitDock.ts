@@ -12,7 +12,7 @@ const FORMATION_LABELS: Record<Formation, string> = {
   square: '方阵',
   skirmish: '散兵',
   diamond: '菱形',
-  wedge: '楔形',
+  wedge: '楔阵',
   battery: '炮列',
   staff: '参谋',
 };
@@ -101,6 +101,7 @@ interface PaletteButtonSpec {
   visible: (selected: UnitView[]) => boolean;
   isActive: (selected: UnitView[], state: Readonly<CommandSelectionState>) => boolean;
   dynamicLabel?: (selected: UnitView[], state: Readonly<CommandSelectionState>) => { icon: IconName; label: string };
+  tooltip?: string | ((selected: UnitView[], state: Readonly<CommandSelectionState>) => string);
 }
 
 const PALETTE_FORMATIONS: PaletteButtonSpec[] = [
@@ -109,8 +110,15 @@ const PALETTE_FORMATIONS: PaletteButtonSpec[] = [
     icon: 'line',
     label: '横队',
     hotkey: 'Alt+1',
-    visible: sel => sel.some(u => unitTypes[u.kind].formation.allowed.includes('line')),
+    visible: sel => sel.some(u => u.kind === 'cuirassier' || unitTypes[u.kind].formation.allowed.includes('line')),
     isActive: sel => sel.some(u => u.formation === 'line'),
+    tooltip: sel => {
+      const hasCav = sel.some(u => u.kind === 'cuirassier');
+      const allCav = sel.every(u => u.kind === 'cuirassier');
+      if (allCav) return '横队 (Alt+1) · 史实双排冲锋横队：全正面展开冲击面，拿破仑骑兵标准主力突击阵形';
+      if (hasCav) return '横队 (Alt+1) · 步兵线列横队（全正面火力展开）/ 骑兵史实双排冲锋横队';
+      return '横队 (Alt+1) · 标准线列横队：全正面展开，发挥最大火枪火力面';
+    },
   },
   {
     id: 'column',
@@ -119,6 +127,10 @@ const PALETTE_FORMATIONS: PaletteButtonSpec[] = [
     hotkey: 'Alt+2',
     visible: sel => sel.some(u => unitTypes[u.kind].formation.allowed.includes('column')),
     isActive: sel => sel.some(u => u.formation === 'column'),
+    tooltip: sel =>
+      sel.every(u => u.kind === 'cuirassier')
+        ? '纵队 (Alt+2) · 骑兵纵深机动队形：高速行军、绕翼包抄与狭窄通道穿插'
+        : '纵队 (Alt+2) · 行军 / 突击纵队：机动灵活、转向迅速，适合快速穿插与刺刀冲击',
   },
   {
     id: 'square',
@@ -127,6 +139,7 @@ const PALETTE_FORMATIONS: PaletteButtonSpec[] = [
     hotkey: 'Alt+3',
     visible: sel => sel.some(u => unitTypes[u.kind].formation.allowed.includes('square')),
     isActive: sel => sel.some(u => u.formation === 'square'),
+    tooltip: '方阵 (Alt+3) · 空心反骑方阵：四面刺刀枪林免疫骑兵正面冲锋，但极易遭炮火重创',
   },
   {
     id: 'skirmish',
@@ -135,22 +148,16 @@ const PALETTE_FORMATIONS: PaletteButtonSpec[] = [
     hotkey: 'Alt+4',
     visible: sel => sel.some(u => unitTypes[u.kind].formation.allowed.includes('skirmish')),
     isActive: sel => sel.some(u => u.formation === 'skirmish'),
-  },
-  {
-    id: 'diamond',
-    icon: 'diamond',
-    label: '菱形',
-    hotkey: 'Alt+5',
-    visible: sel => sel.some(u => u.kind === 'cuirassier'),
-    isActive: sel => sel.some(u => u.kind === 'cuirassier' && u.formation === 'diamond'),
+    tooltip: '散兵 (Alt+4) · 疏开散兵线：360° 灵活骚扰，显著降低被火枪与炮火命中概率',
   },
   {
     id: 'wedge',
     icon: 'wedge',
-    label: '楔形',
+    label: '楔阵',
     hotkey: 'Alt+6',
     visible: sel => sel.some(u => u.kind === 'cuirassier'),
     isActive: sel => sel.some(u => u.kind === 'cuirassier' && u.formation === 'wedge'),
+    tooltip: '楔阵 (Alt+6) · 突击楔形阵：集中锋尖冲击力，强行楔入撕裂敌方战线',
   },
   {
     id: 'toggleLimber',
@@ -163,10 +170,25 @@ const PALETTE_FORMATIONS: PaletteButtonSpec[] = [
       const limbered = sel.some(u => u.kind === 'field_cannon' && u.limbered);
       return limbered ? { icon: 'unlimber', label: '解车' } : { icon: 'limber', label: '挂车' };
     },
+    tooltip: sel => {
+      const limbered = sel.some(u => u.kind === 'field_cannon' && u.limbered);
+      return limbered
+        ? '解车展开 (L) · 卸下前车进入炮位，展开后即可恢复全射界轰击'
+        : '挂车转移 (L) · 挂接前车高速转移阵地，挂车期间无法开火';
+    },
   },
 ];
 
 const PALETTE_DOCTRINE: PaletteButtonSpec[] = [
+  {
+    id: 'fireAtWill',
+    icon: 'fireAtWill',
+    label: '自由开火',
+    hotkey: 'F',
+    visible: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon'),
+    isActive: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon' && u.firing && u.fireMode === 'free'),
+    tooltip: '自由开火 (F) · 个体自由开火：每名士兵按个人射界，敌入射程立刻独立开火',
+  },
   {
     id: 'volley',
     icon: 'volley',
@@ -174,14 +196,25 @@ const PALETTE_DOCTRINE: PaletteButtonSpec[] = [
     hotkey: 'V',
     visible: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon'),
     isActive: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon' && u.firing && (u.fireMode === 'volley' || u.fireMode === 'first')),
+    tooltip: '全营齐射 (V) · 军官口令齐射：严格听令整排/整列齐射，制造最大瞬间士气震撼',
   },
   {
     id: 'platoonFire',
     icon: 'platoonFire',
-    label: '轮射',
+    label: '排/轮射',
     hotkey: 'B',
     visible: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon'),
     isActive: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon' && u.firing && (u.fireMode === 'platoon' || u.fireMode === 'rank')),
+    tooltip: '排射 / 轮射 (B) · 军官口令齐射：严格听令整排/整列齐射，波次衔接保持持续压制',
+  },
+  {
+    id: 'holdFire',
+    icon: 'holdFire',
+    label: '停火',
+    hotkey: 'F',
+    visible: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon'),
+    isActive: sel => sel.some(u => u.maxAmmo > 0 && u.kind !== 'field_cannon' && (!u.firing || u.fireMode === 'holdFire')),
+    tooltip: '停火待命 (F) · 严禁开火：保留弹药待命',
   },
   {
     id: 'ammoAuto',
@@ -190,6 +223,7 @@ const PALETTE_DOCTRINE: PaletteButtonSpec[] = [
     hotkey: 'Alt+0',
     visible: sel => sel.some(u => u.kind === 'field_cannon'),
     isActive: sel => sel.some(u => u.kind === 'field_cannon' && (u.ammoMode ?? 'auto') === 'auto'),
+    tooltip: '自动选弹 (Alt+0) · 炮组按目标距离自动切换实心弹 / 榴弹 / 葡萄霰弹',
   },
   {
     id: 'ammoRound',
@@ -198,6 +232,7 @@ const PALETTE_DOCTRINE: PaletteButtonSpec[] = [
     hotkey: 'Alt+7',
     visible: sel => sel.some(u => u.kind === 'field_cannon'),
     isActive: sel => sel.some(u => u.kind === 'field_cannon' && u.ammoMode === 'round'),
+    tooltip: '实心铁球弹 (Alt+7) · 超远射程、高贯穿弹跳，专克纵队与方阵',
   },
   {
     id: 'ammoScatter',
@@ -206,6 +241,7 @@ const PALETTE_DOCTRINE: PaletteButtonSpec[] = [
     hotkey: 'Alt+8',
     visible: sel => sel.some(u => u.kind === 'field_cannon'),
     isActive: sel => sel.some(u => u.kind === 'field_cannon' && u.ammoMode === 'scatter'),
+    tooltip: '葡萄霰弹 (Alt+8) · 近距扇面致命覆盖，瞬间粉碎冲锋步骑',
   },
   {
     id: 'ammoShell',
@@ -214,6 +250,7 @@ const PALETTE_DOCTRINE: PaletteButtonSpec[] = [
     hotkey: 'Alt+9',
     visible: sel => sel.some(u => u.kind === 'field_cannon'),
     isActive: sel => sel.some(u => u.kind === 'field_cannon' && u.ammoMode === 'shell'),
+    tooltip: '爆破榴弹 (Alt+9) · 中远距曲射破片杀伤，压制掩体与高地集群',
   },
 ];
 
@@ -227,17 +264,27 @@ const PALETTE_ORDERS: PaletteButtonSpec[] = [
     isActive: (sel, st) => st.runningMode || sel.some(u => u.running),
     dynamicLabel: (sel, st) =>
       st.runningMode || sel.some(u => u.running) ? { icon: 'run', label: '急行军' } : { icon: 'run', label: '跑步' },
+    tooltip: (sel, st) =>
+      st.runningMode || sel.some(u => u.running)
+        ? '急行军已开启 (R) · 加快行进速度，但会更快累积疲劳'
+        : '切换跑步急行军 (R) · 快速抢占高地或侧翼阵位',
   },
   {
     id: 'fire',
     icon: 'fire',
     label: '自由开火',
     hotkey: 'F',
-    visible: sel => sel.some(u => u.maxAmmo > 0),
-    isActive: sel => sel.some(u => u.maxAmmo > 0 && u.fireAtWill),
+    visible: sel => sel.some(u => u.kind === 'field_cannon' && u.maxAmmo > 0),
+    isActive: sel => sel.some(u => u.kind === 'field_cannon' && u.maxAmmo > 0 && u.fireAtWill),
     dynamicLabel: sel => {
-      const firing = sel.some(u => u.maxAmmo > 0 && u.fireAtWill);
+      const firing = sel.some(u => u.kind === 'field_cannon' && u.maxAmmo > 0 && u.fireAtWill);
       return firing ? { icon: 'fireAtWill', label: '自由开火' } : { icon: 'holdFire', label: '停火待命' };
+    },
+    tooltip: sel => {
+      const firing = sel.some(u => u.kind === 'field_cannon' && u.maxAmmo > 0 && u.fireAtWill);
+      return firing
+        ? '自由开火 (F) · 个体自由开火：每门火炮按个人射界，敌入射程立刻独立开火（点击切换停火）'
+        : '停火待命 (F) · 严禁开火：保留弹药待命（点击恢复自由开火）';
     },
   },
   {
@@ -247,6 +294,7 @@ const PALETTE_ORDERS: PaletteButtonSpec[] = [
     hotkey: 'C',
     visible: sel => sel.some(u => u.kind !== 'field_cannon' && !u.staff),
     isActive: sel => sel.some(u => u.order === 'charge' || u.order === 'assault'),
+    tooltip: '白刃冲锋 (C) · 向锁定或最近敌军发起刺刀 / 骑兵冲锋',
   },
   {
     id: 'halt',
@@ -255,6 +303,7 @@ const PALETTE_ORDERS: PaletteButtonSpec[] = [
     hotkey: 'H',
     visible: sel => sel.length > 0,
     isActive: sel => sel.every(u => u.status === '驻守' || u.order === 'hold') && sel.some(u => u.status === '驻守'),
+    tooltip: '停止待命 (H) · 立即终止当前行军并原地整队驻守',
   },
   {
     id: 'withdraw',
@@ -263,6 +312,7 @@ const PALETTE_ORDERS: PaletteButtonSpec[] = [
     hotkey: 'Back',
     visible: sel => sel.length > 0,
     isActive: () => false,
+    tooltip: '有序后撤 (Backspace) · 保持阵形向己方后方脱离接触',
   },
 ];
 
@@ -321,6 +371,16 @@ function isTrulyUnderFire(u: UnitView, tick?: number): boolean {
   return true;
 }
 
+function lightInfantryBadgeLabel(u: UnitView): { short: string; full: string } | null {
+  if (u.variant === 'voltigeur') {
+    return { short: '轻步骚扰', full: '轻步骚扰 · 高速/远射/抗弹' };
+  }
+  if (u.variant === 'rifles') {
+    return { short: '来复狙击', full: '来复狙击 · 超远射程/散兵抗弹' };
+  }
+  return null;
+}
+
 function unitStatusBadge(u: UnitView, tick?: number): { icon: IconName; label: string; danger: boolean } | null {
   if (u.condition === 'rout') return { icon: 'alert', label: '溃逃', danger: true };
   if (u.condition === 'shaken') return { icon: 'alert', label: '动摇', danger: true };
@@ -334,6 +394,8 @@ function unitStatusBadge(u: UnitView, tick?: number): { icon: IconName; label: s
   if (u.kind === 'field_cannon' && u.limbered) return { icon: 'limber', label: '挂车', danger: false };
   if (u.status === '装填') return { icon: 'reload', label: '装填', danger: false };
   if (u.status === '交战') return { icon: 'flame', label: '交战', danger: false };
+  const lightBadge = lightInfantryBadgeLabel(u);
+  if (lightBadge) return { icon: 'skirmish', label: lightBadge.full, danger: false };
   return null;
 }
 
@@ -699,7 +761,8 @@ export class UnitDock {
       }
 
       card.querySelector('.ud-card-name')!.textContent = shortUnitName(u);
-      card.title = `${u.name} · ${u.alive}/${u.peak} 人 · 士气 ${Math.round(u.morale)}${u.ammoDisplay ? ' · 弹药 ' + u.ammoDisplay : ''} · 疲劳 ${Math.round(u.fatigue * 100)}%`;
+      const lightBadge = lightInfantryBadgeLabel(u);
+      card.title = `${u.name} · ${u.alive}/${u.peak} 人 · 士气 ${Math.round(u.morale)}${u.ammoDisplay ? ' · 弹药 ' + u.ammoDisplay : ''} · 疲劳 ${Math.round(u.fatigue * 100)}%${lightBadge ? ' · ' + lightBadge.full : ''}`;
     }
 
     for (const [key, card] of this.cards.entries()) {
@@ -840,7 +903,11 @@ export class UnitDock {
           </div>
         `
         : '';
-      const tags = inspected.tacticalTags ?? [];
+      const lightBadge = lightInfantryBadgeLabel(inspected);
+      const rawTags = inspected.tacticalTags ?? [];
+      const tags = lightBadge && !rawTags.some(t => t.label.includes(lightBadge.short))
+        ? [{ label: lightBadge.full, tone: 'good' as const }, ...rawTags]
+        : rawTags;
       const tagsHtml = tags.length
         ? `<div class="ud-tactical-tags">${tags.map(t => `<span class="ud-tag tone-${t.tone}">${esc(t.label)}</span>`).join('')}</div>`
         : '';
@@ -877,6 +944,7 @@ export class UnitDock {
             <div class="ud-detail-name">${esc(inspected.name)}</div>
             <div class="ud-detail-badges">
               <span class="ud-pill">${esc(formName)}</span>
+              ${lightBadge ? `<span class="ud-pill">${esc(lightBadge.short)}</span>` : ''}
               <span class="ud-pill${inspectedUnderFire || inspected.condition === 'shaken' || inspected.condition === 'rout' ? ' warn' : ''}">${esc(inspected.status)}</span>
               ${(this.state.runningMode && this.ownedAndControllable(inspected)) || inspected.running ? '<span class="ud-pill">急行军</span>' : ''}
               ${inspectedUnderFire ? '<span class="ud-pill warn">受击中</span>' : ''}
@@ -920,6 +988,11 @@ export class UnitDock {
       if (spec.dynamicLabel) {
         const dyn = spec.dynamicLabel(selectedOwned, this.state);
         btn.innerHTML = `<span class="cmd-hotkey">${spec.hotkey}</span>${svgIcon(dyn.icon)}<span class="cmd-label">${dyn.label}</span>`;
+      }
+      if (spec.tooltip) {
+        btn.title = typeof spec.tooltip === 'function' ? spec.tooltip(selectedOwned, this.state) : spec.tooltip;
+      } else {
+        btn.title = `${spec.label} (${spec.hotkey})`;
       }
     }
     if (this.doctrineGroup) this.doctrineGroup.hidden = !anyDoctrineVisible;
