@@ -1,7 +1,8 @@
 import { geoBonne } from 'd3-geo-projection';
 import type { GeoProjection } from 'd3-geo';
 import * as T from 'three';
-import type { BordersGeoJSON, ChapterData, ProjectionSpec } from './campaignState';
+import type { BordersGeoJSON, ProjectionSpec } from './campaignState';
+import { buildEuropeGrandChapter } from './europeGrandTheater';
 
 export const BOARD_W = 160;
 export const BOARD_D = 100;
@@ -32,11 +33,11 @@ async function loadAtlas() {
     ...['paper_foxing_overlay', 'paper_laid_tile', 'sea_vignette_ship_1', 'sea_vignette_ship_2', 'seal_fr',
       ...['fr', 'gb'].flatMap(side => ['infantry', 'artillery', 'cavalry', 'hq'].map(kind => 'token_' + side + '_' + kind))].map(n => 'art/' + n),
   ];
-  const [spec, borders, chapter, images] = await Promise.all([
+  const [spec, borders, images] = await Promise.all([
     json<ProjectionSpec>('map/projection.json'), json<BordersGeoJSON>('borders_1815.geojson'),
-    json<ChapterData>('chapters/ch1_belgium_1815.json'),
     Promise.all(paths.map(async path => [path.split('/')[1], await readImage(path)] as const)),
   ]);
+  const chapter = buildEuropeGrandChapter();
   const imgs = Object.fromEntries(images);
   const projection = geoBonne().parallel(spec.parallel).rotate(spec.rotate).scale(spec.scale).translate(spec.translate);
   const terrain = new Relief(spec, projection, imgs.L2_land_relief, imgs.ch1_detail, imgs.L3_water);

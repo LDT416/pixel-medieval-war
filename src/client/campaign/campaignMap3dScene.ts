@@ -7,15 +7,17 @@ import {imperialTable} from './campaignMap3dTable';
 import {LiveTheater3dLayer} from './liveTheater3d';
 import type {LiveTheaterEngine} from './liveTheater';
 import type {CampaignProgress} from './campaignState';
+import type {GrandSubFaction} from './europeGrandTheater';
 
 const clamp=T.MathUtils.clamp,rad=T.MathUtils.degToRad;
-const NEAR=5.2,FAR=172;
+const NEAR=8.0,FAR=162;
 type Pose={x:number;z:number;distance:number;pitch:number;yaw:number};
 export type MapControls={
   hover:(id:string|null)=>void;
   select:(id:string)=>void;
   rightClickNode?:(id:string)=>void;
   rightClickEmpty?:()=>void;
+  clickGround?:(lon:number,lat:number,isRightClick:boolean)=>void;
   overlay:(scene:WarTable)=>void;
   tick?:(scene:WarTable,dt:number,t:number)=>void;
   selectArmy?:(armyId:string)=>void;
@@ -164,21 +166,21 @@ export class WarTable {
     this.updateCamera();
   }
   chapter(snap=false){
-    // Close, crystal-clear theater framing so all 8 Belgian towns & the HOI4 frontline fill the screen cleanly
-    const [x,z]=this.atlas.terrain.geo(4.53,50.58);
-    Object.assign(this.goal,{x,z,distance:8.4,pitch:58,yaw:0});this.damping=4.7;
+    // Grand Europe Western-Central Theater framing showcasing all 20 cities (incl. Marseille) & 4-faction frontlines
+    const [x,z]=this.atlas.terrain.geo(6.5,48.45);
+    Object.assign(this.goal,{x,z,distance:50,pitch:56,yaw:0});this.damping=4.7;
     if(snap)this.pose={...this.goal};
     this.updateCamera();
   }
   focusNode(id:string,dossier=false,snap=false){
     const p=this.units.anchors.get(id);if(!p)return;
-    const targetDist=7.2;
+    const targetDist=24;
     const width=this.viewport.parentElement?.querySelector('.campaign-dossier')?.getBoundingClientRect().width||450;
     const shift=dossier ? Math.min(width*.55,this.width*.31)/this.height*2*targetDist*Math.tan(rad(this.lens(targetDist))/2) : 0;
     Object.assign(this.goal,{x:p.x+Math.cos(this.goal.yaw)*shift,z:p.z-Math.sin(this.goal.yaw)*shift,distance:targetDist,pitch:54});
     this.damping=6;if(snap)this.pose={...this.goal};this.updateCamera();
   }
-  focusGeo(lon:number,lat:number,distance=8.2,snap=false){
+  focusGeo(lon:number,lat:number,distance=26,snap=false){
     const [x,z]=this.atlas.terrain.geo(lon,lat);
     Object.assign(this.goal,{x,z,distance:clamp(distance,NEAR,FAR),pitch:56});
     this.damping=5.6;if(snap)this.pose={...this.goal};this.updateCamera();
@@ -187,21 +189,26 @@ export class WarTable {
     this.liveLayer?.setVisible(visible);
   }
   syncLiveTheater(engine:LiveTheaterEngine,selectedArmyId:string|null,hoveredNodeId:string|null,t:number,dt:number){
-    this.liveLayer?.sync(engine,selectedArmyId,hoveredNodeId,t,dt,this.pose.yaw);
+    this.liveLayer?.sync(engine,selectedArmyId,hoveredNodeId,t,dt,this.pose.yaw,this.pose.distance);
     const battleProgress:Record<string,number>={};
     for(const b of engine.getActiveBattles())battleProgress[b.nodeId]=b.progress;
-    this.surface.updateLiveFrontline(engine.owners,battleProgress);
+    const subOwners=(engine as LiveTheaterEngine & {subOwners?:Record<string,GrandSubFaction>}).subOwners;
+    this.surface.updateLiveFrontline(engine.owners,battleProgress,undefined,subOwners);
+    this.units.syncOwners(engine.owners,subOwners);
   }
   spawnOrderPulse(nodeId:string,isAttack:boolean){
     this.liveLayer?.spawnOrderPulse(nodeId,isAttack);
   }
+  spawnGeoPulse(lon:number,lat:number,isAttack:boolean){
+    this.liveLayer?.spawnGeoPulse(lon,lat,isAttack);
+  }
   armyPosition(armyId:string){
     const p=this.liveLayer?.getArmyWorldPos(armyId);
-    return p?this.project(p.x,p.y+.36,p.z):null;
+    return p?this.project(p.x,p.y+1.05,p.z):null;
   }
   battlePosition(battleId:string){
     const p=this.liveLayer?.getBattleWorldPos(battleId);
-    return p?this.project(p.x,p.y+.32,p.z):null;
+    return p?this.project(p.x,p.y+.95,p.z):null;
   }
   projectGeo(lon:number,lat:number,yOffset=.28){
     const [x,z]=this.atlas.terrain.geo(lon,lat);
@@ -257,7 +264,7 @@ export class WarTable {
   }
   nodePosition(id:string){
     const p=this.units.anchors.get(id);
-    return p?this.project(p.x,p.y+.26,p.z):null;
+    return p?this.project(p.x,p.y+.85,p.z):null;
   }
   private pick(x:number,y:number){
     this.aim(x,y);
@@ -331,28 +338,48 @@ export class WarTable {
       this.bound();
     },options);
     el.addEventListener('contextmenu',e=>e.preventDefault(),options);
+    const landGeoAt=(px:number,py:number):[number,number]|null=>{
+      const hit=this.groundAt(px,py);
+      if(!hit || this.atlas.terrain.terrainHeightAtXZ(hit.x,hit.z)<=0.04)return null;
+      const ll=this.atlas.projection.invert!([
+        (hit.x/BOARD_W+.5)*this.atlas.spec.width,
+        (hit.z/BOARD_D+.5)*this.atlas.spec.height,
+      ]);
+      if(!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1]))return null;
+      return [ll[0],ll[1]];
+    };
     const end=(e:PointerEvent)=>{
       const p=loc(e),press=this.press;
       this.pointers.delete(e.pointerId);if(this.pointers.size)return;
       this.press=null;el.classList.remove('dragging');
       if(e.type!=='pointerup'||!press||press.drag)return;
       const topEl=document.elementFromPoint(e.clientX,e.clientY);
-      // Right-click (without dragging): Mount&Blade / HOI4 quick order or deselect
+      // Right-click (without dragging): Mount&Blade / HOI4 quick order, free-march on land, or deselect
       if(press.rotate){
         if(e.button===2){
           const liveHit=this.pickLive(p.x,p.y);
           if(liveHit?.battleId){this.controls.selectBattle?.(liveHit.battleId);return;}
           const nodeId=topEl?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId??this.pick(p.x,p.y);
-          if(nodeId)this.controls.rightClickNode?.(nodeId);
+          if(nodeId){this.controls.rightClickNode?.(nodeId);return;}
+          const ll=this.controls.clickGround ? landGeoAt(p.x,p.y) : null;
+          if(ll && this.controls.clickGround)this.controls.clickGround(ll[0],ll[1],true);
           else this.controls.rightClickEmpty?.();
         }
         return;
       }
       if(topEl?.closest('[data-army-id],[data-battle-id],[data-node-info]'))return;
+      // Direct click on a DOM town pill must ALWAYS win over 3D raycasts underneath it!
+      const domNodeId=topEl?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
+      if(domNodeId){
+        clearTimeout(this.clickTimer);
+        this.lastTap=null;
+        this.controls.select(domNodeId);
+        return;
+      }
       const liveHit=this.pickLive(p.x,p.y);
       if(liveHit?.battleId){this.controls.selectBattle?.(liveHit.battleId);return;}
       if(liveHit?.armyId){this.controls.selectArmy?.(liveHit.armyId);return;}
-      const id=topEl?.closest<HTMLElement>('[data-node-id]')?.dataset.nodeId??this.pick(p.x,p.y);
+      const id=this.pick(p.x,p.y);
       const t=performance.now(),last=this.lastTap;
       clearTimeout(this.clickTimer);
       if(id){
@@ -360,6 +387,15 @@ export class WarTable {
         this.lastTap=null;
         this.controls.select(id);
         return;
+      }
+      // Classic Mount & Blade single left-click on European landmass -> free march!
+      if(this.controls.clickGround){
+        const ll=landGeoAt(p.x,p.y);
+        if(ll){
+          this.lastTap=null;
+          this.controls.clickGround(ll[0],ll[1],false);
+          return;
+        }
       }
       if(last && t-last.t<340 && Math.hypot(last.x-p.x,last.y-p.y)<12){
         this.lastTap=null;
@@ -380,9 +416,13 @@ export class WarTable {
   progress(next:CampaignProgress,stamp?:string,fraction=0){
     if(!this.scene)return;
     this.surface.updateProgress(next,stamp,fraction);
-    this.units.root.removeFromParent();disposeMeshes(this.units.root);
-    this.units=campaignPieces(this.atlas,next);gradePrint(this.units.root);this.scene.add(this.units.root);
-    this.liveLayer?.setAnchors(this.units.anchors);
+    const conquered=new Set(next.conquered);
+    const useInitial=next.conquered.length===0;
+    const owners:Record<string,'france'|'coalition'>={};
+    for(const n of this.atlas.chapter.nodes){
+      owners[n.id]=conquered.has(n.id)||(useInitial&&n.initialOwner==='france')?'france':'coalition';
+    }
+    this.units.syncOwners(owners);
     if(stamp)this.units.stamp(stamp,fraction);
     this.shadowX=Infinity;
   }
@@ -394,7 +434,7 @@ export class WarTable {
     const p=this.pose,t=now/1000;
     this.candles(t);this.units.tick(t,dt,p.yaw,this.hovered);this.surface.tick(t,dt,p.distance);
     this.controls.tick?.(this,dt,t);
-    const close=p.distance<39,size=close?Math.max(4,p.distance*.6):125;
+    const close=p.distance<68,size=close?Math.max(12,p.distance*.65):125;
     const x=close?p.x:0,z=close?p.z:0;
     if(Math.abs(x-this.shadowX)+Math.abs(z-this.shadowZ)>.2||Math.abs(size-this.shadowDistance)>.22||t-this.lastShadow>(close?.2:2.5)){
       this.sun.position.set(x-92,55,z+44);this.sun.target.position.set(x,0,z);

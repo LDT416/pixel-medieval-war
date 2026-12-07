@@ -12,6 +12,7 @@ import {
   liveTelegraphListMarkup,
   liveTheaterChromeMarkup,
   liveTownInspectorMarkup,
+  MARSHAL_DIRECTIVE_LABEL,
   mountMapSwitch,
   type CampaignViewState,
 } from './campaignMapUi';
@@ -25,6 +26,7 @@ import {
   recordCampaignBattle,
   registerActiveChapter,
   resetProgress,
+  type CampaignNode,
   type CampaignProgress,
   type ChapterData,
   type CampaignVictoryDelta,
@@ -34,8 +36,11 @@ import {WarTable} from './campaignMap3dScene';
 import {
   formatTheaterClock,
   LiveTheaterEngine,
+  type MarshalDirective,
+  type RecruitKind,
   type TheaterOutcome,
   type TheaterSpeed,
+  type TheaterSubFaction,
 } from './liveTheater';
 
 type OpenOptions={showMenu?:boolean;playIntro?:boolean;focusNodeId?:string|null};
@@ -75,6 +80,10 @@ export class CampaignMap3dScreen {
   // Clean HOI4 / Mount&Blade selection state
   private selectedArmyId:string|null='fr_imperial';
   private inspectedTownId:string|null=null;
+  private compactInspectorOpen=false;
+  private lastDockHtml='';
+  private lastInspectorHtml='';
+  private lastArmyTagHtml=new Map<string,string>();
   private openBattleModalId:string|null=null;
   private pendingLiveBattleId:string|null=null;
   private preBattleSpeed:TheaterSpeed=1;
@@ -186,6 +195,7 @@ export class CampaignMap3dScreen {
           select:id=>this.onTownClick(id),
           rightClickNode:id=>this.onTownRightClick(id),
           rightClickEmpty:()=>this.onDeselectAll(),
+          clickGround:(lon:number,lat:number,isRightClick:boolean)=>this.onGroundClick(lon,lat,isRightClick),
           overlay:s=>this.overlay(s),
           tick:(s,dt,t)=>this.onSceneTick(s,dt,t),
           selectArmy:armyId=>this.onSelectArmy(armyId,false),
@@ -256,10 +266,13 @@ export class CampaignMap3dScreen {
     this.dossier.close();
     this.selectedArmyId='fr_imperial';
     this.inspectedTownId=null;
+    // Keep compact landscape phones uncluttered on initial entry until the player taps a unit/city
+    this.compactInspectorOpen=window.innerHeight>480;
     if(this.theater&&this.theater.outcome==='ongoing'&&this.theater.speed===0){
       this.theater.setSpeed(this.lastNonZeroSpeed||1);
     }
     this.setMenu(false);
+    this.refreshTownButtons();
     this.table.chapter();
     this.refreshLiveHud(true);
   }
@@ -289,7 +302,7 @@ export class CampaignMap3dScreen {
     this.syncBoardOwnership();
     this.refresh();
     this.telegraphDirty=true;
-    this.showToast('战局已重置 · 选中下方将领头像或直接点击红色敌城发起进攻',3.5);
+    this.showToast('战局已重置 · 点击欧陆任意陆地自由行军，或点击我方名城征兵整编',3.5);
     this.refreshLiveHud(true);
   }
 
@@ -327,14 +340,37 @@ export class CampaignMap3dScreen {
     this.setHover(null);this.refresh();
   }
 
+  private resolveNodeTier(n:CampaignNode):NonNullable<CampaignNode['cityTier']>{
+    if(n.cityTier)return n.cityTier;
+    if(n.kind==='capital')return 'capital';
+    if(n.kind==='siege')return 'fortress';
+    if(n.kind==='city')return 'metropolis';
+    return 'town';
+  }
+
   private refreshTownButtons(){
     if(!this.atlas)return;
     for(const n of this.atlas.chapter.nodes){
       const b=this.buttons.get(n.id);
       if(!b)continue;
-      const owner=this.theater?.owners[n.id]??'coalition';
+      const owner=this.theater?.owners[n.id]??n.initialOwner??'coalition';
+      const subFaction:TheaterSubFaction=
+        this.theater?.subOwners?.[n.id]??(owner==='france'?'france':(n.initialSubFaction??'britain'));
+      const tier=this.resolveNodeTier(n);
       b.dataset.owner=owner;
+      b.dataset.subFaction=subFaction;
+      b.dataset.tier=tier;
       b.dataset.status=owner==='france'?'conquered':'available';
+      b.classList.toggle('owner-france',owner==='france');
+      b.classList.toggle('owner-coalition',owner!=='france');
+      b.classList.toggle('sub-france',subFaction==='france');
+      b.classList.toggle('sub-britain',subFaction==='britain');
+      b.classList.toggle('sub-prussia',subFaction==='prussia');
+      b.classList.toggle('sub-austria',subFaction==='austria');
+      b.classList.toggle('tier-capital',tier==='capital');
+      b.classList.toggle('tier-metropolis',tier==='metropolis');
+      b.classList.toggle('tier-fortress',tier==='fortress');
+      b.classList.toggle('tier-town',tier==='town');
       b.classList.toggle('is-inspected',this.inspectedTownId===n.id);
       b.setAttribute('aria-disabled','false');
     }
@@ -392,7 +428,7 @@ export class CampaignMap3dScreen {
 
   private onSceneTick(scene:WarTable,dt:number,t:number){
     if(!this.theater)return;
-    const showLive=!this.menuVisible&&scene.pose.distance<=48;
+    const showLive=!this.menuVisible&&scene.pose.distance<=155;
     scene.setLiveVisible(showLive);
     if(!this.menuVisible){
       this.theater.tick(dt);
@@ -416,26 +452,42 @@ export class CampaignMap3dScreen {
   private renderInspector(){
     const el=this.chrome.querySelector<HTMLElement>('#lt-inspector');
     if(!el||!this.theater||!this.atlas)return;
-    if(this.menuVisible){el.hidden=true;return;}
+    const suppressForCompact=window.innerHeight<=480&&!this.compactInspectorOpen&&!this.inspectedTownId;
+    if(this.menuVisible||suppressForCompact){
+      if(!el.hidden||this.lastInspectorHtml!==''){
+        el.hidden=true;
+        el.innerHTML='';
+        this.lastInspectorHtml='';
+      }
+      return;
+    }
+    let nextHtml='';
     if(this.selectedArmyId){
       const army=this.theater.getArmy(this.selectedArmyId);
       if(army){
-        el.innerHTML=liveArmyInspectorMarkup(army,this.theater);
-        el.hidden=false;
-        return;
+        nextHtml=liveArmyInspectorMarkup(army,this.theater);
       }
     }
-    if(this.inspectedTownId){
+    if(!nextHtml&&this.inspectedTownId){
       const node=this.atlas.chapter.nodes.find(n=>n.id===this.inspectedTownId);
       if(node){
         const regName=this.atlas.chapter.regions[node.region]?.name??node.name;
-        el.innerHTML=liveTownInspectorMarkup(node,regName,this.theater,this.selectedArmyId);
-        el.hidden=false;
-        return;
+        nextHtml=liveTownInspectorMarkup(node,regName,this.theater,this.selectedArmyId);
       }
     }
-    el.hidden=true;
-    el.innerHTML='';
+    if(nextHtml){
+      if(nextHtml!==this.lastInspectorHtml){
+        el.innerHTML=nextHtml;
+        this.lastInspectorHtml=nextHtml;
+      }
+      el.hidden=false;
+      return;
+    }
+    if(!el.hidden||this.lastInspectorHtml!==''){
+      el.hidden=true;
+      el.innerHTML='';
+      this.lastInspectorHtml='';
+    }
   }
 
   private refreshLiveHud(force:boolean){
@@ -457,21 +509,41 @@ export class CampaignMap3dScreen {
     if(ratioCo)ratioCo.textContent=`${counts.coTowns} 联军`;
     if(ratioFill)ratioFill.style.width=`${Math.round((counts.frTowns/Math.max(1,counts.totalTowns))*100)}%`;
 
+    const income=this.theater.getDailyIncome();
+    const treasuryEl=this.chrome.querySelector('#lt-treasury');
+    const taxRateEl=this.chrome.querySelector('#lt-tax-rate');
+    const manpowerEl=this.chrome.querySelector('#lt-manpower');
+    const mpRateEl=this.chrome.querySelector('#lt-mp-rate');
+    if(treasuryEl)treasuryEl.textContent=Math.floor(this.theater.treasury).toLocaleString();
+    if(taxRateEl)taxRateEl.textContent=`+${Math.round(income.tax).toLocaleString()}/日`;
+    if(manpowerEl)manpowerEl.textContent=Math.floor(this.theater.manpower).toLocaleString();
+    if(mpRateEl)mpRateEl.textContent=`+${Math.round(income.manpower).toLocaleString()}/日`;
+
     this.chrome.querySelectorAll<HTMLButtonElement>('[data-lt-speed]').forEach(btn=>{
       const s=Number(btn.dataset.ltSpeed);
       btn.classList.toggle('active',s===this.theater!.speed);
     });
 
-    // Bottom HOI4 general portrait bar
+    this.chrome.querySelectorAll<HTMLButtonElement>('[data-global-directive]').forEach(btn=>{
+      btn.classList.toggle('is-active',btn.dataset.globalDirective===this.theater!.globalDirective);
+    });
+
+    if(force)this.refreshTownButtons();
+
+    // Bottom HOI4 general portrait bar (diff-guarded to prevent DOM churn when paused)
     const dockBar=this.chrome.querySelector<HTMLElement>('#lt-army-bar');
     if(dockBar){
-      dockBar.innerHTML=liveArmyDockMarkup(this.theater.armies,this.selectedArmyId,this.theater);
+      const nextDock=liveArmyDockMarkup(this.theater.armies,this.selectedArmyId,this.theater);
+      if(nextDock!==this.lastDockHtml){
+        dockBar.innerHTML=nextDock;
+        this.lastDockHtml=nextDock;
+      }
     }
 
     // Left inspector card
     this.renderInspector();
 
-    // Update on-map compact army counters (with portraits!)
+    // Update on-map compact army counters (diff-guarded)
     for(const army of this.theater.armies){
       const el=this.armyTags.get(army.id);
       if(!el)continue;
@@ -480,7 +552,11 @@ export class CampaignMap3dScreen {
       el.classList.toggle('is-fighting',army.state==='fighting');
       el.classList.toggle('is-retreating',army.state==='retreating');
       const destName=army.targetNodeId?this.theater.getNodeName(army.targetNodeId):undefined;
-      el.innerHTML=liveArmyTagMarkup(army,isSel,destName);
+      const nextTag=liveArmyTagMarkup(army,isSel,destName);
+      if(nextTag!==this.lastArmyTagHtml.get(army.id)){
+        el.innerHTML=nextTag;
+        this.lastArmyTagHtml.set(army.id,nextTag);
+      }
     }
 
     // Sync active live battle bubbles
@@ -599,8 +675,9 @@ export class CampaignMap3dScreen {
     if(!army)return;
     this.selectedArmyId=army.id;
     this.inspectedTownId=null;
+    this.compactInspectorOpen=true;
     this.refreshTownButtons();
-    if(focusCamera)this.table?.focusGeo(army.lon,army.lat,14.2);
+    if(focusCamera)this.table?.focusGeo(army.lon,army.lat,28);
     this.refreshLiveHud(true);
   }
 
@@ -637,7 +714,7 @@ export class CampaignMap3dScreen {
 
     // If player has a French army selected, clicking another town immediately orders a march/attack!
     if(selArmy&&selArmy.faction==='france'&&selArmy.state!=='fighting'&&selArmy.state!=='retreating'){
-      if(!(selArmy.state==='idle'&&selArmy.nodeId===id)){
+      if(!this.theater.isArmyAtTown(selArmy.id,id)){
         this.issueOrderToTown(selArmy.id,id);
         return;
       }
@@ -656,6 +733,45 @@ export class CampaignMap3dScreen {
     this.refreshLiveHud(true);
   }
 
+  private onGroundClick(lon:number,lat:number,isRightClick:boolean){
+    if(this.menuVisible||!this.theater)return;
+    const sel=this.selectedArmyId?this.theater.getArmy(this.selectedArmyId):undefined;
+    const hasFrenchSelected=!!(sel&&sel.faction==='france');
+
+    // If a town card is open with no army selected, left-click on empty land cleanly closes it
+    if(!isRightClick&&!hasFrenchSelected&&this.inspectedTownId){
+      this.onDeselectAll();
+      return;
+    }
+
+    let cmdArmy=hasFrenchSelected?sel!:this.theater.getPlayerArmy();
+    if(!hasFrenchSelected){
+      this.selectedArmyId=cmdArmy.id;
+      this.inspectedTownId=null;
+      this.refreshTownButtons();
+    }
+
+    const res=this.theater.orderArmyToGeo(cmdArmy.id,lon,lat);
+    if(res.ok){
+      const eta=res.etaHours?`（约 ${res.etaHours.toFixed(1)} 小时）`:'';
+      const pauseNote=this.theater.speed===0?' · 已暂停，按空格开始推进':'';
+      if(res.snappedNodeId){
+        const isAttack=this.theater.owners[res.snappedNodeId]!=='france';
+        this.table?.spawnOrderPulse(res.snappedNodeId,isAttack);
+        this.showToast(
+          `${isAttack?'⚔️':'➤'} ${cmdArmy.shortName} 已奉命${isAttack?'进击':'开赴'} ${this.theater.getNodeName(res.snappedNodeId)}${eta}${pauseNote}`,
+          2.8,
+        );
+      }else{
+        this.table?.spawnGeoPulse(lon,lat,false);
+        this.showToast(`🐎 ${cmdArmy.shortName} 野外自由行军${eta}${pauseNote}`,2.5);
+      }
+      this.refreshLiveHud(true);
+    }else if(res.reason){
+      this.showToast(res.reason,2.4);
+    }
+  }
+
   private onTownRightClick(id:string){
     if(this.menuVisible||!this.theater)return;
     const selArmy=this.selectedArmyId?this.theater.getArmy(this.selectedArmyId):undefined;
@@ -671,6 +787,7 @@ export class CampaignMap3dScreen {
     if(this.menuVisible)return;
     this.selectedArmyId=null;
     this.inspectedTownId=null;
+    this.compactInspectorOpen=false;
     this.refreshTownButtons();
     this.refreshLiveHud(true);
   }
@@ -739,6 +856,98 @@ export class CampaignMap3dScreen {
       const bubbleBtn=target.closest<HTMLElement>('[data-battle-id]');
       if(bubbleBtn?.dataset.battleId){
         this.openBattleModal(bubbleBtn.dataset.battleId);
+        return;
+      }
+
+      const recruitBtn=target.closest<HTMLElement>('[data-recruit-kind]');
+      if(recruitBtn?.dataset.recruitKind&&recruitBtn.dataset.recruitNode&&this.theater){
+        const nodeId=recruitBtn.dataset.recruitNode;
+        const kind=recruitBtn.dataset.recruitKind as RecruitKind;
+        const res=this.theater.recruitAtTown(nodeId,kind,this.selectedArmyId??undefined);
+        if(res.ok){
+          this.table?.spawnOrderPulse(nodeId,false);
+          const townName=this.theater.getNodeName(nodeId);
+          const kindName:Record<RecruitKind,string>={
+            infantry:'步兵新兵',
+            cavalry:'骑兵精锐',
+            artillery:'野战炮兵',
+            garrison:'城防守备队',
+            rest:'满编休整',
+          };
+          const detail=res.added?` +${Math.round(res.added)} 人`:'';
+          const costNote=
+            res.goldCost!==undefined&&res.manpowerCost!==undefined
+              ?`（-${res.goldCost}金 · -${res.manpowerCost}人）`
+              :'';
+          this.showToast(res.reason??`🎖 ${townName} 征募${kindName[kind]}${detail}${costNote}`,2.8);
+        }else if(res.reason){
+          this.showToast(res.reason,2.6);
+        }
+        this.refreshLiveHud(true);
+        return;
+      }
+
+      const dirBtn=target.closest<HTMLElement>('[data-marshal-directive]');
+      if(dirBtn?.dataset.marshalDirective&&dirBtn.dataset.directiveArmy&&this.theater){
+        const armyId=dirBtn.dataset.directiveArmy;
+        const directive=dirBtn.dataset.marshalDirective as MarshalDirective;
+        const res=this.theater.setMarshalDirective(armyId,directive);
+        const army=this.theater.getArmy(armyId);
+        if(res.ok){
+          this.showToast(
+            res.reason??`🎖 ${army?.shortName??'军团'} 指令切换为：${MARSHAL_DIRECTIVE_LABEL[directive]}`,
+            2.4,
+          );
+        }else if(res.reason){
+          this.showToast(res.reason,2.4);
+        }
+        this.refreshLiveHud(true);
+        return;
+      }
+
+      const globalDirBtn=target.closest<HTMLElement>('[data-global-directive]');
+      if(globalDirBtn?.dataset.globalDirective&&this.theater){
+        const directive=globalDirBtn.dataset.globalDirective as MarshalDirective;
+        this.theater.setAllMarshalsDirective(directive);
+        const msgMap:Record<MarshalDirective,string>={
+          hold:'🛡 全军战线指令：诸元帅转为固守前沿要地',
+          advance:'⚔️ 全军战线指令：诸元帅全线总攻推进！',
+          rally:'🦅 全军战线指令：诸元帅向皇帝主力集结护驾！',
+          manual:'🖐 全军战线指令：诸元帅切换为手动直属',
+        };
+        this.showToast(msgMap[directive],2.6);
+        this.refreshLiveHud(true);
+        return;
+      }
+
+      const interceptBtn=target.closest<HTMLElement>('[data-intercept-army]');
+      if(interceptBtn?.dataset.interceptArmy&&this.theater){
+        const enemy=this.theater.getArmy(interceptBtn.dataset.interceptArmy);
+        if(enemy){
+          const player=this.theater.getPlayerArmy();
+          this.selectedArmyId=player.id;
+          this.inspectedTownId=null;
+          this.refreshTownButtons();
+          const res=this.theater.orderArmyToGeo(player.id,enemy.lon,enemy.lat);
+          if(res.ok){
+            this.table?.spawnGeoPulse(enemy.lon,enemy.lat,true);
+            const eta=res.etaHours?`（约 ${res.etaHours.toFixed(1)} 小时）`:'';
+            const pauseNote=this.theater.speed===0?' · 已暂停，按空格开始推进':'';
+            this.showToast(`⚔️ ${player.shortName} 已奉命全速迎击 ${enemy.shortName}${eta}${pauseNote}`,2.8);
+            this.refreshLiveHud(true);
+          }else if(res.reason){
+            this.showToast(res.reason,2.4);
+          }
+        }
+        return;
+      }
+
+      const inspectTownBtn=target.closest<HTMLElement>('[data-inspect-town]');
+      if(inspectTownBtn?.dataset.inspectTown){
+        this.selectedArmyId=null;
+        this.inspectedTownId=inspectTownBtn.dataset.inspectTown;
+        this.refreshTownButtons();
+        this.refreshLiveHud(true);
         return;
       }
 
@@ -852,13 +1061,18 @@ export class CampaignMap3dScreen {
     this.viewport.classList.toggle('over-piece',!!n);
     if(n&&this.theater){
       const owner=this.theater.owners[n.id]??'coalition';
+      const subFaction:TheaterSubFaction=
+        this.theater.subOwners?.[n.id]??(owner==='france'?'france':(n.initialSubFaction??'britain'));
       const sel=this.selectedArmyId?this.theater.getArmy(this.selectedArmyId):undefined;
-      const preview=sel&&sel.faction==='france'?this.theater.previewRoute(sel.id,n.id):null;
-      const actionLine=preview
-        ?`${preview.willAttack?'⚔️ 点击发起进攻':'➤ 点击调兵前往'} · 约 ${preview.etaHours.toFixed(1)}h`
-        :`点击查看 ${n.name} 驻防态势`;
+      const atTown=sel&&sel.faction==='france'&&this.theater.isArmyAtTown(sel.id,n.id);
+      const preview=sel&&sel.faction==='france'&&!atTown?this.theater.previewRoute(sel.id,n.id):null;
+      const actionLine=atTown&&owner==='france'
+        ?'🏰 点击进城征兵与整编'
+        :preview
+          ?`${preview.willAttack?'⚔️ 点击率军攻城':'➤ 点击调兵前往'} · 约 ${preview.etaHours.toFixed(1)}h`
+          :`点击查看 ${n.name} 城防与经济`;
       this.hoverPill.innerHTML=`
-        <span class="hp-dot owner-${owner}"></span>
+        <span class="hp-dot owner-${owner} sub-${subFaction}"></span>
         <strong>${n.name}</strong>
         <span class="hp-act ${preview?.willAttack?'is-attack':''}">${actionLine}</span>
       `;
@@ -914,17 +1128,19 @@ export class CampaignMap3dScreen {
     // Clean, ultra-readable HOI4 town badges (zero spiderweb leader lines!)
     for(const n of atlas.chapter.nodes){
       const el=document.createElement('button');
+      const tier=this.resolveNodeTier(n);
       el.type='button';
-      el.className='campaign-node hoi-town-pill';
+      el.className=`campaign-node hoi-town-pill tier-${tier}`;
       el.dataset.nodeId=n.id;
+      el.dataset.tier=tier;
       el.setAttribute('aria-label',n.name+' · '+KIND_LABEL[n.kind]);
-      el.innerHTML=`<i class="hoi-town-dot" aria-hidden="true"></i><b>${n.name}</b>`;
+      el.innerHTML=`<i class="hoi-town-dot" aria-hidden="true"></i>${tier==='capital'?'<i class="hoi-town-crown" aria-hidden="true">★</i>':''}<b>${n.name}</b>`;
       this.labels.append(el);
       this.buttons.set(n.id,el);
     }
 
     this.overviewPin=document.createElement('button');this.overviewPin.type='button';this.overviewPin.id='cm-area';
-    this.overviewPin.className='theatre-pin';this.overviewPin.textContent='进入比利时实时战线';this.labels.append(this.overviewPin);
+    this.overviewPin.className='theatre-pin';this.overviewPin.textContent='进入 1815 欧陆大战略';this.labels.append(this.overviewPin);
 
     const measure=()=>{
       for(const {el} of this.labelsGeo)el.hidden=false;
@@ -941,20 +1157,23 @@ export class CampaignMap3dScreen {
 
   private projectLiveOverlays(s:WarTable){
     if(!this.theater)return;
-    const hideAll=this.menuVisible||s.pose.distance>48;
-    const topSafe=64;
-    const bottomSafe=96;
+    const hideAll=this.menuVisible||s.pose.distance>155;
+    const isCompact=s.height<=480||s.width<=720;
+    const topSafe=s.height<=480?44:s.width<=720?76:64;
+    const bottomSafe=s.height<=480?56:96;
     const sideSafe=10;
 
     const occupied:{x:number;y:number;w:number;h:number}[]=this.townLabelBoxes.map(b=>({
       x:b.x,y:b.y,w:b.w+4,h:b.h+4,
     }));
+    // Reserve bottom-right zoom controls & compass so army tags never stack on top of them
+    occupied.push({x:s.width-30,y:s.height-bottomSafe-56,w:56,h:126});
 
     const isFree=(cx:number,cy:number,w:number,h:number)=>
       !occupied.some(b=>Math.abs(b.x-cx)*2<b.w+w&&Math.abs(b.y-cy)*2<b.h+h);
 
-    // Gentle local offset placement (stays right on top of each army — no flying across the screen!)
-    const placeNearby=(ax:number,ay:number,w:number,h:number,preferDy:number)=>{
+    // Gentle local offset placement (returns null when crowded so low-priority tags can cull cleanly!)
+    const placeNearby=(ax:number,ay:number,w:number,h:number,preferDy:number,mustPlace:boolean)=>{
       const minX=w*0.5+sideSafe,maxX=Math.max(minX,s.width-w*0.5-sideSafe);
       const minY=topSafe+h,maxY=Math.max(minY,s.height-bottomSafe);
       const clampX=(v:number)=>Math.max(minX,Math.min(maxX,v));
@@ -967,15 +1186,15 @@ export class CampaignMap3dScreen {
         [w*0.72,h+14],
         [-w*0.72,h+14],
         [0,h+18],
-        [w*0.9,0],
-        [-w*0.9,0],
+        [w*0.95,0],
+        [-w*0.95,0],
         [0,preferDy-h*2-14],
       ];
       for(const [dx,dy] of offsets){
         const cx=clampX(ax+dx),cy=clampY(ay+dy);
         if(isFree(cx,cy-h*0.5,w,h))return {x:cx,y:cy};
       }
-      return {x:clampX(ax),y:clampY(ay+preferDy)};
+      return mustPlace?{x:clampX(ax),y:clampY(ay+preferDy)}:null;
     };
 
     // 1. Active battles first (high priority!)
@@ -984,28 +1203,38 @@ export class CampaignMap3dScreen {
       if(!el)continue;
       if(hideAll){el.hidden=true;continue;}
       const pos=s.battlePosition(battle.id)??s.projectGeo(battle.lon,battle.lat,.32);
-      el.hidden=!pos.visible;
-      if(!pos.visible)continue;
+      const inView=pos.visible&&pos.x>=-20&&pos.x<=s.width+20&&pos.y>=topSafe-18&&pos.y<=s.height-bottomSafe+24;
+      el.hidden=!inView;
+      if(!inView)continue;
       const bw=el.offsetWidth||144,bh=el.offsetHeight||40;
-      const {x,y}=placeNearby(pos.x,pos.y,bw,bh,-22);
-      occupied.push({x,y:y-bh*0.5,w:bw+6,h:bh+6});
-      el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
+      const placed=placeNearby(pos.x,pos.y,bw,bh,-22,true)!;
+      occupied.push({x:placed.x,y:placed.y-bh*0.5,w:bw+6,h:bh+6});
+      el.style.transform=`translate(${placed.x.toFixed(1)}px,${placed.y.toFixed(1)}px) translate(-50%,-100%)`;
     }
 
-    // 2. Compact portrait army counters
-    const ordered=[...this.theater.armies].sort((a,b)=>(b.id===this.selectedArmyId?2:b.isPlayer?1:0)-(a.id===this.selectedArmyId?2:a.isPlayer?1:0));
+    // 2. Compact portrait army counters (cull crowded non-priority tags on compact/mobile viewports!)
+    const ordered=[...this.theater.armies].sort((a,b)=>
+      (b.id===this.selectedArmyId?4:b.isPlayer?3:b.faction==='france'?2:1)-
+      (a.id===this.selectedArmyId?4:a.isPlayer?3:a.faction==='france'?2:1),
+    );
     for(const army of ordered){
       const el=this.armyTags.get(army.id);
       if(!el)continue;
       const inActiveBattle=army.state==='fighting'&&!!army.battleId&&this.battleBubbles.has(army.battleId);
       if(hideAll||inActiveBattle){el.hidden=true;continue;}
       const pos=s.armyPosition(army.id)??s.projectGeo(army.lon,army.lat,.34);
-      el.hidden=!pos.visible;
-      if(!pos.visible)continue;
+      const inView=pos.visible&&pos.x>=-16&&pos.x<=s.width+16&&pos.y>=topSafe-14&&pos.y<=s.height-bottomSafe+22;
+      if(!inView){el.hidden=true;continue;}
       const aw=el.offsetWidth||108,ah=el.offsetHeight||32;
-      const {x,y}=placeNearby(pos.x,pos.y,aw,ah,-14);
-      occupied.push({x,y:y-ah*0.5,w:aw+4,h:ah+4});
-      el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
+      const isPriority=army.id===this.selectedArmyId||army.isPlayer;
+      const placed=placeNearby(pos.x,pos.y,aw,ah,-14,isPriority||!isCompact);
+      if(!placed){
+        el.hidden=true;
+        continue;
+      }
+      el.hidden=false;
+      occupied.push({x:placed.x,y:placed.y-ah*0.5,w:aw+4,h:ah+4});
+      el.style.transform=`translate(${placed.x.toFixed(1)}px,${placed.y.toFixed(1)}px) translate(-50%,-100%)`;
     }
   }
 
@@ -1022,52 +1251,92 @@ export class CampaignMap3dScreen {
         el.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,-50%) scale('+scale.toFixed(2)+')';
       };
 
-      // Place clean town pills with directional bias matching Belgium geography so 0 labels collide
-      const dirPref:Record<string,[number,number]>={
-        bruxelles:[0,-26],
-        hougoumont:[-54,0],
-        'mont-saint-jean':[58,-4],
-        'quatre-bras':[-54,2],
-        ligny:[48,-12],
-        namur:[48,6],
-        charleroi:[-54,18],
-        gilly:[48,18],
+      // 20-City Smart Label Deconfliction: Capitals & Metropolises always win placement!
+      const tierRank:Record<NonNullable<CampaignNode['cityTier']>,number>={
+        capital:0,
+        metropolis:1,
+        fortress:2,
+        town:3,
       };
-      for(const n of this.atlas!.chapter.nodes){
+      const dirPref:Record<string,[number,number]>={
+        paris:[-10,18],
+        bruxelles:[0,-18],
+        amsterdam:[0,-18],
+        lille:[-46,2],
+        reims:[0,18],
+        metz:[-44,10],
+        strasbourg:[44,12],
+        nantes:[-14,18],
+        lyon:[-12,18],
+        marseille:[0,18],
+        cologne:[-42,-14],
+        mainz:[-44,-4],
+        frankfurt:[46,0],
+        hanover:[0,-18],
+        leipzig:[0,18],
+        berlin:[0,-18],
+        munich:[0,18],
+        prague:[46,2],
+        vienna:[14,18],
+        milan:[0,18],
+      };
+      const sortedNodes=[...this.atlas!.chapter.nodes].sort(
+        (a,b)=>tierRank[this.resolveNodeTier(a)]-tierRank[this.resolveNodeTier(b)],
+      );
+      const topSafe=s.height<=480?44:s.width<=720?76:58;
+      const bottomSafe=s.height<=480?56:94;
+      const isCompactView=s.height<=480||s.width<=720;
+      // Reserve bottom-right zoom & compass area so city pills never hide behind UI controls
+      boxes.push({x:s.width-32,y:s.height-bottomSafe-56,w:62,h:132});
+      if(s.height>480&&s.width>720){
+        boxes.push({x:s.width-108,y:s.height-66,w:210,h:120});
+      }
+      for(const n of sortedNodes){
         const el=this.buttons.get(n.id)!,v=s.nodePosition(n.id)!;
-        el.hidden=this.menuVisible||p.distance>48||!v.visible;
+        // Hide off-screen cities instead of edge-clamping them into viewport border pileups!
+        const inView=v.visible&&v.x>=-10&&v.x<=s.width+10&&v.y>=topSafe-12&&v.y<=s.height-bottomSafe+16;
+        el.hidden=this.menuVisible||p.distance>155||!inView;
         if(el.hidden)continue;
-        const w=Math.max(el.offsetWidth||68,58);
+        const w=Math.max(el.offsetWidth||64,54);
         const h=Math.max(el.offsetHeight||22,20);
-        const [pdx,pdy]=dirPref[n.id]??[0,22];
+        const [pdx,pdy]=dirPref[n.id]??[0,18];
         const candidates:[number,number][]=[
           [v.x+pdx,v.y+pdy],
-          [v.x+pdx,v.y-pdy],
-          [v.x-pdx,v.y+pdy],
-          [v.x,v.y+24],
-          [v.x,v.y-24],
-          [v.x+w*0.72,v.y],
-          [v.x-w*0.72,v.y],
-          [v.x+w*0.72,v.y+26],
-          [v.x-w*0.72,v.y+26],
-          [v.x+w*0.72,v.y-26],
-          [v.x-w*0.72,v.y-26],
+          [v.x,v.y+18],
+          [v.x,v.y-18],
+          [v.x+w*0.65,v.y],
+          [v.x-w*0.65,v.y],
+          [v.x+w*0.58,v.y+16],
+          [v.x-w*0.58,v.y+16],
+          [v.x+w*0.58,v.y-16],
+          [v.x-w*0.58,v.y-16],
+          [v.x,v.y+30],
+          [v.x,v.y-30],
         ];
+        let placed=false;
         let fx=candidates[0][0],fy=candidates[0][1];
         for(const [cx,cy] of candidates){
-          const clampedX=Math.max(w/2+10,Math.min(s.width-w/2-10,cx));
-          const clampedY=Math.max(h/2+60,Math.min(s.height-h/2-96,cy));
-          if(free(clampedX,clampedY,w+6,h+6)){fx=clampedX;fy=clampedY;break;}
+          const clampedX=Math.max(w/2+8,Math.min(s.width-w/2-8,cx));
+          const clampedY=Math.max(h/2+topSafe,Math.min(s.height-h/2-bottomSafe,cy));
+          if(free(clampedX,clampedY,w+4,h+4)){fx=clampedX;fy=clampedY;placed=true;break;}
         }
-        boxes.push({x:fx,y:fy,w:w+6,h:h+6});
-        townBoxes.push({x:fx,y:fy,w:w+6,h:h+6});
+        // On tight compact mobile screens, hide lower-tier pills that have zero collision-free slots
+        if(!placed&&isCompactView&&this.resolveNodeTier(n)!=='capital'){
+          el.hidden=true;
+          continue;
+        }
+        fx=Math.max(w/2+8,Math.min(s.width-w/2-8,fx));
+        fy=Math.max(h/2+topSafe,Math.min(s.height-h/2-bottomSafe,fy));
+        boxes.push({x:fx,y:fy,w:w+4,h:h+4});
+        townBoxes.push({x:fx,y:fy,w:w+4,h:h+4});
         place(el,fx,fy);
       }
       this.townLabelBoxes=townBoxes;
 
-      const b=s.nodePosition('charleroi')!;
-      this.overviewPin.hidden=!b.visible||p.distance<=48;
-      if(!this.overviewPin.hidden){place(this.overviewPin,b.x,b.y-12);boxes.push({x:b.x,y:b.y-12,w:120,h:32});}
+      const anchorId=this.atlas!.chapter.nodes.some(n=>n.id==='paris')?'paris':this.atlas!.chapter.nodes[0].id;
+      const b=s.nodePosition(anchorId);
+      this.overviewPin.hidden=!this.menuVisible||!b||!b.visible||p.distance<=155;
+      if(!this.overviewPin.hidden&&b){place(this.overviewPin,b.x,b.y-12);boxes.push({x:b.x,y:b.y-12,w:140,h:32});}
 
       if(this.menuVisible){
         const rect=this.menu.querySelector('.empire-menu-stack')?.getBoundingClientRect();
@@ -1101,6 +1370,11 @@ export class CampaignMap3dScreen {
       setLiveSpeed:(speed:TheaterSpeed)=>this.setSpeed(speed),
       orderPlayerArmy:(nodeId:string)=>this.theater?.orderPlayerArmy(nodeId)??{ok:false},
       orderArmy:(armyId:string,nodeId:string)=>this.theater?.orderArmy(armyId,nodeId)??{ok:false},
+      orderPlayerToGeo:(lon:number,lat:number)=>this.theater?.orderArmyToGeo(this.theater.getPlayerArmy().id,lon,lat)??{ok:false},
+      recruitAtTown:(nodeId:string,kind:RecruitKind)=>this.theater?.recruitAtTown(nodeId,kind,this.selectedArmyId??undefined)??{ok:false},
+      setMarshalDirective:(armyId:string,directive:MarshalDirective)=>this.theater?.setMarshalDirective(armyId,directive)??{ok:false},
+      setAllMarshalsDirective:(directive:MarshalDirective)=>{this.theater?.setAllMarshalsDirective(directive);this.refreshLiveHud(true);},
+      inspectTown:(nodeId:string)=>{this.selectedArmyId=null;this.inspectedTownId=nodeId;this.refreshTownButtons();this.refreshLiveHud(true);},
       selectArmy:(armyId:string)=>this.onSelectArmy(armyId,false),
       openLiveBattle:(battleId:string)=>this.openBattleModal(battleId),
       openBriefing:(id:string)=>this.brief(id),enterChapter1:()=>this.enterChapter1(),showMenu:()=>this.showMenuOverlay(),

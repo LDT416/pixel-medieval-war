@@ -2,16 +2,26 @@ import * as T from 'three';
 import { box, finish, part, rod, turned } from './campaignMap3dTable';
 import { sheet, type Atlas } from './campaignMap3dTerrain';
 import { canvasTexture, computeFrontlineSegments, type MapFactionOwner } from './campaignMap3dTextures';
+import { SUBFACTION_PALETTE, type GrandSubFaction } from './europeGrandTheater';
 import type {
   ArmyUnit,
   LiveBattle,
   LiveTheaterEngine,
   TheaterFaction,
-  TheaterSubFaction,
 } from './liveTheater';
 
-const ARMY_SCALE = 0.19;
+const ARMY_SCALE_BASE = 0.78;
+const ARMY_SCALE_PLAYER = 0.90;
 const UP = new T.Vector3(0, 1, 0);
+
+type ExtendedArmyUnit = ArmyUnit & {
+  freeTarget?: [number, number] | null;
+  inField?: boolean;
+};
+
+type ExtendedTheaterEngine = LiveTheaterEngine & {
+  subOwners?: Record<string, GrandSubFaction>;
+};
 
 interface ArmyVisual {
   id: string;
@@ -38,6 +48,7 @@ interface BattleVisual {
   innerMat: T.MeshBasicMaterial;
   outerRing: T.Mesh;
   outerMat: T.MeshBasicMaterial;
+  sabers: T.Group;
   smoke: T.Points;
   hitTarget: T.Mesh;
   worldPos: T.Vector3;
@@ -55,6 +66,7 @@ interface OrderPulse {
   mat: T.MeshBasicMaterial;
   age: number;
   duration: number;
+  expand: number;
 }
 
 function makeSmokeSprite(): T.Texture {
@@ -94,11 +106,11 @@ function buildArmyTokenMesh(army: ArmyUnit): {
   outerHalo: { mesh: T.Mesh; mat: T.MeshBasicMaterial };
 } {
   const root = new T.Group();
-  root.scale.setScalar(ARMY_SCALE);
+  root.scale.setScalar(army.isPlayer ? ARMY_SCALE_PLAYER : ARMY_SCALE_BASE);
   root.userData.armyId = army.id;
 
   const isPlayer = army.isPlayer;
-  const sub: TheaterSubFaction = army.subFaction;
+  const sub = army.subFaction as GrandSubFaction;
 
   const metalMat = isPlayer
     ? finish('#E4C373', 0.54, 0.28)
@@ -106,18 +118,38 @@ function buildArmyTokenMesh(army: ArmyUnit): {
       ? finish('#C2A362', 0.44, 0.4)
       : sub === 'prussia'
         ? finish('#A4ACB6', 0.48, 0.42)
-        : finish('#BA9862', 0.4, 0.44);
+        : sub === 'austria'
+          ? finish('#DEC072', 0.5, 0.34)
+          : finish('#BA9862', 0.4, 0.44);
 
   const discColor =
-    sub === 'france' ? '#1E4C84' : sub === 'prussia' ? '#2A323F' : '#9B2B25';
+    sub === 'france'
+      ? '#1E4C84'
+      : sub === 'prussia'
+        ? '#2A323F'
+        : sub === 'austria'
+          ? '#8E6A26'
+          : '#9B2B25';
   const discMat = finish(discColor, 0.16, 0.48);
   const coatMat = finish(
-    sub === 'france' ? '#2C61A0' : sub === 'prussia' ? '#384150' : '#B9362E',
+    sub === 'france'
+      ? '#2C61A0'
+      : sub === 'prussia'
+        ? '#384150'
+        : sub === 'austria'
+          ? '#EFE6CE'
+          : '#B9362E',
     0.1,
     0.64,
   );
   const accentMat = finish(
-    isPlayer ? '#F2D27C' : sub === 'prussia' ? '#DCE2E9' : '#EFE3C8',
+    isPlayer
+      ? '#F2D27C'
+      : sub === 'prussia'
+        ? '#DCE2E9'
+        : sub === 'austria'
+          ? '#D6A73E'
+          : '#EFE3C8',
     0.22,
     0.52,
   );
@@ -190,6 +222,14 @@ function buildArmyTokenMesh(army: ArmyUnit): {
     part(flagGroup, new T.PlaneGeometry(0.54, 0.36), whiteMat, 0.28, poleHeight - 0.21, 0);
     part(flagGroup, new T.BoxGeometry(0.34, 0.065, 0.02), blackMat, 0.28, poleHeight - 0.21, 0);
     part(flagGroup, new T.BoxGeometry(0.065, 0.28, 0.02), blackMat, 0.28, poleHeight - 0.21, 0);
+  } else if (sub === 'austria') {
+    const goldBannerMat = finish('#DFB145', 0.24, 0.48);
+    const blackBannerMat = finish('#201E1B', 0.14, 0.64);
+    goldBannerMat.side = T.DoubleSide;
+    blackBannerMat.side = T.DoubleSide;
+    part(flagGroup, new T.PlaneGeometry(0.56, 0.38), goldBannerMat, 0.29, poleHeight - 0.22, 0);
+    part(flagGroup, new T.BoxGeometry(0.56, 0.13, 0.02), blackBannerMat, 0.29, poleHeight - 0.13, 0);
+    part(flagGroup, new T.BoxGeometry(0.22, 0.06, 0.024), blackBannerMat, 0.29, poleHeight - 0.27, 0);
   } else {
     const redMat = finish('#AE2B25', 0.1, 0.62);
     const goldMat = finish('#E8C676', 0.35, 0.45);
@@ -226,12 +266,12 @@ function buildArmyTokenMesh(army: ArmyUnit): {
   outerMesh.position.y = 0.045;
   root.add(outerMesh);
 
-  // Generous invisible hit cylinder for crisp picking
+  // Generous invisible hit cylinder for crisp picking across Europe
   const hitMesh = new T.Mesh(
-    new T.CylinderGeometry(0.88, 0.88, 2.0, 12),
+    new T.CylinderGeometry(1.05, 1.05, 2.2, 12),
     new T.MeshBasicMaterial({ visible: false }),
   );
-  hitMesh.position.y = 1.0;
+  hitMesh.position.y = 1.1;
   hitMesh.userData.armyId = army.id;
   root.add(hitMesh);
 
@@ -273,6 +313,13 @@ export class LiveTheater3dLayer {
   private readonly routeVisuals = new Map<string, RouteVisual>();
   private readonly battleVisuals = new Map<string, BattleVisual>();
   private readonly pulses: OrderPulse[] = [];
+  private readonly battlingNodesScratch = new Set<string>();
+  private readonly activeBattleIdsScratch = new Set<string>();
+  private readonly activeArmyIdsScratch = new Set<string>();
+  private readonly bucketsScratch = new Map<string, ArmyUnit[]>();
+  private frontlineFrMat: T.MeshBasicMaterial | null = null;
+  private frontlineCoMat: T.MeshBasicMaterial | null = null;
+  private frontlineSeamMat: T.MeshBasicMaterial | null = null;
   private frontlineSig = '';
   private previewSig = '';
   private smokeTex: T.Texture;
@@ -298,7 +345,7 @@ export class LiveTheater3dLayer {
     for (const [nodeId, ring] of this.townRings) {
       const a = anchors.get(nodeId);
       if (a) {
-        ring.mesh.position.set(a.x, a.y + 0.025, a.z);
+        ring.mesh.position.set(a.x, a.y + 0.05, a.z);
       }
     }
   }
@@ -312,35 +359,69 @@ export class LiveTheater3dLayer {
     const a = this.anchors.get(nodeId);
     if (!a) return;
     const mat = new T.MeshBasicMaterial({
-      color: isAttack ? '#E86C4A' : '#F0CE74',
+      color: isAttack ? '#E86C4A' : '#F4D57A',
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
       side: T.DoubleSide,
       depthWrite: false,
     });
-    const mesh = new T.Mesh(new T.RingGeometry(0.18, 0.28, 36), mat);
+    const mesh = new T.Mesh(new T.RingGeometry(0.55, 0.85, 36), mat);
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(a.x, a.y + 0.055, a.z);
+    mesh.position.set(a.x, a.y + 0.09, a.z);
     this.pulsesGroup.add(mesh);
-    this.pulses.push({ mesh, mat, age: 0, duration: 0.85 });
+    this.pulses.push({ mesh, mat, age: 0, duration: 0.85, expand: 2.3 });
+  }
+
+  /** Mount & Blade free-march click confirmation ripple at any [lon, lat] on land */
+  spawnGeoPulse(lon: number, lat: number, isAttack: boolean): void {
+    const [x, z] = this.atlas.terrain.geo(lon, lat);
+    const y = this.atlas.terrain.terrainHeightAtXZ(x, z) + 0.09;
+    const color = isAttack ? '#E86846' : '#F6D87B';
+
+    const innerMat = new T.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.95,
+      side: T.DoubleSide,
+      depthWrite: false,
+    });
+    const innerMesh = new T.Mesh(new T.RingGeometry(0.28, 0.50, 36), innerMat);
+    innerMesh.rotation.x = -Math.PI / 2;
+    innerMesh.position.set(x, y, z);
+    this.pulsesGroup.add(innerMesh);
+    this.pulses.push({ mesh: innerMesh, mat: innerMat, age: 0, duration: 0.72, expand: 2.8 });
+
+    const outerMat = new T.MeshBasicMaterial({
+      color: isAttack ? '#F2986A' : '#FFF0B8',
+      transparent: true,
+      opacity: 0.76,
+      side: T.DoubleSide,
+      depthWrite: false,
+    });
+    const outerMesh = new T.Mesh(new T.RingGeometry(0.54, 0.72, 36), outerMat);
+    outerMesh.rotation.x = -Math.PI / 2;
+    outerMesh.position.set(x, y + 0.01, z);
+    this.pulsesGroup.add(outerMesh);
+    this.pulses.push({ mesh: outerMesh, mat: outerMat, age: 0, duration: 0.95, expand: 3.1 });
   }
 
   private buildTownRings(): void {
+    const ringGeo = new T.RingGeometry(0.62, 0.84, 36);
     for (const n of this.atlas.chapter.nodes) {
       const a = this.anchors.get(n.id);
       const [gx, gz] = this.atlas.terrain.geo(n.lon, n.lat);
       const x = a ? a.x : gx;
       const z = a ? a.z : gz;
-      const y = (a ? a.y : this.atlas.terrain.terrainHeightAtXZ(x, z)) + 0.025;
+      const y = (a ? a.y : this.atlas.terrain.terrainHeightAtXZ(x, z)) + 0.05;
 
       const mat = new T.MeshBasicMaterial({
         color: '#A6352E',
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.74,
         side: T.DoubleSide,
         depthWrite: false,
       });
-      const mesh = new T.Mesh(new T.RingGeometry(0.145, 0.195, 36), mat);
+      const mesh = new T.Mesh(ringGeo, mat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(x, y, z);
       this.townGroup.add(mesh);
@@ -349,36 +430,56 @@ export class LiveTheater3dLayer {
   }
 
   /**
-   * Build elevated 3D HOI4 dual-color frontline ribbons hugging the terrain along
-   * every shared border between French and Coalition territories!
+   * Build elevated 3D HOI4 dual-color glowing frontline ribbons hugging the terrain along
+   * every shared border between French and Coalition territories across Grand Europe!
    */
   private rebuildFrontline3d(owners: Record<string, MapFactionOwner>): void {
     const sig = Object.keys(owners).sort().map(k => `${k}:${owners[k]}`).join('|');
     if (sig === this.frontlineSig) return;
     this.frontlineSig = sig;
+    this.frontlineFrMat = null;
+    this.frontlineCoMat = null;
+    this.frontlineSeamMat = null;
     disposeObjectTree(this.frontlineGroup);
 
     const segments = computeFrontlineSegments(this.atlas, owners);
     if (!segments.length) return;
 
     const frMat = new T.MeshBasicMaterial({
-      color: '#3B84D8',
+      color: '#3E8AE0',
       transparent: true,
       opacity: 0.92,
       depthWrite: false,
     });
     const coMat = new T.MeshBasicMaterial({
-      color: '#D44238',
+      color: '#D8443A',
       transparent: true,
       opacity: 0.92,
       depthWrite: false,
     });
     const seamMat = new T.MeshBasicMaterial({
-      color: '#F5DF9F',
+      color: '#F8E5A4',
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       depthWrite: false,
     });
+    this.frontlineFrMat = frMat;
+    this.frontlineCoMat = coMat;
+    this.frontlineSeamMat = seamMat;
+
+    const flushRun = (frPts: T.Vector3[], coPts: T.Vector3[], midPts: T.Vector3[]) => {
+      if (midPts.length < 2) return;
+      const segs = Math.max(4, midPts.length * 2);
+      this.frontlineGroup.add(
+        new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(frPts), segs, 0.068, 6, false), frMat),
+      );
+      this.frontlineGroup.add(
+        new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(coPts), segs, 0.068, 6, false), coMat),
+      );
+      this.frontlineGroup.add(
+        new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(midPts), segs, 0.032, 5, false), seamMat),
+      );
+    };
 
     for (const seg of segments) {
       const [ax, az] = this.atlas.terrain.geo(seg.a[0], seg.a[1]);
@@ -387,7 +488,7 @@ export class LiveTheater3dLayer {
       const dx = bx - ax;
       const dz = bz - az;
       const len = Math.hypot(dx, dz);
-      if (len < 0.02) continue;
+      if (len < 0.05) continue;
       // Normal in XZ pointing toward French side
       let nx = -dz / len;
       let nz = dx / len;
@@ -398,32 +499,31 @@ export class LiveTheater3dLayer {
         nz = -nz;
       }
 
-      const steps = Math.max(4, Math.min(18, Math.ceil(len / 0.14)));
-      const frPts: T.Vector3[] = [];
-      const coPts: T.Vector3[] = [];
-      const midPts: T.Vector3[] = [];
-      const off = 0.028;
+      const steps = Math.max(4, Math.min(24, Math.ceil(len / 0.55)));
+      const off = 0.13;
+      let frPts: T.Vector3[] = [];
+      let coPts: T.Vector3[] = [];
+      let midPts: T.Vector3[] = [];
       for (let i = 0; i <= steps; i++) {
         const u = i / steps;
         const px = T.MathUtils.lerp(ax, bx, u);
         const pz = T.MathUtils.lerp(az, bz, u);
-        const fy = this.atlas.terrain.terrainHeightAtXZ(px + nx * off, pz + nz * off) + 0.028;
-        const cy = this.atlas.terrain.terrainHeightAtXZ(px - nx * off, pz - nz * off) + 0.028;
-        const my = this.atlas.terrain.terrainHeightAtXZ(px, pz) + 0.032;
+        const mh = this.atlas.terrain.terrainHeightAtXZ(px, pz);
+        if (mh <= 0.04) {
+          flushRun(frPts, coPts, midPts);
+          frPts = [];
+          coPts = [];
+          midPts = [];
+          continue;
+        }
+        const fy = Math.max(mh, this.atlas.terrain.terrainHeightAtXZ(px + nx * off, pz + nz * off)) + 0.062;
+        const cy = Math.max(mh, this.atlas.terrain.terrainHeightAtXZ(px - nx * off, pz - nz * off)) + 0.062;
+        const my = mh + 0.078;
         frPts.push(new T.Vector3(px + nx * off, fy, pz + nz * off));
         coPts.push(new T.Vector3(px - nx * off, cy, pz - nz * off));
         midPts.push(new T.Vector3(px, my, pz));
       }
-
-      this.frontlineGroup.add(
-        new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(frPts), steps * 2, 0.015, 5, false), frMat),
-      );
-      this.frontlineGroup.add(
-        new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(coPts), steps * 2, 0.015, 5, false), coMat),
-      );
-      this.frontlineGroup.add(
-        new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(midPts), steps * 2, 0.007, 4, false), seamMat),
-      );
+      flushRun(frPts, coPts, midPts);
     }
   }
 
@@ -450,31 +550,31 @@ export class LiveTheater3dLayer {
       const [ax, az] = this.atlas.terrain.geo(preview.points[i][0], preview.points[i][1]);
       const [bx, bz] = this.atlas.terrain.geo(preview.points[i + 1][0], preview.points[i + 1][1]);
       const dist = Math.hypot(bx - ax, bz - az);
-      const steps = Math.max(2, Math.min(10, Math.ceil(dist / 0.14)));
+      const steps = Math.max(2, Math.min(14, Math.ceil(dist / 0.55)));
       for (let s = 0; s < steps; s++) {
         const u = s / steps;
         const sx = T.MathUtils.lerp(ax, bx, u);
         const sz = T.MathUtils.lerp(az, bz, u);
-        const sy = this.atlas.terrain.terrainHeightAtXZ(sx, sz) + 0.098;
+        const sy = this.atlas.terrain.terrainHeightAtXZ(sx, sz) + 0.24;
         dense.push(new T.Vector3(sx, sy, sz));
       }
     }
     const lastPt = preview.points[preview.points.length - 1];
     const [lx, lz] = this.atlas.terrain.geo(lastPt[0], lastPt[1]);
-    dense.push(new T.Vector3(lx, this.atlas.terrain.terrainHeightAtXZ(lx, lz) + 0.098, lz));
+    dense.push(new T.Vector3(lx, this.atlas.terrain.terrainHeightAtXZ(lx, lz) + 0.24, lz));
     if (dense.length < 2) return;
 
     // Render crisp dashed preview beads along the route
     const curve = new T.CatmullRomCurve3(dense);
     const totalLen = curve.getLength();
-    const beadCount = Math.max(4, Math.min(28, Math.floor(totalLen / 0.14)));
+    const beadCount = Math.max(4, Math.min(34, Math.floor(totalLen / 0.58)));
     const beadMat = new T.MeshBasicMaterial({
       color: preview.willAttack ? '#F0885A' : '#F4D57E',
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.90,
       depthWrite: false,
     });
-    const beadGeo = new T.SphereGeometry(0.026, 7, 7);
+    const beadGeo = new T.SphereGeometry(0.095, 7, 7);
     for (let i = 1; i < beadCount; i++) {
       const u = i / beadCount;
       const pt = curve.getPoint(u);
@@ -483,9 +583,9 @@ export class LiveTheater3dLayer {
       this.previewGroup.add(bead);
     }
 
-    const tip = createArrowTip(beadMat, 0.095);
+    const tip = createArrowTip(beadMat, 0.32);
     curve.getPoint(0.92, tip.position);
-    tip.position.y += 0.015;
+    tip.position.y += 0.04;
     tip.quaternion.setFromUnitVectors(UP, curve.getTangent(0.92));
     this.previewGroup.add(tip);
   }
@@ -509,14 +609,116 @@ export class LiveTheater3dLayer {
   }
 
   private rebuildRoute(
-    army: ArmyUnit,
+    army: ExtendedArmyUnit,
     engine: LiveTheaterEngine,
     isSelected: boolean,
     now: number,
   ): void {
+    const freeTarget = army.freeTarget ?? null;
+    const isFreeMarch = !!(freeTarget && (army.state === 'marching' || army.state === 'retreating'));
+    const existing = this.routeVisuals.get(army.id);
+
+    if (isFreeMarch && freeTarget) {
+      const sig = `free:${army.state}:${isSelected ? 1 : 0}:${freeTarget[0].toFixed(2)},${freeTarget[1].toFixed(2)}:${army.lon.toFixed(1)},${army.lat.toFixed(1)}`;
+      if (existing && existing.signature === sig && now - existing.lastBuildTime < 0.22) {
+        return;
+      }
+      if (existing) {
+        existing.group.removeFromParent();
+        disposeObjectTree(existing.group);
+      }
+
+      const [ax, az] = this.atlas.terrain.geo(army.lon, army.lat);
+      const [bx, bz] = this.atlas.terrain.geo(freeTarget[0], freeTarget[1]);
+      const dist = Math.hypot(bx - ax, bz - az);
+      if (dist < 0.12) {
+        this.routeVisuals.delete(army.id);
+        return;
+      }
+
+      const group = new T.Group();
+      const heightOffset = isSelected ? 0.24 : 0.19;
+      const steps = Math.max(6, Math.min(28, Math.ceil(dist / 0.55)));
+      const dense: T.Vector3[] = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const sx = T.MathUtils.lerp(ax, bx, u);
+        const sz = T.MathUtils.lerp(az, bz, u);
+        const sy = this.atlas.terrain.terrainHeightAtXZ(sx, sz) + heightOffset;
+        dense.push(new T.Vector3(sx, sy, sz));
+      }
+
+      const curve = new T.CatmullRomCurve3(dense);
+      const isFr = army.faction === 'france';
+      const dashColor = isSelected ? '#F7DB82' : isFr ? '#62A4EA' : '#DC5C4E';
+      const dashEmissive = isSelected ? '#C8983C' : isFr ? '#2A5C99' : '#8A2820';
+
+      // Crisp 3D dashed cylinders along the free-march curve
+      const dashCount = Math.max(4, Math.min(30, Math.floor(dist / 0.62)));
+      const dashMat = new T.MeshStandardMaterial({
+        color: dashColor,
+        emissive: dashEmissive,
+        emissiveIntensity: isSelected ? 0.68 : 0.48,
+        roughness: 0.34,
+        metalness: 0.28,
+      });
+      const dashRadius = isSelected ? 0.135 : 0.095;
+      const dashLen = Math.min(0.46, (dist / dashCount) * 0.64);
+      const dashGeo = new T.CylinderGeometry(dashRadius, dashRadius, dashLen, 7);
+      for (let i = 1; i < dashCount; i++) {
+        const u = i / dashCount;
+        const pt = curve.getPoint(u);
+        const tan = curve.getTangent(u);
+        const seg = new T.Mesh(dashGeo, dashMat);
+        seg.position.copy(pt);
+        seg.quaternion.setFromUnitVectors(UP, tan);
+        group.add(seg);
+      }
+
+      // Arrow tip approaching the free-march destination
+      const arrowMat = new T.MeshStandardMaterial({
+        color: isSelected ? '#FFEA9E' : dashColor,
+        emissive: dashEmissive,
+        emissiveIntensity: 0.78,
+        roughness: 0.28,
+        metalness: 0.36,
+      });
+      const arrow = createArrowTip(arrowMat, isSelected ? 0.44 : 0.32);
+      const uTip = Math.max(0.5, 1 - 0.56 / Math.max(0.6, dist));
+      curve.getPoint(uTip, arrow.position);
+      arrow.position.y += 0.06;
+      arrow.quaternion.setFromUnitVectors(UP, curve.getTangent(uTip));
+      group.add(arrow);
+
+      // Glowing golden waypoint beacon at freeTarget
+      const ty = this.atlas.terrain.terrainHeightAtXZ(bx, bz);
+      const pinRingMat = new T.MeshBasicMaterial({
+        color: isSelected ? '#FFE58A' : dashColor,
+        transparent: true,
+        opacity: 0.92,
+        side: T.DoubleSide,
+        depthWrite: false,
+      });
+      const pinRing = new T.Mesh(new T.RingGeometry(0.36, 0.58, 28), pinRingMat);
+      pinRing.rotation.x = -Math.PI / 2;
+      pinRing.position.set(bx, ty + 0.11, bz);
+      group.add(pinRing);
+
+      const pinStem = new T.Mesh(new T.CylinderGeometry(0.048, 0.066, 1.05, 8), arrowMat);
+      pinStem.position.set(bx, ty + 0.62, bz);
+      group.add(pinStem);
+
+      const pinGem = new T.Mesh(new T.OctahedronGeometry(0.26, 0), arrowMat);
+      pinGem.position.set(bx, ty + 1.24, bz);
+      group.add(pinGem);
+
+      this.routesGroup.add(group);
+      this.routeVisuals.set(army.id, { group, signature: sig, lastBuildTime: now });
+      return;
+    }
+
     const pts = engine.getRemainingPolyline(army);
     const sig = `${army.state}:${isSelected ? 1 : 0}:${army.legFrom ?? ''}>${army.route.join(',')}:${Math.round(army.legProgress * 8)}`;
-    const existing = this.routeVisuals.get(army.id);
     if (pts.length < 2) {
       if (existing) {
         existing.group.removeFromParent();
@@ -535,13 +737,13 @@ export class LiveTheater3dLayer {
 
     const group = new T.Group();
     const curvePts: T.Vector3[] = [];
-    const heightOffset = isSelected ? 0.096 : army.faction === 'france' ? 0.076 : 0.068;
+    const heightOffset = isSelected ? 0.24 : army.faction === 'france' ? 0.19 : 0.16;
     for (const [lon, lat] of pts) {
       const [wx, wz] = this.atlas.terrain.geo(lon, lat);
       const wy = this.atlas.terrain.terrainHeightAtXZ(wx, wz) + heightOffset;
       if (
         curvePts.length === 0 ||
-        curvePts[curvePts.length - 1].distanceToSquared(new T.Vector3(wx, wy, wz)) > 0.0004
+        curvePts[curvePts.length - 1].distanceToSquared(new T.Vector3(wx, wy, wz)) > 0.002
       ) {
         curvePts.push(new T.Vector3(wx, wy, wz));
       }
@@ -551,7 +753,7 @@ export class LiveTheater3dLayer {
       for (let i = 0; i < curvePts.length - 1; i++) {
         const a = curvePts[i];
         const b = curvePts[i + 1];
-        const steps = Math.max(2, Math.min(10, Math.ceil(a.distanceTo(b) / 0.15)));
+        const steps = Math.max(2, Math.min(18, Math.ceil(a.distanceTo(b) / 0.55)));
         for (let s = 0; s < steps; s++) {
           const u = s / steps;
           const sx = T.MathUtils.lerp(a.x, b.x, u);
@@ -565,7 +767,7 @@ export class LiveTheater3dLayer {
       const curve = new T.CatmullRomCurve3(dense);
       const isFr = army.faction === 'france';
       const isRetreat = army.state === 'retreating';
-      const tubeRadius = isSelected ? 0.036 : isFr ? 0.024 : 0.021;
+      const tubeRadius = isSelected ? 0.115 : isFr ? 0.082 : 0.072;
 
       const tubeMat = new T.MeshStandardMaterial({
         color: isRetreat ? '#847460' : isSelected ? '#F0CE74' : isFr ? '#3E7CC4' : '#B83830',
@@ -577,13 +779,13 @@ export class LiveTheater3dLayer {
         opacity: isRetreat ? 0.58 : 0.96,
       });
       const tube = new T.Mesh(
-        new T.TubeGeometry(curve, Math.min(64, dense.length * 3), tubeRadius, 7, false),
+        new T.TubeGeometry(curve, Math.min(72, dense.length * 3), tubeRadius, 7, false),
         tubeMat,
       );
       group.add(tube);
 
       if (isSelected && !isRetreat) {
-        const underPts = dense.map(v => new T.Vector3(v.x, v.y - 0.024, v.z));
+        const underPts = dense.map(v => new T.Vector3(v.x, v.y - 0.06, v.z));
         const underCurve = new T.CatmullRomCurve3(underPts);
         const underMat = new T.MeshStandardMaterial({
           color: '#1E4A80',
@@ -594,7 +796,7 @@ export class LiveTheater3dLayer {
         });
         group.add(
           new T.Mesh(
-            new T.TubeGeometry(underCurve, Math.min(48, dense.length * 2), 0.028, 6, false),
+            new T.TubeGeometry(underCurve, Math.min(54, dense.length * 2), 0.095, 6, false),
             underMat,
           ),
         );
@@ -607,10 +809,10 @@ export class LiveTheater3dLayer {
         roughness: 0.32,
         metalness: 0.36,
       });
-      const arrow = createArrowTip(tipMat, isSelected ? 0.115 : 0.078);
+      const arrow = createArrowTip(tipMat, isSelected ? 0.36 : 0.25);
       const uTip = 0.87;
       curve.getPoint(uTip, arrow.position);
-      arrow.position.y += 0.022;
+      arrow.position.y += 0.05;
       arrow.quaternion.setFromUnitVectors(UP, curve.getTangent(uTip));
       group.add(arrow);
     }
@@ -623,33 +825,63 @@ export class LiveTheater3dLayer {
     let vis = this.battleVisuals.get(battle.id);
     if (!vis) {
       const root = new T.Group();
+      root.scale.setScalar(0.95);
       root.userData.battleId = battle.id;
 
-      const innerMat = new T.MeshBasicMaterial({
-        color: '#DE5A34',
+      const coreMat = new T.MeshBasicMaterial({
+        color: '#FF9442',
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.45,
         side: T.DoubleSide,
         depthWrite: false,
       });
-      const innerRing = new T.Mesh(new T.RingGeometry(0.18, 0.27, 36), innerMat);
+      const coreGlow = new T.Mesh(new T.CircleGeometry(0.52, 24), coreMat);
+      coreGlow.rotation.x = -Math.PI / 2;
+      coreGlow.position.y = 0.07;
+      root.add(coreGlow);
+
+      const innerMat = new T.MeshBasicMaterial({
+        color: '#E65C32',
+        transparent: true,
+        opacity: 0.90,
+        side: T.DoubleSide,
+        depthWrite: false,
+      });
+      const innerRing = new T.Mesh(new T.RingGeometry(0.68, 0.98, 36), innerMat);
       innerRing.rotation.x = -Math.PI / 2;
-      innerRing.position.y = 0.055;
+      innerRing.position.y = 0.09;
       root.add(innerRing);
 
       const outerMat = new T.MeshBasicMaterial({
-        color: '#F0CE74',
+        color: '#F2D078',
         transparent: true,
-        opacity: 0.66,
+        opacity: 0.72,
         side: T.DoubleSide,
         depthWrite: false,
       });
-      const outerRing = new T.Mesh(new T.RingGeometry(0.30, 0.39, 40), outerMat);
+      const outerRing = new T.Mesh(new T.RingGeometry(1.06, 1.38, 40), outerMat);
       outerRing.rotation.x = -Math.PI / 2;
-      outerRing.position.y = 0.05;
+      outerRing.position.y = 0.08;
       root.add(outerRing);
 
-      const count = 18;
+      // Crossed sabers emblem rising above the active battle
+      const sabers = new T.Group();
+      sabers.position.y = 0.72;
+      const steelMat = finish('#E8EEF5', 0.65, 0.25);
+      steelMat.emissive.set('#6E5834');
+      steelMat.emissiveIntensity = 0.35;
+      const hiltMat = finish('#E2BE68', 0.58, 0.30);
+      for (const sign of [-1, 1]) {
+        const blade = new T.Group();
+        blade.rotation.z = sign * 0.68;
+        box(blade, steelMat, 0.085, 1.12, 0.032, 0, 0.22, sign * 0.02);
+        box(blade, hiltMat, 0.32, 0.065, 0.065, 0, -0.30, sign * 0.02);
+        box(blade, hiltMat, 0.07, 0.22, 0.06, 0, -0.44, sign * 0.02);
+        sabers.add(blade);
+      }
+      root.add(sabers);
+
+      const count = 20;
       const coords = new Float32Array(count * 3);
       const smokeGeo = new T.BufferGeometry();
       smokeGeo.setAttribute(
@@ -658,22 +890,22 @@ export class LiveTheater3dLayer {
       );
       const smokeMat = new T.PointsMaterial({
         map: this.smokeTex,
-        color: '#E5B26E',
+        color: '#E8B672',
         transparent: true,
-        opacity: 0.76,
-        size: 0.095,
+        opacity: 0.78,
+        size: 0.38,
         depthWrite: false,
       });
       const smoke = new T.Points(smokeGeo, smokeMat);
       smoke.frustumCulled = false;
-      smoke.position.y = 0.1;
+      smoke.position.y = 0.28;
       root.add(smoke);
 
       const hitTarget = new T.Mesh(
-        new T.CylinderGeometry(0.36, 0.36, 0.62, 14),
+        new T.CylinderGeometry(1.35, 1.35, 2.2, 14),
         new T.MeshBasicMaterial({ visible: false }),
       );
-      hitTarget.position.y = 0.30;
+      hitTarget.position.y = 1.1;
       hitTarget.userData.battleId = battle.id;
       root.add(hitTarget);
 
@@ -687,6 +919,7 @@ export class LiveTheater3dLayer {
         innerMat,
         outerRing,
         outerMat,
+        sabers,
         smoke,
         hitTarget,
         worldPos: new T.Vector3(),
@@ -703,17 +936,27 @@ export class LiveTheater3dLayer {
     time: number,
     dt: number,
     yaw: number,
+    camDist = 46,
   ): void {
+    const extEngine = engine as ExtendedTheaterEngine;
+    const subOwners = extEngine.subOwners;
     const activeBattles = engine.getActiveBattles();
-    const battlingNodes = new Set(activeBattles.map(b => b.nodeId));
+    this.battlingNodesScratch.clear();
+    for (const b of activeBattles) this.battlingNodesScratch.add(b.nodeId);
 
-    // 0. Rebuild 3D HOI4 frontline ribbon whenever town ownership changes
+    // 0. Rebuild 3D HOI4 frontline ribbon whenever town ownership changes & gently pulse it
     this.rebuildFrontline3d(engine.owners);
+    if (this.frontlineFrMat && this.frontlineCoMat && this.frontlineSeamMat) {
+      const glow = 0.5 + 0.5 * Math.sin(time * 2.6);
+      this.frontlineFrMat.opacity = 0.82 + 0.16 * glow;
+      this.frontlineCoMat.opacity = 0.82 + 0.16 * glow;
+      this.frontlineSeamMat.opacity = 0.74 + 0.24 * (0.5 + 0.5 * Math.sin(time * 3.4 + 0.8));
+    }
 
     // 0.5. Hover route preview when a French army is selected
     this.rebuildHoverPreview(engine, selectedArmyId, hoveredNodeId);
 
-    // 0.75. Animate order-confirmation ripple rings
+    // 0.75. Animate order-confirmation & free-march ripple rings
     for (let i = this.pulses.length - 1; i >= 0; i--) {
       const p = this.pulses[i];
       p.age += dt;
@@ -724,69 +967,103 @@ export class LiveTheater3dLayer {
         p.mat.dispose();
         this.pulses.splice(i, 1);
       } else {
-        const s = 1 + frac * 2.2;
+        const s = 1 + frac * p.expand;
         p.mesh.scale.set(s, s, 1);
-        p.mat.opacity = (1 - frac) * 0.9;
+        p.mat.opacity = (1 - frac) * 0.92;
       }
     }
 
-    // 1. Update dynamic town ownership collars
+    // 1. Update dynamic town ownership collars (4-faction aware)
     for (const [nodeId, ring] of this.townRings) {
       const owner = engine.owners[nodeId] ?? 'coalition';
       ring.owner = owner;
-      const inBattle = battlingNodes.has(nodeId);
+      const sub: GrandSubFaction =
+        owner === 'france'
+          ? 'france'
+          : (subOwners?.[nodeId] && subOwners[nodeId] !== 'france' ? subOwners[nodeId] : 'britain');
+      const inBattle = this.battlingNodesScratch.has(nodeId);
       if (inBattle) {
         const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
         ring.mat.color.set(owner === 'france' ? '#5294DF' : '#E04D40');
-        ring.mat.opacity = 0.68 + 0.30 * pulse;
-        const s = 1.05 + 0.14 * pulse;
+        ring.mat.opacity = 0.70 + 0.28 * pulse;
+        const s = 1.05 + 0.16 * pulse;
         ring.mesh.scale.set(s, s, 1);
       } else {
-        ring.mat.color.set(owner === 'france' ? '#326DB0' : '#B43B32');
-        ring.mat.opacity = 0.72;
+        ring.mat.color.set(SUBFACTION_PALETTE[sub].ribbonHex);
+        ring.mat.opacity = 0.74;
         ring.mesh.scale.set(1, 1, 1);
       }
     }
 
-    // 2. Group co-located armies cleanly beside towns/clashes
-    const buckets = new Map<string, ArmyUnit[]>();
+    // 2. Clean up removed armies if any, and group co-located armies beside towns/clashes
+    this.activeArmyIdsScratch.clear();
+    for (const list of this.bucketsScratch.values()) list.length = 0;
     for (const army of engine.armies) {
+      this.activeArmyIdsScratch.add(army.id);
+      const extArmy = army as ExtendedArmyUnit;
       const key =
         army.state === 'fighting' && army.battleId
           ? 'b:' + army.battleId
-          : army.state === 'idle'
+          : army.state === 'idle' && !extArmy.inField
             ? 'n:' + army.nodeId
             : 'm:' + army.id;
-      const list = buckets.get(key) ?? [];
+      let list = this.bucketsScratch.get(key);
+      if (!list) {
+        list = [];
+        this.bucketsScratch.set(key, list);
+      }
       list.push(army);
-      buckets.set(key, list);
+    }
+    for (const [id, vis] of this.armyVisuals) {
+      if (!this.activeArmyIdsScratch.has(id)) {
+        vis.root.removeFromParent();
+        const hitIdx = this.rayTargets.indexOf(vis.root);
+        if (hitIdx >= 0) this.rayTargets.splice(hitIdx, 1);
+        disposeObjectTree(vis.root);
+        this.armyVisuals.delete(id);
+        const route = this.routeVisuals.get(id);
+        if (route) {
+          route.group.removeFromParent();
+          disposeObjectTree(route.group);
+          this.routeVisuals.delete(id);
+        }
+      }
     }
 
+    const distScale = T.MathUtils.clamp(camDist / 44, 0.62, 1.48);
+
     for (const army of engine.armies) {
+      const extArmy = army as ExtendedArmyUnit;
       const vis = this.ensureArmyVisual(army);
       const [gx, gz] = this.atlas.terrain.geo(army.lon, army.lat);
       let ox = 0;
       let oz = 0;
 
-      if (army.state === 'idle') {
-        const list = buckets.get('n:' + army.nodeId) ?? [army];
+      if (army.state === 'idle' && !extArmy.inField) {
+        const list = this.bucketsScratch.get('n:' + army.nodeId) ?? [army];
         const idx = list.indexOf(army);
         const angle = -Math.PI * 0.25 + idx * 1.35 + (army.faction === 'coalition' ? Math.PI : 0);
-        const radius = 0.26;
+        const radius = 1.05;
         ox = Math.cos(angle) * radius;
         oz = Math.sin(angle) * radius;
       } else if (army.state === 'fighting' && army.battleId) {
-        const list = buckets.get('b:' + army.battleId) ?? [army];
-        const sideList = list.filter(a => a.faction === army.faction);
-        const idx = sideList.indexOf(army);
+        const list = this.bucketsScratch.get('b:' + army.battleId) ?? [army];
+        let sideCount = 0;
+        let idx = 0;
+        for (const other of list) {
+          if (other.faction === army.faction) {
+            if (other === army) idx = sideCount;
+            sideCount++;
+          }
+        }
         const sideSign = army.faction === 'france' ? -1 : 1;
-        ox = sideSign * 0.23 + Math.sin(time * 12 + idx) * 0.012;
-        oz = (idx - (sideList.length - 1) * 0.5) * 0.24 + sideSign * 0.08;
+        ox = sideSign * 0.92 + Math.sin(time * 12 + idx) * 0.045;
+        oz = (idx - (sideCount - 1) * 0.5) * 0.88 + sideSign * 0.24;
       }
 
       const tx = gx + ox;
       const tz = gz + oz;
-      const ty = this.atlas.terrain.terrainHeightAtXZ(tx, tz) + 0.018;
+      const ty = this.atlas.terrain.terrainHeightAtXZ(tx, tz) + 0.04;
 
       if (!vis.initialized) {
         vis.worldPos.set(tx, ty, tz);
@@ -800,9 +1077,10 @@ export class LiveTheater3dLayer {
 
       const bob =
         army.state === 'marching' || army.state === 'retreating'
-          ? Math.abs(Math.sin(time * 7.5 + army.lon * 10)) * 0.025
+          ? Math.abs(Math.sin(time * 7.5 + army.lon * 10)) * 0.085
           : 0;
 
+      vis.root.scale.setScalar((army.isPlayer ? ARMY_SCALE_PLAYER : ARMY_SCALE_BASE) * distScale);
       vis.root.position.set(vis.worldPos.x, vis.worldPos.y + bob, vis.worldPos.z);
       vis.root.rotation.y = yaw * 0.35 + army.heading * 0.25;
       vis.flagGroup.rotation.y = Math.sin(time * 4.2 + army.lon * 6) * 0.14;
@@ -817,22 +1095,23 @@ export class LiveTheater3dLayer {
         vis.outerHalo.mat.opacity = 0.45 + 0.42 * (1 - pulse * 0.45);
         vis.innerRing.rotation.z = time * 1.05;
       } else if (army.isPlayer) {
-        vis.innerMat.opacity = 0.32;
-        vis.outerHalo.mat.opacity = 0.12;
+        vis.innerMat.opacity = 0.34;
+        vis.outerHalo.mat.opacity = 0.14;
         vis.outerHalo.mesh.scale.set(1, 1, 1);
       } else {
         vis.innerMat.opacity = 0;
         vis.outerHalo.mat.opacity = 0;
       }
 
-      // 3. Marching route trail
-      this.rebuildRoute(army, engine, isSelected, time);
+      // 3. Marching route trail (road OR Mount & Blade free-march)
+      this.rebuildRoute(extArmy, engine, isSelected, time);
     }
 
-    // 4. Sync active live battle rings & gunsmoke
-    const activeIds = new Set(activeBattles.map(b => b.id));
+    // 4. Sync active live battle rings, crossed sabers & billowing gunsmoke
+    this.activeBattleIdsScratch.clear();
+    for (const b of activeBattles) this.activeBattleIdsScratch.add(b.id);
     for (const [id, vis] of this.battleVisuals) {
-      if (!activeIds.has(id)) {
+      if (!this.activeBattleIdsScratch.has(id)) {
         vis.root.removeFromParent();
         const hitIdx = this.rayTargets.indexOf(vis.hitTarget);
         if (hitIdx >= 0) this.rayTargets.splice(hitIdx, 1);
@@ -844,7 +1123,7 @@ export class LiveTheater3dLayer {
     for (const battle of activeBattles) {
       const vis = this.ensureBattleVisual(battle);
       const [bx, bz] = this.atlas.terrain.geo(battle.lon, battle.lat);
-      const by = this.atlas.terrain.terrainHeightAtXZ(bx, bz) + 0.024;
+      const by = this.atlas.terrain.terrainHeightAtXZ(bx, bz) + 0.05;
       vis.worldPos.set(bx, by, bz);
       vis.root.position.copy(vis.worldPos);
 
@@ -855,14 +1134,19 @@ export class LiveTheater3dLayer {
 
       const outerScale = 0.85 + 0.92 * wave;
       vis.outerRing.scale.set(outerScale, outerScale, 1);
-      vis.outerMat.opacity = (1 - wave) * 0.80;
+      vis.outerMat.opacity = (1 - wave) * 0.82;
+
+      vis.sabers.rotation.y = yaw;
+      vis.sabers.position.y = 0.72 + Math.sin(time * 4.8) * 0.08;
+      const clash = 1.0 + Math.abs(Math.sin(time * 7.2)) * 0.08;
+      vis.sabers.scale.setScalar(clash);
 
       const positions = vis.smoke.geometry.getAttribute('position') as T.BufferAttribute;
       for (let i = 0; i < positions.count; i++) {
         const phase = (time * 0.55 + i * 0.618) % 1;
         const angle = i * 2.399 + time * 1.1;
-        const r = 0.04 + phase * 0.15;
-        positions.setXYZ(i, Math.cos(angle) * r, phase * 0.44, Math.sin(angle) * r);
+        const r = 0.14 + phase * 0.58;
+        positions.setXYZ(i, Math.cos(angle) * r, phase * 1.65, Math.sin(angle) * r);
       }
       positions.needsUpdate = true;
     }
@@ -886,6 +1170,13 @@ export class LiveTheater3dLayer {
     this.routeVisuals.clear();
     this.battleVisuals.clear();
     this.pulses.length = 0;
+    this.battlingNodesScratch.clear();
+    this.activeBattleIdsScratch.clear();
+    this.activeArmyIdsScratch.clear();
+    this.bucketsScratch.clear();
+    this.frontlineFrMat = null;
+    this.frontlineCoMat = null;
+    this.frontlineSeamMat = null;
     disposeObjectTree(this.root);
     this.smokeTex.dispose();
   }

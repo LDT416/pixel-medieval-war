@@ -3476,6 +3476,50 @@
   color: #E8CA80;
   white-space: nowrap;
 }
+.hoi-theater-badge .badge-short {
+  display: none;
+}
+
+.hoi-econ-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(182, 149, 87, 0.35);
+}
+.hoi-econ-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 7px;
+  background: rgba(16, 13, 10, 0.68);
+  border: 1px solid rgba(185, 154, 96, 0.45);
+  box-shadow: inset 0 1px 0 rgba(240, 214, 150, 0.12);
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+.hoi-econ-chip .econ-ico {
+  font-size: 11px;
+  line-height: 1;
+}
+.hoi-econ-chip strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: #F2E4C2;
+}
+.hoi-econ-chip.gold strong {
+  color: #ECD084;
+}
+.hoi-econ-chip.manpower strong {
+  color: #CFE0EE;
+}
+.hoi-econ-chip small {
+  font-size: 10px;
+  color: #9EC28E;
+  font-weight: 600;
+}
 
 .hoi-front-meter {
   display: inline-flex;
@@ -3603,16 +3647,21 @@
 .hoi-inspector {
   position: absolute;
   left: 14px;
-  top: 68px;
+  top: 66px;
   z-index: 18;
   pointer-events: auto;
-  width: 280px;
+  width: 294px;
   max-width: calc(100vw - 28px);
+  max-height: calc(100dvh - 158px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(185, 154, 96, 0.45) transparent;
 }
 .hoi-inspector[hidden] { display: none; }
 
 .hoi-insp-card {
-  background: rgba(27, 22, 18, 0.94);
+  background: rgba(25, 20, 16, 0.94);
   border: 1.5px solid #9F834F;
   border-top: 4px solid #356DB0;
   box-shadow:
@@ -3622,15 +3671,22 @@
   padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   backdrop-filter: blur(6px);
 }
 .hoi-insp-card.faction-coalition,
-.hoi-insp-card.owner-coalition {
+.hoi-insp-card.owner-coalition,
+.hoi-insp-card.sub-britain {
   border-top-color: #B43730;
 }
 .hoi-insp-card.sub-prussia {
-  border-top-color: #6B7787;
+  border-top-color: #778598;
+}
+.hoi-insp-card.sub-austria {
+  border-top-color: #CFA64C;
+}
+.hoi-insp-card.sub-france {
+  border-top-color: #356DB0;
 }
 
 .hoi-insp-head {
@@ -3667,15 +3723,49 @@
   padding-right: 18px;
 }
 .hoi-insp-faction {
-  display: block;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
   font-size: 10.5px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: #C7A866;
   margin-bottom: 2px;
 }
 .hoi-insp-card.faction-coalition .hoi-insp-faction,
 .hoi-insp-card.owner-coalition .hoi-insp-faction {
   color: #E28279;
+}
+.hoi-insp-card.sub-prussia .hoi-insp-faction {
+  color: #B3C1D4;
+}
+.hoi-insp-card.sub-austria .hoi-insp-faction {
+  color: #E8C773;
+}
+.hoi-insp-card.sub-france .hoi-insp-faction {
+  color: #8FC0F2;
+}
+.hoi-tier-badge {
+  display: inline-block;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border: 1px solid rgba(198, 166, 98, 0.55);
+  background: rgba(196, 157, 82, 0.16);
+  color: #EED492;
+  letter-spacing: 0.06em;
+  line-height: 1.25;
+}
+.hoi-tier-badge.tier-capital {
+  border-color: #ECC972;
+  background: rgba(212, 168, 66, 0.28);
+  color: #FCE6A6;
+}
+.hoi-tier-badge.tier-fortress {
+  border-color: rgba(164, 178, 194, 0.55);
+  background: rgba(118, 134, 152, 0.24);
+  color: #D7E2EE;
 }
 .hoi-insp-title h3 {
   margin: 0;
@@ -3756,6 +3846,12 @@
 }
 .hoi-insp-card.faction-coalition .hoi-bar-track .fill-men {
   background: linear-gradient(90deg, #982D26 0%, #D94F45 100%);
+}
+.hoi-insp-card.sub-prussia .hoi-bar-track .fill-men {
+  background: linear-gradient(90deg, #556272 0%, #8C9BAE 100%);
+}
+.hoi-insp-card.sub-austria .hoi-bar-track .fill-men {
+  background: linear-gradient(90deg, #99762C 0%, #DFB75A 100%);
 }
 .hoi-bar-track .fill-morale {
   display: block;
@@ -3874,6 +3970,8 @@
   cursor: pointer;
 }
 .hoi-mini-unit.faction-coalition { border-left-color: #C44038; }
+.hoi-mini-unit.sub-prussia { border-left-color: #7D8B9E; }
+.hoi-mini-unit.sub-austria { border-left-color: #CFA64C; }
 .hoi-mini-unit:hover { background: rgba(196, 157, 82, 0.22); }
 .hoi-mini-unit img {
   width: 28px;
@@ -3897,6 +3995,176 @@
   border: 1px dashed rgba(182, 149, 87, 0.25);
 }
 
+/* ── 3B. 骑砍名城经济条 & 征兵整编面板 ── */
+.mb-city-pills {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.18fr);
+  gap: 5px;
+}
+.mb-pill {
+  padding: 4px 4px;
+  text-align: center;
+  background: rgba(16, 13, 10, 0.65);
+  border: 1px solid rgba(185, 154, 96, 0.34);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: #EAE0CA;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mb-pill.gold { color: #EED082; border-color: rgba(208, 172, 92, 0.48); }
+.mb-pill.manpower { color: #C7DBEC; border-color: rgba(126, 166, 204, 0.42); }
+.mb-pill.garrison { color: #D5C8AD; }
+
+.mb-recruit-box {
+  padding: 8px;
+  background: rgba(16, 13, 10, 0.52);
+  border: 1px solid rgba(185, 154, 96, 0.38);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mb-recruit-head .hoi-section-label {
+  margin-bottom: 0;
+  color: #D8BE84;
+}
+.mb-recruit-note {
+  font-size: 11px;
+  line-height: 1.35;
+  color: #D9CCA8;
+  padding: 5px 7px;
+  background: rgba(54, 102, 160, 0.16);
+  border-left: 2.5px solid #4A8FD6;
+}
+.mb-recruit-note b {
+  color: #F6ECD6;
+}
+.mb-recruit-note.is-empty {
+  background: rgba(196, 157, 82, 0.12);
+  border-left-color: #C8A152;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mb-summon-btn {
+  align-self: flex-start;
+  padding: 4px 8px;
+  background: linear-gradient(180deg, #27588E 0%, #1C4069 100%);
+  border: 1px solid #C8A55C;
+  color: #F4EAD3;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mb-summon-btn:hover {
+  background: #316BA8;
+  border-color: #F0CF7E;
+}
+
+.mb-recruit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.mb-recruit-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 7px;
+  background: rgba(235, 224, 198, 0.09);
+  border: 1px solid rgba(185, 154, 96, 0.48);
+  color: #F2E8D2;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+.mb-recruit-btn strong {
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #F5EBD6;
+  line-height: 1.2;
+}
+.mb-recruit-btn small {
+  font-size: 10px;
+  color: #CEBA92;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.mb-recruit-btn.is-wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.mb-recruit-btn:hover:not(.is-disabled) {
+  background: rgba(196, 157, 82, 0.24);
+  border-color: #ECC972;
+}
+.mb-recruit-btn.is-disabled {
+  opacity: 0.45;
+  border-color: rgba(145, 128, 98, 0.3);
+  background: rgba(20, 17, 14, 0.45);
+  cursor: not-allowed;
+}
+
+/* ── 3C. HOI4 元帅四向战区指令选择器 ── */
+.hoi-directive-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hoi-directive-section .hoi-section-label {
+  margin-bottom: 0;
+}
+.hoi-directive-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.hoi-dir-btn {
+  padding: 5px 6px;
+  background: rgba(235, 224, 198, 0.07);
+  border: 1px solid rgba(182, 149, 87, 0.36);
+  color: #D9CCB0;
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.hoi-dir-btn:hover {
+  background: rgba(196, 157, 82, 0.2);
+  border-color: #D8B464;
+  color: #F6ECD6;
+}
+.hoi-dir-btn.is-active {
+  border-color: #ECC972;
+  color: #FFF6E0;
+  box-shadow: inset 0 0 0 1px rgba(244, 214, 134, 0.35);
+}
+.hoi-dir-btn.dir-hold.is-active {
+  background: rgba(46, 98, 158, 0.48);
+  border-color: #7DB4EE;
+}
+.hoi-dir-btn.dir-advance.is-active {
+  background: rgba(154, 46, 38, 0.5);
+  border-color: #E8867A;
+}
+.hoi-dir-btn.dir-rally.is-active {
+  background: rgba(180, 136, 48, 0.46);
+  border-color: #F2D27C;
+}
+.hoi-dir-btn.dir-manual.is-active {
+  background: rgba(118, 96, 66, 0.5);
+  border-color: #DFC68E;
+}
+
 /* ── 4. 底部居中 HOI4 我方将领头像栏 ── */
 .hoi-bottom-dock {
   position: absolute;
@@ -3907,23 +4175,81 @@
   pointer-events: auto;
   display: flex;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
   max-width: calc(100vw - 24px);
 }
 .hoi-bottom-dock[hidden] { display: none; }
 
+/* 底部全军战线总指令条 */
+.hoi-global-orders {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 7px;
+  background: rgba(25, 20, 16, 0.93);
+  border: 1.5px solid #8A7146;
+  border-top: 3px solid #C8A252;
+  box-shadow: 0 6px 18px rgba(10, 7, 5, 0.56);
+  backdrop-filter: blur(6px);
+  flex-shrink: 0;
+}
+.hoi-go-label {
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: #D2B87E;
+  text-align: center;
+  line-height: 1.1;
+}
+.hoi-go-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.hoi-go-btn {
+  padding: 5px 7px;
+  background: rgba(235, 224, 198, 0.08);
+  border: 1px solid rgba(182, 149, 87, 0.4);
+  color: #E2D5B8;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.hoi-go-btn:hover {
+  background: rgba(196, 157, 82, 0.24);
+  border-color: #E4C16E;
+  color: #FAF1DE;
+}
+.hoi-go-btn.is-active {
+  background: rgba(186, 142, 54, 0.36);
+  border-color: #F2D27C;
+  color: #FFF5DC;
+  box-shadow: inset 0 0 0 1px rgba(244, 214, 134, 0.32);
+}
+.hoi-go-btn[data-global-directive="hold"].is-active {
+  background: rgba(46, 98, 158, 0.45);
+  border-color: #7BB2EC;
+}
+.hoi-go-btn[data-global-directive="advance"].is-active {
+  background: rgba(154, 46, 38, 0.48);
+  border-color: #E8867A;
+}
+
 .hoi-army-bar {
   display: flex;
   align-items: stretch;
-  gap: 8px;
+  gap: 7px;
 }
 
 .hoi-general-card {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 10px 6px 6px;
-  min-width: 176px;
+  gap: 8px;
+  padding: 5px 9px 5px 5px;
+  min-width: 158px;
   background: rgba(26, 21, 17, 0.92);
   border: 1.5px solid #7C6743;
   border-top: 3px solid #356DB0;
@@ -3933,6 +4259,7 @@
   cursor: pointer;
   transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
   backdrop-filter: blur(6px);
+  flex-shrink: 0;
 }
 .hoi-general-card:hover {
   transform: translateY(-2px);
@@ -3978,9 +4305,13 @@
   font-weight: 700;
   letter-spacing: 0.03em;
 }
-.dock-badge.main { background: rgba(196, 148, 48, 0.92); color: #1A140F; }
-.dock-badge.ai { background: rgba(38, 86, 146, 0.9); color: #EBF4FF; }
-.dock-badge.manual { background: rgba(132, 42, 34, 0.9); color: #FBEAE6; }
+.dock-badge.main { background: rgba(196, 148, 48, 0.94); color: #1A140F; }
+.dock-badge.ai,
+.dock-badge.dir-hold { background: rgba(38, 86, 146, 0.92); color: #EBF4FF; }
+.dock-badge.dir-advance { background: rgba(154, 44, 36, 0.92); color: #FDECE8; }
+.dock-badge.dir-rally { background: rgba(168, 124, 40, 0.94); color: #1A140E; }
+.dock-badge.manual,
+.dock-badge.dir-manual { background: rgba(96, 78, 56, 0.94); color: #F4E9D4; }
 
 .hoi-gen-meta {
   display: flex;
@@ -4096,15 +4427,42 @@
   box-shadow: 0 3px 10px rgba(10, 7, 5, 0.48);
   transition: border-color 0.14s ease, background 0.14s ease;
 }
+.mode-3d .campaign-node.hoi-town-pill[hidden],
+.mode-3d .campaign-overlay-layer [hidden],
+.live-theater-overlay [hidden] {
+  display: none !important;
+}
 .mode-3d .campaign-node.hoi-town-pill::before,
 .mode-3d .campaign-node.hoi-town-pill::after {
   display: none !important;
 }
-.mode-3d .campaign-node.hoi-town-pill[data-owner="france"] {
-  border-color: rgba(114, 168, 228, 0.88) !important;
+.mode-3d .campaign-node.hoi-town-pill[data-owner="france"],
+.mode-3d .campaign-node.hoi-town-pill.sub-france {
+  border-color: rgba(104, 158, 220, 0.88) !important;
 }
-.mode-3d .campaign-node.hoi-town-pill[data-owner="coalition"] {
-  border-color: rgba(216, 102, 92, 0.88) !important;
+.mode-3d .campaign-node.hoi-town-pill[data-owner="coalition"],
+.mode-3d .campaign-node.hoi-town-pill.sub-britain {
+  border-color: rgba(210, 96, 86, 0.88) !important;
+}
+.mode-3d .campaign-node.hoi-town-pill.sub-prussia {
+  border-color: rgba(148, 162, 180, 0.88) !important;
+}
+.mode-3d .campaign-node.hoi-town-pill.sub-austria {
+  border-color: rgba(216, 178, 88, 0.9) !important;
+}
+.mode-3d .campaign-node.hoi-town-pill.tier-capital {
+  z-index: 9;
+  padding: 3px 9px 3px 7px !important;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(28, 22, 16, 0.94) !important;
+  box-shadow:
+    0 4px 14px rgba(10, 7, 5, 0.62),
+    inset 0 0 0 1px rgba(244, 214, 132, 0.36);
+}
+.mode-3d .campaign-node.hoi-town-pill.tier-town {
+  font-size: 11px;
+  padding: 2px 7px 2px 5px !important;
 }
 .mode-3d .campaign-node.hoi-town-pill:hover,
 .mode-3d .campaign-node.hoi-town-pill.is-inspected {
@@ -4117,11 +4475,28 @@
   height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: #D2473E;
+  background: #C8463C;
   box-shadow: 0 0 0 1px rgba(255, 244, 220, 0.45);
 }
-.mode-3d .hoi-town-pill[data-owner="france"] .hoi-town-dot {
-  background: #4B92DF;
+.mode-3d .hoi-town-pill[data-owner="france"] .hoi-town-dot,
+.mode-3d .hoi-town-pill.sub-france .hoi-town-dot {
+  background: #4A8FD6;
+}
+.mode-3d .hoi-town-pill.sub-britain .hoi-town-dot {
+  background: #C8463C;
+}
+.mode-3d .hoi-town-pill.sub-prussia .hoi-town-dot {
+  background: #7C899A;
+}
+.mode-3d .hoi-town-pill.sub-austria .hoi-town-dot {
+  background: #D1A74B;
+}
+.hoi-town-crown {
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1;
+  color: #F4D57F;
+  margin-right: -2px;
 }
 
 /* ── 6. 地图悬停快捷行军提示小胶囊 ── */
@@ -4150,7 +4525,11 @@
   border-radius: 50%;
   background: #D2473E;
 }
-.hoi-hover-pill .hp-dot.owner-france { background: #4B92DF; }
+.hoi-hover-pill .hp-dot.owner-france,
+.hoi-hover-pill .hp-dot.sub-france { background: #4B92DF; }
+.hoi-hover-pill .hp-dot.sub-britain { background: #C8463C; }
+.hoi-hover-pill .hp-dot.sub-prussia { background: #7C899A; }
+.hoi-hover-pill .hp-dot.sub-austria { background: #D1A74B; }
 .hoi-hover-pill .hp-act {
   color: #EED082;
   padding-left: 6px;
@@ -4173,6 +4552,7 @@
 .live-army-tag.faction-france { border-left-color: #3D82D2; }
 .live-army-tag.faction-coalition { border-left-color: #C94238; }
 .live-army-tag.sub-prussia { border-left-color: #7D899A; }
+.live-army-tag.sub-austria { border-left-color: #CFA64C; }
 .live-army-tag.is-player {
   background: rgba(28, 24, 18, 0.95);
   border-color: #C8A252;
@@ -4256,6 +4636,7 @@
 }
 .live-army-tag.faction-coalition .hoi-tag-bar i { background: #D54B40; }
 .live-army-tag.sub-prussia .hoi-tag-bar i { background: #8B97A8; }
+.live-army-tag.sub-austria .hoi-tag-bar i { background: #D8B052; }
 
 .hoi-tag-sub {
   font-size: 9.5px;
@@ -4284,44 +4665,236 @@
   min-width: 0;
 }
 
-/* ── 8. 移动端 / 窄屏干净适配 ── */
+/* ── 8. 中等屏 / 移动端 / 横屏手机自适应 polish ── */
+@media (max-width: 1180px) {
+  .hoi-theater-badge .badge-full { display: none; }
+  .hoi-theater-badge .badge-short { display: inline; }
+  .hoi-front-track { width: 74px; }
+  .hoi-econ-strip { padding-left: 8px; gap: 5px; }
+  .hoi-econ-chip { padding: 2px 5px; }
+  .hoi-general-card { min-width: 142px; }
+}
+
 @media (max-width: 900px) {
   .hoi-topbar {
     top: 6px;
     left: 6px;
     right: 6px;
-    height: 40px;
+    height: 42px;
     padding: 0 8px;
     gap: 6px;
   }
   .hoi-theater-badge { display: none; }
   .hoi-front-meter { padding-left: 0; border-left: 0; font-size: 11px; gap: 5px; }
-  .hoi-front-track { width: 52px; }
+  .hoi-front-track { width: 48px; }
+  .hoi-econ-strip { padding-left: 6px; gap: 4px; }
+  .hoi-econ-chip strong { font-size: 11px; }
+  .hoi-econ-chip small { font-size: 9.5px; }
   .hoi-clock .lt-clock-full { display: none; }
-  .hoi-clock .lt-clock-short { display: inline; font-size: 11.5px; }
+  .hoi-clock .lt-clock-short { display: inline; font-size: 11px; }
   .hoi-top-btn { padding: 0 7px; font-size: 11px; height: 26px; }
   #cm-focus-ch1, #cm-view-eu { display: none; }
 
   .hoi-inspector {
     left: 8px;
-    top: 52px;
-    width: 244px;
+    top: 54px;
+    width: 262px;
+    max-height: calc(100dvh - 144px);
   }
   .hoi-insp-card { padding: 9px; gap: 7px; }
   .hoi-insp-portrait { width: 48px; height: 48px; }
+  .hoi-insp-portrait.town-thumb { width: 56px; height: 46px; }
 
   .hoi-bottom-dock {
-    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    transform: none;
+    max-width: none;
     gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
   }
+  .hoi-bottom-dock::-webkit-scrollbar { display: none; }
+  .hoi-global-orders { padding: 4px 6px; }
+  .hoi-go-btn { padding: 4px 6px; font-size: 10.5px; }
   .hoi-general-card {
-    min-width: 112px;
+    min-width: 116px;
     padding: 4px 6px 4px 4px;
     gap: 6px;
   }
-  .hoi-gen-portrait { width: 36px; height: 36px; }
+  .hoi-gen-portrait { width: 38px; height: 38px; }
   .hoi-gen-name { font-size: 11px; }
   .hoi-gen-loc { display: none; }
-  .hoi-telegraph-chip { height: 36px; padding: 0 8px; font-size: 11px; }
+  .hoi-telegraph-chip { height: 38px; padding: 0 8px; font-size: 11px; flex-shrink: 0; }
+}
+
+@media (max-width: 720px) {
+  .hoi-topbar {
+    height: auto;
+    min-height: 64px;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 5px 8px;
+    gap: 4px 6px;
+  }
+  .hoi-top-left {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .hoi-front-meter {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .hoi-front-track { width: 42px; height: 7px; }
+  .hoi-econ-strip {
+    padding-left: 0;
+    border-left: 0;
+    gap: 4px;
+  }
+  .hoi-econ-chip {
+    padding: 1px 5px;
+    gap: 3px;
+  }
+  .hoi-econ-chip strong { font-size: 11px; }
+  .hoi-econ-chip small { font-size: 9px; }
+
+  .hoi-top-center {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+  .hoi-topbar .lt-speed-btn {
+    min-width: 24px;
+    height: 22px;
+    font-size: 10.5px;
+  }
+  .hoi-top-actions {
+    gap: 4px;
+  }
+  .hoi-top-btn {
+    height: 24px;
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+
+  .campaign-screen.mode-3d:not(.menu-overlay-active) .campaign-map-switch {
+    top: 82px;
+    right: 8px;
+    padding: 3px 7px;
+    font-size: 10.5px;
+  }
+  .hoi-toast {
+    top: auto;
+    bottom: 84px;
+    font-size: 11.5px;
+    padding: 5px 10px;
+  }
+  .hoi-inspector {
+    left: 8px;
+    top: 80px;
+    width: min(296px, calc(100vw - 16px));
+    max-height: calc(100dvh - 172px);
+  }
+  .mb-city-pills { gap: 4px; }
+  .mb-pill { font-size: 10px; padding: 3px 4px; }
+  .mb-recruit-btn { padding: 5px 6px; }
+  .mb-recruit-btn strong { font-size: 11px; }
+  .mb-recruit-btn small { font-size: 9.5px; }
+
+  .hoi-telegraph-drawer {
+    right: 8px;
+    bottom: 78px;
+    width: min(304px, calc(100vw - 16px));
+  }
+  .campaign-zoom-controls {
+    right: 8px;
+    bottom: 84px;
+  }
+}
+
+/* 横屏小屏手机（如 844×390）保持单行超紧凑顶栏 + 大地图视野 */
+@media (max-height: 480px) {
+  .hoi-topbar {
+    top: 4px;
+    left: 6px;
+    right: 6px;
+    height: 36px;
+    min-height: 36px;
+    flex-wrap: nowrap;
+    padding: 0 7px;
+    gap: 6px;
+  }
+  .hoi-top-left {
+    width: auto;
+    gap: 6px;
+  }
+  .hoi-theater-badge { display: none; }
+  .hoi-front-track { width: 40px; height: 7px; }
+  .hoi-econ-chip { padding: 1px 5px; }
+  .hoi-econ-chip small { display: none; }
+  .hoi-clock .lt-clock-full { display: none; }
+  .hoi-clock .lt-clock-short { display: inline; font-size: 11px; }
+  .hoi-top-btn { height: 24px; padding: 0 6px; font-size: 10.5px; }
+  #cm-focus-ch1, #cm-view-eu { display: none; }
+
+  .campaign-screen.mode-3d:not(.menu-overlay-active) .campaign-map-switch {
+    top: 44px;
+    right: 6px;
+  }
+  .hoi-toast {
+    top: auto;
+    bottom: 54px;
+    font-size: 11px;
+    padding: 4px 10px;
+  }
+  .hoi-inspector {
+    left: 6px;
+    top: 44px;
+    width: 248px;
+    max-height: calc(100dvh - 102px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .hoi-insp-card { padding: 7px; gap: 5px; }
+  .hoi-insp-portrait { width: 38px; height: 38px; }
+  .hoi-insp-portrait.town-thumb { width: 44px; height: 36px; }
+  .hoi-town-pill { padding: 2px 6px; font-size: 10px; }
+  .live-army-tag { padding: 2px 5px 2px 3px; gap: 4px; }
+  .hoi-tag-avatar { width: 20px; height: 20px; }
+  .hoi-tag-top b { font-size: 10px; }
+  .hoi-tag-top em { font-size: 9.5px; }
+  .hoi-tag-sub { display: none; }
+
+  .hoi-bottom-dock {
+    left: 6px;
+    right: 6px;
+    bottom: 4px;
+    transform: none;
+    max-width: none;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hoi-global-orders {
+    flex-direction: row;
+    align-items: center;
+    padding: 3px 5px;
+    gap: 4px;
+  }
+  .hoi-go-label { display: none; }
+  .hoi-go-btn { padding: 4px 6px; font-size: 10.5px; }
+  .hoi-general-card {
+    min-width: 112px;
+    padding: 3px 6px 3px 3px;
+    gap: 5px;
+  }
+  .hoi-gen-portrait { width: 34px; height: 34px; }
+  .hoi-gen-loc { display: none; }
+  .hoi-telegraph-chip { height: 34px; padding: 0 7px; font-size: 10.5px; }
+  .hoi-telegraph-drawer { bottom: 52px; right: 6px; max-height: 220px; }
+  .campaign-bottom-right { display: none; }
 }
 

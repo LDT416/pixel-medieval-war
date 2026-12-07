@@ -72,6 +72,13 @@ export interface CampaignNode {
   liveBattleId?: string;
   /** 实时大战略动态参战双方统帅名称 [法方统帅, 联军统帅]（可选） */
   liveCommanderNames?: [string, string];
+  /** 欧洲大战略城市扩展字段（可选，向后兼容） */
+  initialOwner?: 'france' | 'coalition';
+  initialSubFaction?: 'france' | 'britain' | 'prussia' | 'austria';
+  taxPerDay?: number;
+  manpowerPerDay?: number;
+  baseGarrison?: number;
+  cityTier?: 'capital' | 'metropolis' | 'fortress' | 'town';
 }
 
 export interface CampaignRoad {

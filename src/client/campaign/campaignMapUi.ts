@@ -15,8 +15,11 @@ import {
   type ArmyUnit,
   type LiveBattle,
   type LiveTheaterEngine,
+  type MarshalDirective,
+  type RecruitKind,
   type TheaterFaction,
   type TheaterOutcome,
+  type TheaterSubFaction,
   type TheaterTelegraph,
 } from './liveTheater';
 
@@ -56,10 +59,10 @@ export function campaignMenuMarkup(conqueredCount: number, totalNodes: number, h
           <button type="button" class="menu-slip primary" id="cm-campaign">
             <span class="slip-pin" aria-hidden="true"></span>
             <span class="slip-body">
-              <strong>出征 · 第一章比利时战役</strong>
-              <small>${conqueredCount > 0 ? `继续北伐 · 已控制 ${conqueredCount}/${totalNodes} 处要地` : '一八一五年六月 · 实时战线推进直取布鲁塞尔'}</small>
+              <strong>出征 · 1815 欧陆大战略战役</strong>
+              <small>${conqueredCount > 0 ? `继续帝国征程 · 已掌控 ${conqueredCount}/${totalNodes} 座欧洲名城` : '一八一五百日王朝 · 自由行军、名城征兵、决战西欧与中欧'}</small>
             </span>
-            <span class="slip-tag">实时战区</span>
+            <span class="slip-tag">全欧实时</span>
           </button>
 
           <button type="button" class="menu-slip" id="cm-command">
@@ -206,24 +209,39 @@ export function campaignHoverMarkup(
 }
 
 /**
- * Minimal, crystal-clear HOI4 × Mount&Blade HUD for 3D Live Grand Strategy Theater:
- * - One clean top bar (frontline ratio + clock + speed + 3 buttons)
- * - Left inspector card (portrait, unit composition, status & one-click orders)
- * - Bottom center French army portrait bar (click any general to command immediately!)
- * - Collapsible telegraph drawer (collapsed by default so map stays 100% open)
+ * Grand Europe 1815 HOI4 × Mount&Blade HUD for 3D Live Grand Strategy Theater:
+ * - Top grand strategy bar (frontline ratio + economy strip + clock + speed + actions)
+ * - Left inspector card (4-faction armies with HOI4 marshal directives & Mount&Blade city recruitment)
+ * - Bottom HOI4 global directive bar + French marshal portrait dock
+ * - Collapsible telegraph drawer (collapsed by default so map stays open)
  */
 export function liveTheaterChromeMarkup(): string {
   return `
     <header class="hoi-topbar" id="lt-topbar" hidden aria-label="实时大战略统帅栏">
       <div class="hoi-top-left">
-        <span class="hoi-theater-badge">1815 比利时战线</span>
-        <div class="hoi-front-meter" title="双方实时控制城镇与战线态势">
-          <strong class="fr" id="lt-ratio-fr">法军 2</strong>
+        <span class="hoi-theater-badge">
+          <span class="badge-full">1815 欧陆大战略</span>
+          <span class="badge-short">1815 欧陆</span>
+        </span>
+        <div class="hoi-front-meter" title="双方实时控制欧洲名城与战线态势">
+          <strong class="fr" id="lt-ratio-fr">法军 8</strong>
           <div class="hoi-front-track">
-            <i class="hoi-front-fill" id="lt-ratio-fill" style="width:25%"></i>
+            <i class="hoi-front-fill" id="lt-ratio-fill" style="width:40%"></i>
             <span class="hoi-front-spark"></span>
           </div>
-          <strong class="co" id="lt-ratio-co">6 联军</strong>
+          <strong class="co" id="lt-ratio-co">12 联军</strong>
+        </div>
+        <div class="hoi-econ-strip" id="lt-econ-strip" aria-label="帝国财政与人力">
+          <span class="hoi-econ-chip gold" title="帝国国库金法郎（每日税收增长，用于名城征兵与休整）">
+            <span class="econ-ico" aria-hidden="true">💰</span>
+            <strong id="lt-treasury">1,200</strong>
+            <small id="lt-tax-rate">+855/日</small>
+          </span>
+          <span class="hoi-econ-chip manpower" title="帝国后备兵源（每日征募增长，用于补充步骑炮与城防）">
+            <span class="econ-ico" aria-hidden="true">👥</span>
+            <strong id="lt-manpower">2,400</strong>
+            <small id="lt-mp-rate">+1,130/日</small>
+          </span>
         </div>
       </div>
 
@@ -242,9 +260,9 @@ export function liveTheaterChromeMarkup(): string {
       </div>
 
       <div class="hoi-top-actions">
-        <button type="button" class="hoi-top-btn" id="cm-focus-ch1" title="回到比利时前线">前线</button>
-        <button type="button" class="hoi-top-btn" id="cm-view-eu" title="查看欧洲全图">全图</button>
-        <button type="button" class="hoi-top-btn" id="lt-reset-theater" title="重新开始比利时实时战局">重置</button>
+        <button type="button" class="hoi-top-btn" id="cm-focus-ch1" title="聚焦核心战区">战区</button>
+        <button type="button" class="hoi-top-btn" id="cm-view-eu" title="查看全欧战略态势">全欧</button>
+        <button type="button" class="hoi-top-btn" id="lt-reset-theater" title="重新开始 1815 欧陆大战略">重置</button>
         <button type="button" class="hoi-top-btn primary" id="cm-back-menu" title="返回统帅部主菜单">菜单</button>
       </div>
     </header>
@@ -254,6 +272,14 @@ export function liveTheaterChromeMarkup(): string {
     <aside class="hoi-inspector" id="lt-inspector" hidden aria-label="选中部队与城镇信息卡"></aside>
 
     <div class="hoi-bottom-dock" id="lt-army-dock" hidden aria-label="我方军团指挥栏">
+      <div class="hoi-global-orders" id="lt-global-orders" role="group" aria-label="全军战线指令">
+        <span class="hoi-go-label">全军战线</span>
+        <div class="hoi-go-btns">
+          <button type="button" class="hoi-go-btn" data-global-directive="hold" title="诸元帅全军固守前沿要地">🛡 全军固守</button>
+          <button type="button" class="hoi-go-btn is-active" data-global-directive="advance" title="诸元帅全线总攻推进战线">⚔️ 全线总攻</button>
+          <button type="button" class="hoi-go-btn" data-global-directive="rally" title="诸元帅向皇帝主力集结护驾">🦅 护驾集结</button>
+        </div>
+      </div>
       <div class="hoi-army-bar" id="lt-army-bar"></div>
       <button type="button" class="hoi-telegraph-chip" id="lt-telegraph-toggle" aria-expanded="false" title="展开/收起实时战报电报">
         <span>📜 战报</span>
@@ -296,17 +322,85 @@ const ARMY_STATE_SHORT: Record<ArmyUnit['state'], string> = {
   retreating: '撤退',
 };
 
+export const SUB_FACTION_NAME: Record<TheaterSubFaction, string> = {
+  france: '法兰西帝国',
+  britain: '英荷联军',
+  prussia: '普鲁士王国',
+  austria: '奥地利帝国',
+};
+
+const SUB_FACTION_ARMY_BADGE: Record<TheaterSubFaction, string> = {
+  france: '法兰西帝国 · 我方',
+  britain: '英荷联军 · 敌军',
+  prussia: '普鲁士王国 · 敌军',
+  austria: '奥地利帝国 · 敌军',
+};
+
+const CITY_TIER_LABEL: Record<NonNullable<CampaignNode['cityTier']>, string> = {
+  capital: '首都',
+  metropolis: '大城',
+  fortress: '要塞',
+  town: '重镇',
+};
+
+export const MARSHAL_DIRECTIVE_LABEL: Record<MarshalDirective, string> = {
+  hold: '🛡 固守',
+  advance: '⚔️ 推进',
+  rally: '🦅 护驾',
+  manual: '🖐 直属',
+};
+
+const MARSHAL_DIRECTIVE_OPTIONS: {
+  id: MarshalDirective;
+  label: string;
+  title: string;
+}[] = [
+  { id: 'hold', label: '🛡 固守', title: '固守前沿要地与核心名城' },
+  { id: 'advance', label: '⚔️ 推进', title: '沿战线主动进攻敌方名城' },
+  { id: 'rally', label: '🦅 护驾', title: '向皇帝主力集结协同作战' },
+  { id: 'manual', label: '🖐 直属', title: '取消自动指令，交由玩家手动调遣' },
+];
+
+const RECRUIT_OPTIONS: {
+  kind: RecruitKind;
+  label: string;
+  gold: number;
+  manpower: number;
+  needsArmy: boolean;
+  wide?: boolean;
+}[] = [
+  { kind: 'infantry', label: '💂 步兵 +300', gold: 120, manpower: 300, needsArmy: true },
+  { kind: 'cavalry', label: '🐎 骑兵 +180', gold: 160, manpower: 180, needsArmy: true },
+  { kind: 'artillery', label: '💣 炮兵 +100', gold: 180, manpower: 100, needsArmy: true },
+  { kind: 'rest', label: '🏥 满编休整', gold: 80, manpower: 120, needsArmy: true },
+  { kind: 'garrison', label: '🛡 增派城防 +200', gold: 90, manpower: 200, needsArmy: false, wide: true },
+];
+
+function resolveNodeTier(node: CampaignNode): NonNullable<CampaignNode['cityTier']> {
+  if (node.cityTier) return node.cityTier;
+  if (node.kind === 'capital') return 'capital';
+  if (node.kind === 'siege') return 'fortress';
+  if (node.kind === 'city') return 'metropolis';
+  return 'town';
+}
+
 /** Compact HOI4-style on-map army counter with commander portrait + strength bar */
 export function liveArmyTagMarkup(army: ArmyUnit, selected: boolean, destName?: string): string {
   const pct = Math.max(0, Math.min(100, Math.round((army.men / Math.max(1, army.maxMen)) * 100)));
   const statusChip =
-    army.state === 'marching' && destName
-      ? `→${destName}`
-      : army.state === 'retreating'
-        ? '后撤'
-        : army.state === 'fighting'
-          ? '激战'
-          : '';
+    army.state === 'marching' && army.inField && army.freeTarget
+      ? '→野战'
+      : army.state === 'marching' && destName
+        ? `→${destName}`
+        : army.state === 'marching'
+          ? '→急行'
+          : army.state === 'retreating'
+            ? '后撤'
+            : army.state === 'fighting'
+              ? '激战'
+              : army.inField
+                ? '宿营'
+                : '';
   return `
     <span class="hoi-tag-avatar">
       <img src="./${army.portrait}" alt="${army.commander}" loading="lazy">
@@ -338,16 +432,21 @@ export function liveArmyDockMarkup(
       const locText =
         a.state === 'fighting'
           ? `⚔ ${engine.getNodeName(a.nodeId)}激战`
-          : a.state === 'marching' && a.targetNodeId
-            ? `➤ 赴${engine.getNodeName(a.targetNodeId)}`
-            : a.state === 'retreating'
-              ? `↩ 撤往${engine.getNodeName(a.targetNodeId ?? a.nodeId)}`
-              : `📍 驻${engine.getNodeName(a.nodeId)}`;
+          : a.state === 'marching' && a.inField && a.freeTarget
+            ? '➤ 野外急行军'
+            : a.state === 'marching' && a.targetNodeId
+              ? `➤ 赴${engine.getNodeName(a.targetNodeId)}`
+              : a.state === 'marching'
+                ? '➤ 野外急行军'
+                : a.state === 'retreating'
+                  ? `↩ 撤往${engine.getNodeName(a.targetNodeId ?? a.nodeId)}`
+                  : a.inField
+                    ? '⛺ 野外宿营'
+                    : `📍 驻${engine.getNodeName(a.nodeId)}`;
+      const directive: MarshalDirective = a.directive ?? (a.aiControlled ? 'advance' : 'manual');
       const modeTag = a.isPlayer
         ? '<span class="dock-badge main">主力</span>'
-        : a.aiControlled
-          ? '<span class="dock-badge ai">AI协防</span>'
-          : '<span class="dock-badge manual">直属</span>';
+        : `<span class="dock-badge dir-${directive}">${MARSHAL_DIRECTIVE_LABEL[directive]}</span>`;
       return `
         <button type="button" class="hoi-general-card ${selected ? 'is-selected' : ''} state-${a.state}" data-army-id="${a.id}" data-focus-army="${a.id}">
           <span class="hoi-gen-portrait">
@@ -376,29 +475,63 @@ export function liveArmyInspectorMarkup(army: ArmyUnit, engine: LiveTheaterEngin
   const cav = Math.round(menNow * army.unitMix.cavalry);
   const art = Math.max(0, menNow - inf - cav);
 
-  const factionBadge = isFr
-    ? '法兰西帝国 · 我方'
-    : army.subFaction === 'prussia'
-      ? '普鲁士王国 · 敌军'
-      : '大不列颠同盟 · 敌军';
+  const factionBadge = SUB_FACTION_ARMY_BADGE[army.subFaction] ?? (isFr ? '法兰西帝国 · 我方' : '反法同盟 · 敌军');
 
   const locLine =
     army.state === 'fighting'
       ? `⚔ 正在 <b>${engine.getNodeName(army.nodeId)}</b> 激战中`
-      : army.state === 'marching' && army.targetNodeId
-        ? `➤ 正沿官道开赴 <b>${engine.getNodeName(army.targetNodeId)}</b>`
-        : army.state === 'retreating' && army.targetNodeId
-          ? `↩ 正撤回 <b>${engine.getNodeName(army.targetNodeId)}</b> 重整`
-          : `📍 驻守于 <b>${engine.getNodeName(army.nodeId)}</b>（${ARMY_STATE_SHORT[army.state]}）`;
+      : army.state === 'marching' && army.inField && army.freeTarget
+        ? '➤ 正在欧陆原野自由急行军'
+        : army.state === 'marching' && army.targetNodeId
+          ? `➤ 正沿官道开赴 <b>${engine.getNodeName(army.targetNodeId)}</b>`
+          : army.state === 'marching'
+            ? '➤ 正在野外行军机动中'
+            : army.state === 'retreating' && army.targetNodeId
+              ? `↩ 正撤回 <b>${engine.getNodeName(army.targetNodeId)}</b> 重整`
+              : army.inField
+                ? '⛺ 正在野外原野宿营待命'
+                : `📍 驻守于 <b>${engine.getNodeName(army.nodeId)}</b>（${ARMY_STATE_SHORT[army.state]}）`;
+
+  const atFrenchTown =
+    isFr &&
+    !army.inField &&
+    army.state === 'idle' &&
+    engine.isArmyAtTown(army.id, army.nodeId) &&
+    engine.owners[army.nodeId] === 'france';
+
+  const currentDirective: MarshalDirective = army.directive ?? (army.aiControlled ? 'advance' : 'manual');
+  const directivePanelHtml =
+    isFr && !army.isPlayer
+      ? `
+        <div class="hoi-directive-section">
+          <span class="hoi-section-label">元帅战区指令</span>
+          <div class="hoi-directive-grid" role="group" aria-label="元帅指令">
+            ${MARSHAL_DIRECTIVE_OPTIONS.map(
+              opt => `
+                <button type="button"
+                  class="hoi-dir-btn dir-${opt.id} ${currentDirective === opt.id ? 'is-active' : ''}"
+                  data-marshal-directive="${opt.id}"
+                  data-directive-army="${army.id}"
+                  title="${opt.title}">${opt.label}</button>
+              `,
+            ).join('')}
+          </div>
+        </div>
+      `
+      : '';
 
   const actionHtml = isFr
     ? army.state === 'fighting' && army.battleId
-      ? `<button type="button" class="hoi-btn-battle" data-lt-intervene="${army.battleId}">⚔️ 亲临 3D 战场指挥</button>`
+      ? `
+        <button type="button" class="hoi-btn-battle" data-lt-intervene="${army.battleId}">⚔️ 亲临 3D 战场指挥</button>
+        ${directivePanelHtml}
+      `
       : `
-        <div class="hoi-order-tip">👉 <b>点击地图任意城镇</b> 即可立刻行军或发起进攻</div>
+        <div class="hoi-order-tip">👉 <b>点击欧陆任意陆地</b>自由行军 · <b>点击名城</b>进城征兵或攻城</div>
+        ${directivePanelHtml}
         <div class="hoi-insp-actions">
+          ${atFrenchTown ? `<button type="button" class="hoi-btn-march" data-inspect-town="${army.nodeId}">🏰 进入 ${engine.getNodeName(army.nodeId)} 征兵整编</button>` : ''}
           ${army.state === 'marching' ? `<button type="button" class="hoi-btn-sec" data-army-halt="${army.id}">⏹ 原地停军</button>` : ''}
-          ${!army.isPlayer ? `<button type="button" class="hoi-btn-sec ${army.aiControlled ? 'is-on' : ''}" data-army-ai="${army.id}">${army.aiControlled ? '🤖 AI协防：开' : '🖐 手动直属'}</button>` : ''}
           <button type="button" class="hoi-btn-sec" data-focus-army="${army.id}">🎯 定位部队</button>
         </div>
       `
@@ -406,7 +539,8 @@ export function liveArmyInspectorMarkup(army: ArmyUnit, engine: LiveTheaterEngin
       <div class="hoi-insp-actions">
         ${army.state === 'fighting' && army.battleId
           ? `<button type="button" class="hoi-btn-battle" data-battle-id="${army.battleId}">⚔️ 查看前线战局</button>`
-          : `<button type="button" class="hoi-btn-attack" data-attack-node="${army.targetNodeId ?? army.nodeId}">⚔️ 派我军主力进击其位置</button>`}
+          : `<button type="button" class="hoi-btn-attack" data-intercept-army="${army.id}">⚔️ 派主力迎击</button>`}
+        <button type="button" class="hoi-btn-sec" data-focus-army="${army.id}">🎯 定位敌军</button>
       </div>
     `;
 
@@ -451,63 +585,160 @@ export function liveArmyInspectorMarkup(army: ArmyUnit, engine: LiveTheaterEngin
   `;
 }
 
-/** Left Inspector Card when a Town is inspected */
+/** Left Inspector Card when a Town is inspected (Mount & Blade City Management) */
 export function liveTownInspectorMarkup(
   node: CampaignNode,
   regionName: string,
   engine: LiveTheaterEngine,
   activeCommandArmyId: string | null,
 ): string {
-  const owner = engine.owners[node.id] ?? 'coalition';
+  const cityState = engine.getCityState(node.id);
+  const owner: TheaterFaction = cityState?.owner ?? engine.owners[node.id] ?? 'coalition';
+  const subFaction: TheaterSubFaction =
+    cityState?.subFaction ??
+    engine.subOwners?.[node.id] ??
+    (owner === 'france' ? 'france' : (node.initialSubFaction ?? 'britain'));
   const isFr = owner === 'france';
+  const tier = resolveNodeTier(node);
+  const tierLabel = CITY_TIER_LABEL[tier];
+
+  const taxPerDay = Math.round(cityState?.taxPerDay ?? node.taxPerDay ?? 95);
+  const mpPerDay = Math.round(cityState?.manpowerPerDay ?? node.manpowerPerDay ?? 125);
+  const garrison = Math.round(cityState?.garrison ?? engine.garrisons?.[node.id] ?? node.baseGarrison ?? 420);
+  const maxGarrison = Math.round(cityState?.maxGarrison ?? Math.max(garrison, Math.round((node.baseGarrison ?? 420) * 1.5)));
+
   const activeBattle = engine.getBattleAtNode(node.id);
   const armiesHere = engine.armies.filter(
-    a => (a.state === 'idle' && a.nodeId === node.id) || (a.state === 'fighting' && a.nodeId === node.id),
+    a => engine.isArmyAtTown(a.id, node.id) || (a.state === 'fighting' && a.nodeId === node.id),
   );
+  const frenchHere = armiesHere.filter(
+    a => a.faction === 'france' && a.state !== 'fighting' && a.state !== 'retreating',
+  );
+  const recipientArmy =
+    (activeCommandArmyId ? frenchHere.find(a => a.id === activeCommandArmyId) : undefined) ??
+    frenchHere.find(a => a.isPlayer) ??
+    frenchHere[0] ??
+    null;
+
   const activeArmy = activeCommandArmyId ? engine.getArmy(activeCommandArmyId) : engine.getPlayerArmy();
-  const canOrder = activeArmy && activeArmy.faction === 'france' && activeArmy.state !== 'fighting' && activeArmy.state !== 'retreating';
+  const canOrder =
+    activeArmy &&
+    activeArmy.faction === 'france' &&
+    activeArmy.state !== 'fighting' &&
+    activeArmy.state !== 'retreating';
   const preview = canOrder ? engine.previewRoute(activeArmy!.id, node.id) : null;
 
   const garrisonHtml = armiesHere.length
     ? armiesHere
         .map(
           a => `
-          <button type="button" class="hoi-mini-unit faction-${a.faction}" data-army-id="${a.id}">
+          <button type="button" class="hoi-mini-unit faction-${a.faction} sub-${a.subFaction}" data-army-id="${a.id}">
             <img src="./${a.portrait}" alt="${a.commander}">
             <span><b>${a.shortName}</b><small>${Math.round(a.men).toLocaleString()}人 · ${ARMY_STATE_SHORT[a.state]}</small></span>
           </button>
         `,
         )
         .join('')
-    : `<div class="hoi-mini-empty">仅有 ${isFr ? '法兰西' : '联军'}城防守备队（约 350 人）</div>`;
+    : `<div class="hoi-mini-empty">仅有${SUB_FACTION_NAME[subFaction]}城防守备队（${garrison.toLocaleString()} 人）</div>`;
+
+  const recruitHtml =
+    isFr && !activeBattle
+      ? `
+        <div class="mb-recruit-box" aria-label="名城征兵与整编">
+          <div class="mb-recruit-head">
+            <span class="hoi-section-label">骑砍名城征兵与整编</span>
+          </div>
+          ${
+            recipientArmy
+              ? `<div class="mb-recruit-note">🎖 城内整编军团：<b>${recipientArmy.shortName}</b>（${Math.round(recipientArmy.men).toLocaleString()} / ${recipientArmy.maxMen.toLocaleString()}）</div>`
+              : `
+                <div class="mb-recruit-note is-empty">
+                  <span>城内暂无野战军团，可先增派城防或调主力入城</span>
+                  <button type="button" class="mb-summon-btn" data-dispatch-node="${node.id}">➤ 调主力入城整编</button>
+                </div>
+              `
+          }
+          <div class="mb-recruit-grid">
+            ${RECRUIT_OPTIONS.map(opt => {
+              const lackRes = engine.treasury < opt.gold || engine.manpower < opt.manpower;
+              const lackArmy = opt.needsArmy && !recipientArmy;
+              const fullGarrison = opt.kind === 'garrison' && garrison >= maxGarrison;
+              const disabled = lackRes || lackArmy || fullGarrison;
+              const reasonHint = fullGarrison
+                ? '城防已达上限'
+                : lackArmy
+                  ? '需先将我方军团调入城内'
+                  : lackRes
+                    ? '国库或兵源不足'
+                    : `${opt.gold}金 · ${opt.manpower}人`;
+              return `
+                <button type="button"
+                  class="mb-recruit-btn ${opt.wide ? 'is-wide' : ''} ${disabled ? 'is-disabled' : ''}"
+                  data-recruit-node="${node.id}"
+                  data-recruit-kind="${opt.kind}"
+                  aria-disabled="${disabled ? 'true' : 'false'}"
+                  title="${reasonHint}">
+                  <strong>${opt.label}</strong>
+                  <small>${opt.gold}金 · ${opt.manpower}人</small>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `
+      : '';
+
+  const actionsHtml = activeBattle
+    ? `
+      <div class="hoi-insp-actions">
+        <button type="button" class="hoi-btn-battle" data-lt-intervene="${activeBattle.id}">⚔️ 亲临 3D 攻城战场</button>
+        <button type="button" class="hoi-btn-sec" data-node-info="${node.id}">📜 历史简报</button>
+      </div>
+    `
+    : isFr
+      ? `
+        <div class="hoi-insp-actions">
+          ${preview && !recipientArmy ? `<button type="button" class="hoi-btn-march" data-dispatch-node="${node.id}">🛡 调兵入城协防（${preview.etaHours.toFixed(1)}h）</button>` : ''}
+          <button type="button" class="hoi-btn-sec" data-node-info="${node.id}">📜 历史简报</button>
+        </div>
+      `
+      : `
+        <div class="hoi-insp-actions">
+          <button type="button" class="hoi-btn-attack" data-dispatch-node="${node.id}">⚔️ 率军攻城${preview ? `（${preview.etaHours.toFixed(1)}h）` : ''}</button>
+          <button type="button" class="hoi-btn-sec" data-node-info="${node.id}">📜 历史简报</button>
+        </div>
+      `;
 
   return `
-    <div class="hoi-insp-card town-card owner-${owner}">
+    <div class="hoi-insp-card town-card owner-${owner} sub-${subFaction} tier-${tier}">
       <header class="hoi-insp-head">
         <div class="hoi-insp-portrait town-thumb">
           <img src="./${node.vignette}" alt="${node.name}">
         </div>
         <div class="hoi-insp-title">
-          <span class="hoi-insp-faction">${isFr ? '法兰西帝国控制' : '反法同盟控制'} · ${KIND_LABEL[node.kind]}</span>
+          <span class="hoi-insp-faction">
+            <i class="hoi-tier-badge tier-${tier}">${tierLabel}</i>
+            ${SUB_FACTION_NAME[subFaction]}
+          </span>
           <h3>${node.name}</h3>
           <p>${regionName}</p>
         </div>
         <button type="button" class="hoi-insp-close" data-inspector-close="1" aria-label="关闭城镇卡">✕</button>
       </header>
 
+      <div class="mb-city-pills" aria-label="城市日产与城防">
+        <span class="mb-pill gold" title="每日税收 +${taxPerDay} 金法郎">💰 +${taxPerDay}/日</span>
+        <span class="mb-pill manpower" title="每日兵源 +${mpPerDay}">👥 +${mpPerDay}/日</span>
+        <span class="mb-pill garrison" title="当前城防兵力 ${garrison} / 上限 ${maxGarrison}">🛡 ${garrison}/${maxGarrison}</span>
+      </div>
+
       <div class="hoi-town-garrison">
         <span class="hoi-section-label">当前驻军 / 参战部队</span>
         <div class="hoi-mini-list">${garrisonHtml}</div>
       </div>
 
-      <div class="hoi-insp-actions">
-        ${activeBattle
-          ? `<button type="button" class="hoi-btn-battle" data-lt-intervene="${activeBattle.id}">⚔️ 亲临 ${node.name} 3D 战场</button>`
-          : preview
-            ? `<button type="button" class="${isFr ? 'hoi-btn-march' : 'hoi-btn-attack'}" data-dispatch-node="${node.id}">${isFr ? '🛡 调兵增援' : '⚔️ 率军进攻'}（${preview.etaHours.toFixed(1)}h）</button>`
-            : ''}
-        <button type="button" class="hoi-btn-sec" data-node-info="${node.id}">📜 历史简报</button>
-      </div>
+      ${recruitHtml}
+      ${actionsHtml}
     </div>
   `;
 }
@@ -672,7 +903,7 @@ export function liveOutcomeBannerMarkup(
   stats?: LiveOutcomeStats,
 ): string {
   const isWin = outcome === 'france_victory';
-  const totalTowns = stats?.totalTowns ?? Math.max(frTowns + coTowns, 8);
+  const totalTowns = stats?.totalTowns ?? Math.max(frTowns + coTowns, 20);
   const elapsedHours = Math.max(0, stats?.elapsedHours ?? 0);
   const daysText = elapsedHours >= 24
     ? `${(elapsedHours / 24).toFixed(1)} 天`
@@ -685,17 +916,17 @@ export function liveOutcomeBannerMarkup(
   return `
     <div class="live-outcome-card ${isWin ? 'victory' : 'defeat'}">
       <div class="lt-outcome-crest">${imperialOutcomeCrestSvg(isWin)}</div>
-      <span class="lt-outcome-latin">${isWin ? 'VICTOIRE IMPÉRIALE · CAMPAGNE DE BELGIQUE' : 'DÉBÂCLE DE LA FRONTIÈRE · 1815'}</span>
-      <h2>${isWin ? '帝国雄鹰横扫比利时！' : '北方桥头堡全面失守'}</h2>
+      <span class="lt-outcome-latin">${isWin ? 'VICTOIRE IMPÉRIALE · GRANDE CAMPAGNE D’EUROPE 1815' : 'DÉBÂCLE DE L’EMPIRE · EUROPE 1815'}</span>
+      <h2>${isWin ? '帝国雄鹰主宰欧陆！' : '法兰西战线崩盘'}</h2>
       <p class="lt-outcome-desc">
         ${isWin
-          ? `截至 ${clockText}，法兰西帝国已掌控 ${frTowns} 处战略重镇（联军仅余 ${coTowns} 处），反法同盟防线全面崩溃，布鲁塞尔已向帝国洞开！`
-          : `截至 ${clockText}，英普联军已攻陷全部法军前线桥头堡，比利时战局暂告失利。重整旗鼓，再战百日王朝！`}
+          ? `截至 ${clockText}，法兰西帝国已掌控全欧 ${frTowns} / ${totalTowns} 座战略名城（联军仅余 ${coTowns} 座），反法同盟的欧陆霸权彻底倾覆！`
+          : `截至 ${clockText}，反法同盟已攻陷法兰西核心战线（我方仅余 ${frTowns} / ${totalTowns} 座名城），帝国大战略暂告失利。重整旗鼓，再战 1815 欧陆！`}
       </p>
 
-      <div class="lt-outcome-stats" aria-label="比利时战局战绩总览">
+      <div class="lt-outcome-stats" aria-label="欧陆战局战绩总览">
         <div class="lt-outcome-stat"><span>历时</span><strong>${daysText}</strong></div>
-        <div class="lt-outcome-stat"><span>控制重镇</span><strong>${frTowns} / ${totalTowns}</strong></div>
+        <div class="lt-outcome-stat"><span>控制名城</span><strong>${frTowns} / ${totalTowns}</strong></div>
         <div class="lt-outcome-stat"><span>累计激战</span><strong>${battleCount} 场</strong></div>
         <div class="lt-outcome-stat"><span>帝国剩余兵力</span><strong>${remainingMen.toLocaleString()} 人</strong></div>
       </div>
@@ -708,7 +939,7 @@ export function liveOutcomeBannerMarkup(
 
       <div class="lt-outcome-actions">
         <button type="button" class="lt-btn-auto" id="lt-outcome-continue">继续自由推演</button>
-        <button type="button" class="lt-btn-command" id="lt-outcome-restart">重新开始 1815 战局</button>
+        <button type="button" class="lt-btn-command" id="lt-outcome-restart">重新开始 1815 欧陆战局</button>
       </div>
     </div>
   `;
